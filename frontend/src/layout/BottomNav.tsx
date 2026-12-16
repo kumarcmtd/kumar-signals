@@ -6,7 +6,7 @@ import {
   ClipboardCheck, Flame, Zap, FlaskConical, Crown, ShieldCheck, BookOpen, BrainCircuit, Cpu, TrendingUp, TrendingDown,
   LineChart, Layers, Activity, Calculator, Globe, NotebookText, Bell,
   GraduationCap, BarChart3, Settings, Sparkles, Repeat, Scale, AlarmClock, Activity as ActivityIcon,
-  Microscope, Rss, Shield, Gem, Sun, Leaf, CandlestickChart,
+  Microscope, Rss, Shield, Gem, Sun, Leaf, CandlestickChart, Smile,
   type LucideIcon,
 } from "lucide-react";
 import { useAppStore } from "../store/appStore";
@@ -30,15 +30,16 @@ interface NavItem {
 // nothing is broken and any saved link still opens -- they have simply stopped
 // being four different answers to the same question, and four separate pages
 // each opening their own polling queries.
-// Paths come from config/livePages so these six tabs and the six pages allowed
-// to auto-refresh are guaranteed to be the same six pages.
+// Paths come from config/livePages so these tabs and the pages allowed to
+// auto-refresh are guaranteed to be the same pages.
 const PRIMARY: NavItem[] = [
-  { to: LIVE_PAGE_PATHS[0], label: "AI-Shoot", icon: Rocket, end: true },
-  { to: LIVE_PAGE_PATHS[1], label: "Best Call", icon: Crosshair },
-  { to: LIVE_PAGE_PATHS[2], label: "Ai20-20", icon: Target },
-  { to: LIVE_PAGE_PATHS[3], label: "AI-Test V2", icon: FlaskConical },
-  { to: LIVE_PAGE_PATHS[4], label: "Ai-Today", icon: Sun },
-  { to: LIVE_PAGE_PATHS[5], label: "Ai Lite", icon: Leaf },
+  { to: LIVE_PAGE_PATHS[0], label: "Ai Happy", icon: Smile },
+  { to: LIVE_PAGE_PATHS[1], label: "AI-Shoot", icon: Rocket, end: true },
+  { to: LIVE_PAGE_PATHS[2], label: "Best Call", icon: Crosshair },
+  { to: LIVE_PAGE_PATHS[3], label: "Ai20-20", icon: Target },
+  { to: LIVE_PAGE_PATHS[4], label: "AI-Test V2", icon: FlaskConical },
+  { to: LIVE_PAGE_PATHS[5], label: "Ai-Today", icon: Sun },
+  { to: LIVE_PAGE_PATHS[6], label: "Ai Lite", icon: Leaf },
 ];
 
 const GROUPS: { title: string; items: NavItem[] }[] = [

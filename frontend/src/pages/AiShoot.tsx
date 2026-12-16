@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { Rocket, TrendingUp, TrendingDown, Sparkles, Target, ShieldCheck, Layers, Eye, ChevronDown, Trash2 } from "lucide-react";
 import { useMarketStatus, usePortfolio } from "../api/hooks";
 import { computePortfolioSummary } from "../utils/portfolioStats";
-import { useTradeLog, liveLtpFor, effectiveStopFor } from "../hooks/useTradeLog";
+import { liveLtpFor, effectiveStopFor } from "../hooks/useTradeLog";
 import { useHitScoreSuite } from "../hooks/useHitScoreSuite";
-import { scanForHitScoreCalls, scanForNearMisses, HIT_SCORE_MIN, type HitScoreCandidate, type NearMissCandidate } from "../utils/hitScoreEngine";
+import { useShootEngine, SHOOT_PREFIX } from "../hooks/engines/useShootEngine";
+import { HIT_SCORE_MIN, type HitScoreCandidate, type NearMissCandidate } from "../utils/hitScoreEngine";
 import { summarizeTradeLogsByDay } from "../utils/tradeLogStats";
 import { flattenClosedTrades, computePerformanceStats } from "../utils/tradeLogPnl";
 import { evaluateEntryTiming } from "../utils/entryTiming";
@@ -22,43 +23,12 @@ import { CallStrengthButton } from "../components/CallStrengthButton";
 import { ExpectedHoldBadge } from "../components/ExpectedHoldBadge";
 import { DepthPressureBadge } from "../components/DepthPressureBadge";
 import { ProfitMilestones } from "../components/ProfitMilestones";
-import type { TimeframeAnalysis, Decision6 } from "../utils/timeframeEngine";
 import type { OptionsAnalytics, Candle } from "../types";
 
 type TradableSymbol = "CRUDEOIL" | "NATURALGAS";
 const DISPLAY_NAME: Record<TradableSymbol, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
 const LOT_SIZE: Record<TradableSymbol, number> = { CRUDEOIL: 100, NATURALGAS: 1250 };
-
-interface ShootPremium {
-  strike: number;
-  optSide: "CE" | "PE";
-  entry: number;
-  targets: [number, number, number];
-  stop: number;
-  rr: number | null;
-}
-
-// Same delta~=0.5 ATM premium projection every other page in this app
-// already uses, kept as this page's own independent copy.
-function projectPremium(analysis: TimeframeAnalysis, options: OptionsAnalytics | undefined): ShootPremium | null {
-  if (!options || options.error || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) return null;
-  const row = options.rows.find((r) => r.strike === options.atmStrike) ?? options.rows[Math.floor(options.rows.length / 2)];
-  if (!row) return null;
-  const leg = analysis.optSide === "CE" ? row.call : row.put;
-  if (leg.ltp === null || leg.ltp <= 0) return null;
-  const DELTA = 0.5;
-  const favMove = Math.abs(analysis.underlyingTargets[0] - analysis.underlyingEntry);
-  const riskMove = Math.abs(analysis.underlyingEntry - analysis.underlyingStop);
-  const entry = leg.ltp;
-  const targets: [number, number, number] = [
-    Number((entry + DELTA * favMove).toFixed(2)),
-    Number((entry + DELTA * Math.abs(analysis.underlyingTargets[1] - analysis.underlyingEntry)).toFixed(2)),
-    Number((entry + DELTA * Math.abs(analysis.underlyingTargets[2] - analysis.underlyingEntry)).toFixed(2)),
-  ];
-  const stop = Number(Math.max(entry * 0.35, entry - DELTA * riskMove).toFixed(2));
-  const rr = entry - stop !== 0 ? Number(((targets[0] - entry) / (entry - stop)).toFixed(2)) : null;
-  return { strike: row.strike, optSide: analysis.optSide, entry, targets, stop, rr };
-}
+const keyPrefix = SHOOT_PREFIX;
 
 const STATUS_LABEL: Record<TradeLogStatus, string> = {
   running: "Running",
@@ -372,62 +342,13 @@ export function AiShoot() {
   const { data: trades } = usePortfolio();
   const journalSummary = useMemo(() => computePortfolioSummary(trades ?? []), [trades]);
 
-  const crudeOil = useHitScoreSuite("CRUDEOIL", journalSummary.winRate);
-  const naturalGas = useHitScoreSuite("NATURALGAS", journalSummary.winRate);
+  // The engine itself -- shared with Ai Happy, which keeps it running in the background.
+  const { crudeOil, naturalGas, calls, nearMisses, tradeLogs } = useShootEngine(journalSummary.winRate);
   const board: Record<TradableSymbol, ReturnType<typeof useHitScoreSuite>> = { CRUDEOIL: crudeOil, NATURALGAS: naturalGas };
 
   const allTradeLogs = useAppStore((s) => s.tradeLogs);
   const confluenceCalls = useMemo(() => findConfluenceCalls(allTradeLogs), [allTradeLogs]);
   const candles15mFor = (symbol: TradableSymbol) => board[symbol].entries.find((e) => e.tf === "15")?.candles ?? [];
-
-  const calls = useMemo(() => {
-    const entries = [
-      ...crudeOil.entries.map((e) => ({ symbol: "CRUDEOIL", analysis: e.analysis, candles: e.candles })),
-      ...naturalGas.entries.map((e) => ({ symbol: "NATURALGAS", analysis: e.analysis, candles: e.candles })),
-    ];
-    return scanForHitScoreCalls(entries);
-  }, [crudeOil.entries, naturalGas.entries]);
-
-  const nearMisses = useMemo(() => {
-    const entries = [
-      ...crudeOil.entries.map((e) => ({ symbol: "CRUDEOIL", analysis: e.analysis, candles: e.candles })),
-      ...naturalGas.entries.map((e) => ({ symbol: "NATURALGAS", analysis: e.analysis, candles: e.candles })),
-    ];
-    return scanForNearMisses(entries);
-  }, [crudeOil.entries, naturalGas.entries]);
-
-  const keyPrefix = "SHOOT";
-  const crudeOilAnalyses = useMemo(
-    () =>
-      crudeOil.entries.map((e): { tf: string; decision: Decision6; insufficient: string | null; optSide: "CE" | "PE" | null } => {
-        const qualifies = calls.some((c) => c.symbol === "CRUDEOIL" && c.analysis.tf === e.tf);
-        return {
-          tf: e.tf,
-          decision: qualifies ? (e.analysis.bias === "bullish" ? "STRONG BUY" : "STRONG SELL") : "WAIT",
-          insufficient: e.analysis.insufficient,
-          optSide: e.analysis.optSide,
-        };
-      }),
-    [crudeOil.entries, calls]
-  );
-  const naturalGasAnalyses = useMemo(
-    () =>
-      naturalGas.entries.map((e): { tf: string; decision: Decision6; insufficient: string | null; optSide: "CE" | "PE" | null } => {
-        const qualifies = calls.some((c) => c.symbol === "NATURALGAS" && c.analysis.tf === e.tf);
-        return {
-          tf: e.tf,
-          decision: qualifies ? (e.analysis.bias === "bullish" ? "STRONG BUY" : "STRONG SELL") : "WAIT",
-          insufficient: e.analysis.insufficient,
-          optSide: e.analysis.optSide,
-        };
-      }),
-    [naturalGas.entries, calls]
-  );
-  const crudeOilProjections = useMemo(() => crudeOil.entries.map((e) => projectPremium(e.analysis, crudeOil.options)), [crudeOil.entries, crudeOil.options]);
-  const naturalGasProjections = useMemo(() => naturalGas.entries.map((e) => projectPremium(e.analysis, naturalGas.options)), [naturalGas.entries, naturalGas.options]);
-
-  useTradeLog("CRUDEOIL", crudeOilAnalyses, crudeOilProjections, crudeOil.options, `${keyPrefix}-CRUDEOIL`);
-  const tradeLogs = useTradeLog("NATURALGAS", naturalGasAnalyses, naturalGasProjections, naturalGas.options, `${keyPrefix}-NATURALGAS`);
 
   // tradeLogs is the WHOLE shared store (every page's keys), not just this
   // page's own -- must filter to only "SHOOT-" prefixed entries before

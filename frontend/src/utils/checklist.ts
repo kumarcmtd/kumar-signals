@@ -225,7 +225,7 @@ export function marketChecklist({ symbol, v, c15: raw15, c60: raw60, now }: Chec
   const events = scheduledEvents(now);
   const ev = events.find((e) => e.affects === symbol);
   const soon = ev && ev.minutesAway >= 0 && ev.minutesAway <= 120;
-  const justOut = events.some((e) => e.affects === symbol && 7 * 24 * 60 - e.minutesAway <= 15);
+  const justOut = events.some((e) => e.affects === symbol && e.minutesSince <= 15);
   const ist = new Date(now + 5.5 * 3600_000);
   const tuesday = ist.getUTCDay() === 2;
   const news: CheckSection = {

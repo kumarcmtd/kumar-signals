@@ -71,6 +71,8 @@ export const ENGINES: EngineDef[] = [
   { id: "kimi", label: "Kimi AI", prefix: "KIMI", route: "/kimi-ai-trade" },
   { id: "lite", label: "Ai Lite", prefix: "LITE", route: "/ai-lite" },
   { id: "aitest", label: "AI-Test (V2/Pro)", prefix: null, route: "/ai-test-v2" },
+  // Ai Happy follows the other pages' calls; its own log keeps its own record.
+  { id: "happy", label: "Ai Happy", prefix: "HAPPY", route: "/ai-happy" },
 ];
 
 export function engineForKey(key: string): EngineDef | null {

@@ -202,7 +202,7 @@ export function quickTier({ symbol, c5, c15, v, mc, news, now, minutesToClose }:
 
   // 6. Timing.
   const ev = scheduledEvents(now).find((e) => e.affects === symbol);
-  const eventNear = !!ev && (ev.minutesAway <= 30 || 7 * 24 * 60 - ev.minutesAway <= 15);
+  const eventNear = !!ev && (ev.minutesAway <= 30 || ev.minutesSince <= 15);
   const late = minutesToClose !== null && minutesToClose < QUICK_HOLD_MIN;
   items.push({ id: "qtime", label: "No report due, not near the close", state: eventNear || late ? "fail" : "pass", text: eventNear ? `${ev!.name} too close` : late ? `${minutesToClose} min to the close` : "OK" });
 

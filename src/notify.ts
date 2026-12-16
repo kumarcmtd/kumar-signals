@@ -323,7 +323,7 @@ export async function runTwentyTwentyNotificationCheck(env: Env): Promise<string
         c240,
         now,
         marketOpen: true,
-        eia: event ? { minutesAway: event.minutesAway, minutesSince: 7 * 24 * 60 - event.minutesAway, label: event.name } : null,
+        eia: event ? { minutesAway: event.minutesAway, minutesSince: event.minutesSince, label: event.name } : null,
         minutesToClose: session.isOpen ? session.closeMin - session.minutes : null,
         daysToOptionExpiry: options ? daysToExpiry(options.expiry, now) : null,
       });

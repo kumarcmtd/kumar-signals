@@ -50,6 +50,10 @@ const PREFIX_LABELS: { prefix: string; label: string }[] = [
   { prefix: "BEST-", label: "Best Call" },
 ];
 
+// Ai Happy's log only follows other pages' calls; counting it here would count
+// the same call twice (and it would be labelled "AI Test" below).
+const SUMMARY_PREFIX = "HAPPY-";
+
 export function pageLabelForKey(key: string): string {
   for (const { prefix, label } of PREFIX_LABELS) {
     if (key.startsWith(prefix)) return label;
@@ -82,7 +86,7 @@ export function liveSidesForSymbol(tradeLogs: Record<string, TradeLogEntry[]>, s
   const ce: ConflictSide[] = [];
   const pe: ConflictSide[] = [];
   for (const [key, entries] of Object.entries(tradeLogs)) {
-    if (!key.includes(symbol)) continue;
+    if (!key.includes(symbol) || key.startsWith(SUMMARY_PREFIX)) continue;
     const open = lastOpen(entries);
     if (!open) continue;
     const side: ConflictSide = { page: pageLabelForKey(key), strike: open.strike, entry: open.entry, openedAt: open.openedAt };
@@ -103,7 +107,7 @@ export function detectSignalConflicts(tradeLogs: Record<string, TradeLogEntry[]>
       // "CRUDEOIL" and "NATURALGAS" never collide as substrings of each
       // other, so a plain includes() safely finds every page's key for a
       // symbol without knowing each page's naming scheme.
-      if (!key.includes(symbol)) continue;
+      if (!key.includes(symbol) || key.startsWith(SUMMARY_PREFIX)) continue;
       const open = lastOpen(entries);
       if (!open) continue;
       const side: ConflictSide = { page: pageLabelForKey(key), strike: open.strike, entry: open.entry, openedAt: open.openedAt };

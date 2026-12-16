@@ -100,9 +100,12 @@ test("istLabelOf and scheduledEvents match toLocaleTimeString / the uncached wee
     for (const e of scheduledEvents(t)) {
       const at = Date.parse(e.atIso);
       const wd = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(at));
-      expect(wd).toBe(e.id === "eia-crude" ? "Wed" : "Thu");
+      // EIA's announced holiday moves (gas storage on Wed 23 Dec 2026) land on another weekday.
+      if (e.source.includes("holiday")) expect(e.atIso).toBe("2026-12-23T17:00:00.000Z");
+      else expect(wd).toBe(e.id === "eia-crude" ? "Wed" : "Thu");
       expect(at).toBeGreaterThan(t);
-      expect(at - t).toBeLessThanOrEqual(7 * 86_400_000);
+      // A week -- or a little more right after a release that came out early for a holiday.
+      expect(at - t).toBeLessThanOrEqual(8 * 86_400_000);
     }
   }
 });

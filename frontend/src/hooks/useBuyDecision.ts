@@ -28,7 +28,6 @@ export interface EntryCheck {
   text: string;
 }
 
-const WEEK_MIN = 7 * 24 * 60;
 
 function optionPick(options: OptionsAnalytics | undefined, plan: Plan | null): OptionPick | null {
   if (!options || options.error || options.atmStrike === null || !plan) return null;
@@ -81,7 +80,7 @@ export function useBuyDecision(symbol: InstrumentSymbol) {
     if (!a) return null;
     const now = minute * 60_000;
     const event = scheduledEvents(now).find((e) => e.affects === symbol);
-    const eia = event ? { minutesAway: event.minutesAway, minutesSince: WEEK_MIN - event.minutesAway, label: event.name } : null;
+    const eia = event ? { minutesAway: event.minutesAway, minutesSince: event.minutesSince, label: event.name } : null;
     return evaluateBuyDecision({
       c15: a,
       c60: c60.data?.candles ?? [],

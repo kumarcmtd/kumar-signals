@@ -6,7 +6,7 @@
 // limit, Cloudflare Worker invocations and phone battery for a screen nobody
 // is reading closely.
 //
-// So: the six pages in the bottom bar stay live always. Everything else
+// So: the seven pages in the bottom bar stay live always. Everything else
 // fetches ONCE when you open it and then holds still until you tap Update
 // (or switch auto-update on for the session).
 //
@@ -16,6 +16,7 @@
 // means.
 
 export const LIVE_PAGE_PATHS = [
+  "/ai-happy", // Ai Happy: every page in one answer (first tab, the owner's main page)
   "/", // AI-Shoot
   "/best-call",
   "/ai-20-20",
@@ -34,7 +35,7 @@ export const EXTRA_LIVE_PATHS = ["/ai-up", "/ai-super-fast", "/ai-trust", "/ai-n
 
 const ALWAYS_LIVE = new Set<string>([...LIVE_PAGE_PATHS, ...EXTRA_LIVE_PATHS]);
 
-/** True when this route is one of the six that always keep updating. */
+/** True when this route is one of the pages that always keep updating. */
 export function isAlwaysLivePage(pathname: string): boolean {
   // Trailing slashes arrive from some deep links; "/best-call/" is the same page.
   const clean = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;

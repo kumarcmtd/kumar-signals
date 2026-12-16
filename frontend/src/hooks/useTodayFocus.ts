@@ -11,6 +11,16 @@ import type { OptionsAnalytics } from "../types";
 
 export type FocusSym = "CRUDEOIL" | "NATURALGAS";
 
+/** Where the Ai-Today page saves the market it focuses on. */
+export const TODAY_SYMBOL_KEY = "aiToday.symbol";
+export function readTodaySymbol(): FocusSym {
+  try {
+    return localStorage.getItem(TODAY_SYMBOL_KEY) === "NATURALGAS" ? "NATURALGAS" : "CRUDEOIL";
+  } catch {
+    return "CRUDEOIL";
+  }
+}
+
 export const TODAY_TFS: { tf: string; label: string; short: string }[] = [
   { tf: "5", label: "5 Minutes", short: "5m" },
   { tf: "10", label: "10 Minutes", short: "10m" },

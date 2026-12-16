@@ -3,7 +3,8 @@ import { Brain, AlertTriangle, Radio } from "lucide-react";
 import { useMarketStatus, usePortfolio, useCreateTrade } from "../api/hooks";
 import { useAppStore, type TradeLogEntry } from "../store/appStore";
 import { useTimeframeSuite, TIMEFRAMES } from "../hooks/useTimeframeSuite";
-import { useTradeLog, liveLtpFor } from "../hooks/useTradeLog";
+import { useTestV2Engine } from "../hooks/engines/useTestV2Engine";
+import { liveLtpFor } from "../hooks/useTradeLog";
 import { computePortfolioSummary } from "../utils/portfolioStats";
 import { nextMcxOpen } from "../utils/mcxSession";
 import type { TimeframeAnalysis } from "../utils/timeframeEngine";
@@ -14,7 +15,7 @@ import { CallRow, LiveCallCard } from "../components/aiTest/LiveCallCard";
 import { TfDetail } from "../components/aiTest/TfDetail";
 import { CallLevels } from "../components/aiTest/CallLevels";
 import { TradeLogDetailModal } from "../components/aiTest/TradeLogKit";
-import { copyTip, DISPLAY_NAME, LOT_SIZE, MARGINAL, ownLogs, projectPremium, SYMBOLS, TF_SHORT, type TradableSymbol } from "../components/aiTest/kit";
+import { copyTip, DISPLAY_NAME, LOT_SIZE, MARGINAL, ownLogs, SYMBOLS, TF_SHORT, type TradableSymbol } from "../components/aiTest/kit";
 
 // AI-Test V2: four timeframes scored independently for Crude and Natural Gas,
 // a call line per timeframe opened and tracked by the page. Laid out for a
@@ -56,20 +57,9 @@ export function AITest() {
 
   // An error answer from the journal API must not take the page down.
   const journalWinRate = useMemo(() => computePortfolioSummary(Array.isArray(trades) ? trades : []).winRate, [trades]);
-  const crude = useTimeframeSuite("CRUDEOIL", journalWinRate);
-  const gas = useTimeframeSuite("NATURALGAS", journalWinRate);
+  // The engine itself -- shared with Ai Happy, which keeps it running in the background.
+  const { crude, gas, tradeLogs } = useTestV2Engine(journalWinRate);
   const board: Record<TradableSymbol, ReturnType<typeof useTimeframeSuite>> = { CRUDEOIL: crude, NATURALGAS: gas };
-
-  // Both markets are ticked every render, whichever cell is open -- otherwise
-  // the other market's calls would stop advancing while you look elsewhere.
-  // New calls open only while MCX is open: a closed market's option prices are
-  // the last session's, so an "entry" then could never be bought. Calls
-  // already running keep being tracked either way.
-  const tradable = market?.isOpen === true;
-  const crudeProj = useMemo(() => crude.analyses.map((a) => (tradable ? projectPremium(a, crude.options) : null)), [crude.analyses, crude.options, tradable]);
-  const gasProj = useMemo(() => gas.analyses.map((a) => (tradable ? projectPremium(a, gas.options) : null)), [gas.analyses, gas.options, tradable]);
-  useTradeLog("CRUDEOIL", crude.analyses, crudeProj, crude.options);
-  const tradeLogs = useTradeLog("NATURALGAS", gas.analyses, gasProj, gas.options);
   const own = useMemo(() => ownLogs(tradeLogs), [tradeLogs]);
   const liveFor = (sym: TradableSymbol, e: TradeLogEntry) => liveLtpFor(board[sym].options, e.strike, e.optSide);
 

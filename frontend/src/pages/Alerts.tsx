@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Bell, BellRing, Trash2, CheckCheck, Volume2, VolumeX, TrendingUp, TrendingDown, Radar, ShieldCheck, FlaskConical, Crosshair, Target } from "lucide-react";
+import { Bell, BellRing, Trash2, CheckCheck, Volume2, VolumeX, TrendingUp, TrendingDown, Radar, ShieldCheck, FlaskConical, Crosshair, Target, Smile } from "lucide-react";
 import { useAppStore, type AlertEntry, type AlertSource } from "../store/appStore";
 import { LockedAlertsCard } from "../components/LockedAlertsCard";
 import {
@@ -13,6 +13,7 @@ const SOURCE_STYLE: Record<AlertSource, { label: string; icon: typeof FlaskConic
   Kimi: { label: "Kimi AI Playbook", icon: Radar, bg: "#DCFCE7", text: "#15803D" },
   BestCall: { label: "Best Call", icon: Crosshair, bg: "#CFFAFE", text: "#0E7490" },
   Twenty20: { label: "Ai20-20", icon: Target, bg: "#E0E7FF", text: "#4338CA" },
+  Happy: { label: "Ai Happy", icon: Smile, bg: "#FEF3C7", text: "#B45309" },
 };
 
 function formatTime(ts: number): string {
@@ -179,6 +180,7 @@ export function Alerts() {
 
         <div className="pt-1 space-y-1">
           <p className="text-sm mb-1">Sources</p>
+          <ToggleRow label="Ai Happy (one summarised call from every page)" checked={alertSettings.sources.happy !== false} onChange={(v) => setAlertSources({ happy: v })} compact />
           <ToggleRow label="AI-Test V2 / Pro (timeframe signals)" checked={alertSettings.sources.timeframe} onChange={(v) => setAlertSources({ timeframe: v })} compact />
           <button
             type="button"

@@ -732,6 +732,8 @@ export interface ScheduledEvent {
   /** The half-hour slot it lands in, so the profile can be looked up. */
   slotStartMin: number;
   minutesAway: number;
+  /** Minutes since this report last came out (holiday moves included). */
+  minutesSince: number;
   source: string;
 }
 
@@ -766,31 +768,54 @@ export function istSlotOf(instant: number): number {
   return slotStartOf(ist.getUTCHours() * 60 + ist.getUTCMinutes());
 }
 
+/**
+ * EIA's announced holiday moves, US Eastern: the standing release date -> when
+ * the report actually comes out. Only moves EIA has published are listed;
+ * every other week keeps the standing day.
+ */
+const EIA_HOLIDAY_MOVES: Record<string, Record<string, [year: number, month: number, day: number, hour: number, minute: number]>> = {
+  // Christmas 2026: gas storage moves from Thu 24 Dec to Wed 23 Dec, 12:00 PM ET (EIA storage schedule).
+  "eia-storage": { "2026-12-24": [2026, 11, 23, 12, 0] },
+};
+
+let etDateFormatter: Intl.DateTimeFormat | null = null;
+function etDate(instant: number): string {
+  etDateFormatter ??= new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  return etDateFormatter.format(new Date(instant));
+}
+
+/** One weekly report's real release times around `now` (holiday moves applied), oldest first. */
+function releasesAround(now: number, weekday: number, id: string): { at: number; moved: boolean }[] {
+  const out: { at: number; moved: boolean }[] = [];
+  let t = now - 16 * 86_400_000;
+  for (let i = 0; i < 5; i++) {
+    const normal = nextEasternRelease(t, weekday);
+    const move = EIA_HOLIDAY_MOVES[id]?.[etDate(normal)];
+    out.push(move ? { at: easternToInstant(...move), moved: true } : { at: normal, moved: false });
+    t = normal;
+  }
+  return out.sort((x, y) => x.at - y.at);
+}
+
+function weeklyEvent(now: number, id: string, name: string, affects: ScheduledEvent["affects"], weekday: number, dayName: string): ScheduledEvent {
+  const all = releasesAround(now, weekday, id);
+  const next = all.find((r) => r.at > now) ?? { at: nextEasternRelease(now, weekday), moved: false };
+  const last = [...all].reverse().find((r) => r.at <= now)?.at ?? next.at - 7 * 86_400_000;
+  return {
+    id,
+    name,
+    affects,
+    atIso: new Date(next.at).toISOString(),
+    istLabel: istLabelOf(next.at),
+    slotStartMin: istSlotOf(next.at),
+    minutesAway: Math.round((next.at - now) / 60000),
+    minutesSince: Math.round((now - last) / 60000),
+    source: next.moved ? "EIA holiday schedule — moved from its usual day this week" : `EIA standing schedule — ${dayName} 10:30 AM US Eastern`,
+  };
+}
+
 export function scheduledEvents(now: number = Date.now()): ScheduledEvent[] {
-  const crude = nextEasternRelease(now, 3); // Wednesday
-  const storage = nextEasternRelease(now, 4); // Thursday
-  return [
-    {
-      id: "eia-crude",
-      name: "EIA Weekly Crude Inventories",
-      affects: "CRUDEOIL",
-      atIso: new Date(crude).toISOString(),
-      istLabel: istLabelOf(crude),
-      slotStartMin: istSlotOf(crude),
-      minutesAway: Math.round((crude - now) / 60000),
-      source: "EIA standing schedule — Wednesday 10:30 AM US Eastern",
-    },
-    {
-      id: "eia-storage",
-      name: "EIA Weekly Natural Gas Storage",
-      affects: "NATURALGAS",
-      atIso: new Date(storage).toISOString(),
-      istLabel: istLabelOf(storage),
-      slotStartMin: istSlotOf(storage),
-      minutesAway: Math.round((storage - now) / 60000),
-      source: "EIA standing schedule — Thursday 10:30 AM US Eastern",
-    },
-  ];
+  return [weeklyEvent(now, "eia-crude", "EIA Weekly Crude Inventories", "CRUDEOIL", 3, "Wednesday"), weeklyEvent(now, "eia-storage", "EIA Weekly Natural Gas Storage", "NATURALGAS", 4, "Thursday")];
 }
 
 /**

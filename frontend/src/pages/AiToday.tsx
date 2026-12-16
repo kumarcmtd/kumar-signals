@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Target } from "lucide-react";
-import { useTodayFocus, TODAY_TFS, tfRecord, type FocusSym } from "../hooks/useTodayFocus";
+import { useTodayFocus, TODAY_TFS, tfRecord, readTodaySymbol, TODAY_SYMBOL_KEY, type FocusSym } from "../hooks/useTodayFocus";
 import { marketPicture } from "../utils/marketPicture";
 import type { TfCall } from "../utils/todayPick";
 import { PLAN, planVerdict, actionable } from "../utils/playbook";
@@ -18,7 +18,7 @@ import { SessionClock } from "../components/trust/SessionClock";
 import { StrategyLab } from "../components/trust/StrategyLab";
 import { useTradeVerdict } from "../hooks/useTradeVerdict";
 
-const KEY = "aiToday.symbol";
+const KEY = TODAY_SYMBOL_KEY;
 const LOOK: Record<FocusSym, { name: string; bg: string; emoji: string }> = {
   CRUDEOIL: { name: "Crude Oil", bg: "linear-gradient(135deg,#7C2D12,#EA580C 50%,#F59E0B)", emoji: "🛢️" },
   NATURALGAS: { name: "Natural Gas", bg: "linear-gradient(135deg,#1E3A8A,#2563EB 50%,#06B6D4)", emoji: "🔥" },
@@ -32,16 +32,8 @@ const TONE = {
 } as const;
 const istDay = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
 
-function readSym(): FocusSym {
-  try {
-    return localStorage.getItem(KEY) === "NATURALGAS" ? "NATURALGAS" : "CRUDEOIL";
-  } catch {
-    return "CRUDEOIL";
-  }
-}
-
 export function AiToday() {
-  const [sym, setSymState] = useState<FocusSym>(readSym);
+  const [sym, setSymState] = useState<FocusSym>(readTodaySymbol);
   const setSym = (s: FocusSym) => {
     setSymState(s);
     try {

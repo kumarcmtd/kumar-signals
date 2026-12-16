@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Target, TrendingUp, TrendingDown, Gauge, ListChecks, RefreshCcw, Copy, Info, X, ChevronRight, ChevronDown, MessageCircle, CandlestickChart } from "lucide-react";
 import { useMarketStatus, useCreateTrade, useSignal } from "../api/hooks";
-import { useTradeLog, liveLtpFor, effectiveStopFor } from "../hooks/useTradeLog";
+import { liveLtpFor, effectiveStopFor } from "../hooks/useTradeLog";
 import { useImmediateSuite } from "../hooks/useImmediateSuite";
-import { analyzeImmediate, scanForAiTwenty, projectPremium20, LOT_SIZE, PROFIT_PER_LOT, type AiTwentyCandidate } from "../utils/aiTwentyTwentyEngine";
+import { useTwentyEngine, TWENTY_PREFIX, TWENTY_LIVE_TF } from "../hooks/engines/useTwentyEngine";
+import { LOT_SIZE, PROFIT_PER_LOT, type AiTwentyCandidate } from "../utils/aiTwentyTwentyEngine";
 import { summarizeTradeLogsByDay } from "../utils/tradeLogStats";
 import { evaluateEntryTiming } from "../utils/entryTiming";
 import { EntryTimingBadge } from "../components/EntryTimingBadge";
@@ -32,7 +33,6 @@ import { AiChart, type ChartPlan } from "../components/trust/AiChart";
 import { premiumToFutures } from "../utils/chartMarks";
 import { useTradeVerdict } from "../hooks/useTradeVerdict";
 import { useAppStore, type TradeLogEntry, type TradeLogStatus } from "../store/appStore";
-import type { Decision6 } from "../utils/timeframeEngine";
 import type { OptionsAnalytics, Candle } from "../types";
 
 // Same password-gated manual override Best Call already uses for its own
@@ -41,12 +41,9 @@ const FORCE_STOP_PASSWORD = "SHANVI";
 
 type TradableSymbol = "CRUDEOIL" | "NATURALGAS";
 const DISPLAY_NAME: Record<TradableSymbol, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
-const keyPrefix = "TWENTY20";
-// A candidate no longer belongs to any one candle timeframe (see
-// aiTwentyTwentyEngine.ts's analyzeImmediate) -- this fixed pseudo-tf keeps
-// every existing trade-log key ("TWENTY20-<SYMBOL>-<TF>") and its Call
-// History/Track Record/detail-modal plumbing working unchanged.
-const LIVE_TF = "LIVE";
+const keyPrefix = TWENTY_PREFIX;
+// The fixed pseudo-timeframe of every Ai20-20 key (see useTwentyEngine).
+const LIVE_TF = TWENTY_LIVE_TF;
 
 const STATUS_LABEL: Record<TradeLogStatus, string> = {
   running: "Running",
@@ -737,55 +734,12 @@ export function AiTwentyTwenty() {
   const [detail, setDetail] = useState<{ symbol: TradableSymbol; entry: TradeLogEntry } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  const crudeOil = useImmediateSuite("CRUDEOIL");
-  const naturalGas = useImmediateSuite("NATURALGAS");
+  // The engine itself -- shared with Ai Happy, which keeps it running in the background.
+  const { crudeOil, naturalGas, crudeAnalysis, gasAnalysis, candidates, tradeLogs } = useTwentyEngine();
   const board: Record<TradableSymbol, ReturnType<typeof useImmediateSuite>> = { CRUDEOIL: crudeOil, NATURALGAS: naturalGas };
   const { data: crudeSignal } = useSignal("CRUDEOIL");
   const { data: gasSignal } = useSignal("NATURALGAS");
   const expiryBySymbol: Record<TradableSymbol, string | undefined> = { CRUDEOIL: crudeSignal?.expiry, NATURALGAS: gasSignal?.expiry };
-
-  // No candle timeframe to bucket by anymore -- one live read per symbol,
-  // built straight from fast candles + the option's own live premium
-  // momentum (see analyzeImmediate / useImmediateSuite).
-  const crudeAnalysis = useMemo(() => analyzeImmediate(crudeOil.candles, crudeOil.ceMomentumPct, crudeOil.peMomentumPct), [crudeOil.candles, crudeOil.ceMomentumPct, crudeOil.peMomentumPct]);
-  const gasAnalysis = useMemo(() => analyzeImmediate(naturalGas.candles, naturalGas.ceMomentumPct, naturalGas.peMomentumPct), [naturalGas.candles, naturalGas.ceMomentumPct, naturalGas.peMomentumPct]);
-
-  const candidates = useMemo(
-    () =>
-      scanForAiTwenty([
-        { symbol: "CRUDEOIL", analysis: crudeAnalysis },
-        { symbol: "NATURALGAS", analysis: gasAnalysis },
-      ]),
-    [crudeAnalysis, gasAnalysis]
-  );
-
-  const crudeOilAnalyses = useMemo(
-    () => [
-      {
-        tf: LIVE_TF,
-        decision: (candidates.some((c) => c.symbol === "CRUDEOIL") ? (crudeAnalysis.bias === "bullish" ? "STRONG BUY" : "STRONG SELL") : "WAIT") as Decision6,
-        insufficient: crudeAnalysis.insufficient,
-        optSide: crudeAnalysis.optSide,
-      },
-    ],
-    [crudeAnalysis, candidates]
-  );
-  const naturalGasAnalyses = useMemo(
-    () => [
-      {
-        tf: LIVE_TF,
-        decision: (candidates.some((c) => c.symbol === "NATURALGAS") ? (gasAnalysis.bias === "bullish" ? "STRONG BUY" : "STRONG SELL") : "WAIT") as Decision6,
-        insufficient: gasAnalysis.insufficient,
-        optSide: gasAnalysis.optSide,
-      },
-    ],
-    [gasAnalysis, candidates]
-  );
-  const crudeOilProjections = useMemo(() => [projectPremium20(crudeAnalysis, crudeOil.options)], [crudeAnalysis, crudeOil.options]);
-  const naturalGasProjections = useMemo(() => [projectPremium20(gasAnalysis, naturalGas.options)], [gasAnalysis, naturalGas.options]);
-
-  useTradeLog("CRUDEOIL", crudeOilAnalyses, crudeOilProjections, crudeOil.options, `${keyPrefix}-CRUDEOIL`);
-  const tradeLogs = useTradeLog("NATURALGAS", naturalGasAnalyses, naturalGasProjections, naturalGas.options, `${keyPrefix}-NATURALGAS`);
 
   const twentyTradeLogsOnly = useMemo(() => {
     const out: Record<string, TradeLogEntry[]> = {};

@@ -48,6 +48,7 @@ const TAG: Record<string, string> = {
   pattern: "Learn",
   kimi: "Kimi",
   aitest: "Test V2",
+  happy: "Ai Happy",
 };
 /** The letter(s) inside each page's star: B = Best Call, 20 = Ai20-20, L = Ai Lite, T = Ai-Today ... */
 const CODE: Record<string, string> = {
@@ -67,6 +68,7 @@ const CODE: Record<string, string> = {
   elite: "E",
   pattern: "LN",
   kimi: "KI",
+  happy: "H",
 };
 /** Pages that log calls but are not in the report registry. */
 const EXTRA: [prefix: string, page: string, tag: string, code: string, route: string][] = [
@@ -175,8 +177,23 @@ export function pageScores(logs: Record<string, TradeLogEntry[]>, sym: ChartSym,
     }
     by.set(who.page, s);
   }
-  return [...by.values()]
-    .filter((s) => s.closed + s.running > 0)
-    .map((s) => ({ ...s, winPct: s.won + s.stopped ? Math.round((s.won / (s.won + s.stopped)) * 100) : null }))
-    .sort((a, b) => Number(b.won + b.stopped >= MIN_SAMPLE) - Number(a.won + a.stopped >= MIN_SAMPLE) || (b.winPct ?? -1) - (a.winPct ?? -1) || b.won + b.stopped - (a.won + a.stopped));
+  return rankScores([...by.values()].filter((s) => s.closed + s.running > 0).map(withPct));
+}
+
+const withPct = (s: PageScore): PageScore => ({ ...s, winPct: s.won + s.stopped ? Math.round((s.won / (s.won + s.stopped)) * 100) : null });
+
+/** Best rate first among pages with enough finished calls to judge (MIN_SAMPLE), then the rest, then pages with none. */
+export function rankScores(list: PageScore[]): PageScore[] {
+  return [...list].sort((a, b) => Number(b.won + b.stopped >= MIN_SAMPLE) - Number(a.won + a.stopped >= MIN_SAMPLE) || (b.winPct ?? -1) - (a.winPct ?? -1) || b.won + b.stopped - (a.won + a.stopped));
+}
+
+/** Several markets' scores added up page by page (e.g. Crude + NG). */
+export function mergeScores(...lists: PageScore[][]): PageScore[] {
+  const by = new Map<string, PageScore>();
+  for (const list of lists)
+    for (const s of list) {
+      const m = by.get(s.page);
+      by.set(s.page, m ? { ...m, won: m.won + s.won, stopped: m.stopped + s.stopped, closed: m.closed + s.closed, running: m.running + s.running } : { ...s });
+    }
+  return rankScores([...by.values()].map(withPct));
 }

@@ -493,3 +493,19 @@ test("a release half hour that really is louder is reported with its multiple an
   assert.ok(profile.multiple >= 1.3, `expected a clear multiple, got ${profile.multiple}`);
   assert.match(profile.note, /says nothing about WHICH way it goes/);
 });
+
+test("EIA's Christmas 2026 move: gas storage comes out Wed 23 Dec at 12:00 PM ET, and nothing is due on the Thursday", () => {
+  const tue = Date.UTC(2026, 11, 22, 12, 0); // Tue 22 Dec, 7:00 AM ET
+  const [crude, storage] = scheduledEvents(tue);
+  assert.equal(storage.atIso, new Date(Date.UTC(2026, 11, 23, 17, 0)).toISOString()); // 12:00 PM EST
+  assert.equal(storage.istLabel, "10:30 PM IST");
+  assert.match(storage.source, /holiday/);
+  // The crude report keeps its Wednesday 10:30 AM ET slot.
+  assert.equal(crude.atIso, new Date(Date.UTC(2026, 11, 23, 15, 30)).toISOString());
+  // Thursday 24 Dec, 11:00 AM ET: the gas report came out a day earlier -- not "just out".
+  const later = scheduledEvents(Date.UTC(2026, 11, 24, 16, 0))[1];
+  assert.equal(later.minutesSince, 23 * 60);
+  assert.equal(later.atIso, new Date(Date.UTC(2026, 11, 31, 15, 30)).toISOString());
+  // An ordinary week counts from the last Thursday release (17 Sep 2026, 10:30 AM EDT).
+  assert.equal(scheduledEvents(Date.UTC(2026, 8, 17, 15, 0))[1].minutesSince, 30);
+});

@@ -2,12 +2,19 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { LIVE_PAGE_PATHS, isAlwaysLivePage, refetchIntervalFor, queryFailed, PAUSED_RETRY_MS } from "../config/livePages";
 
-test("exactly six pages are allowed to poll on their own", () => {
-  assert.equal(LIVE_PAGE_PATHS.length, 6, "this list IS the bottom bar -- adding a seventh silently adds load");
-  assert.equal(new Set(LIVE_PAGE_PATHS).size, 6, "no duplicates");
+test("exactly seven pages are allowed to poll on their own", () => {
+  // Ai Happy took the seventh tab at the owner's request: it reads every page,
+  // and nearly all the data it polls is already polled app-wide for alerts.
+  assert.equal(LIVE_PAGE_PATHS.length, 7, "this list IS the bottom bar -- adding an eighth silently adds load");
+  assert.equal(new Set(LIVE_PAGE_PATHS).size, 7, "no duplicates");
 });
 
-test("the six main tabs are recognised, including the root page", () => {
+test("Ai Happy is the first tab", () => {
+  assert.equal(LIVE_PAGE_PATHS[0], "/ai-happy");
+  assert.equal(isAlwaysLivePage("/ai-happy"), true);
+});
+
+test("the main tabs are recognised, including the root page", () => {
   for (const path of LIVE_PAGE_PATHS) {
     assert.equal(isAlwaysLivePage(path), true, `${path} should be always-live`);
   }
@@ -20,13 +27,13 @@ test("every other page is not always-live", () => {
 });
 
 test("AI-Test V2 holds Ai-Trust's old tab; Ai-Trust stays live from the More menu", () => {
-  assert.equal(LIVE_PAGE_PATHS[3], "/ai-test-v2");
+  assert.equal(LIVE_PAGE_PATHS[4], "/ai-test-v2");
   assert.equal(isAlwaysLivePage("/ai-test-v2"), true);
   assert.equal(isAlwaysLivePage("/ai-trust"), true, "it was a live tab; moving it into More must not freeze it");
 });
 
 test("Ai Lite holds Ai-News's old tab; Ai-News stays live from the More menu", () => {
-  assert.equal(LIVE_PAGE_PATHS[5], "/ai-lite");
+  assert.equal(LIVE_PAGE_PATHS[6], "/ai-lite");
   assert.equal(isAlwaysLivePage("/ai-lite"), true);
   assert.equal(isAlwaysLivePage("/ai-news"), true, "it was a live tab; moving it into More must not freeze it");
 });

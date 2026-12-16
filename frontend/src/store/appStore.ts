@@ -22,7 +22,7 @@ interface RiskSettings {
 // (useAlertEngine) never invents a signal -- every entry mirrors a decision
 // the corresponding page (AI-Test V2/Pro, AI Elite, or Kimi AI) is already
 // showing live, just surfaced app-wide instead of only on that one page.
-export type AlertSource = "Timeframe" | "Elite" | "Kimi" | "BestCall" | "Twenty20";
+export type AlertSource = "Timeframe" | "Elite" | "Kimi" | "BestCall" | "Twenty20" | "Happy";
 
 export interface AlertEntry {
   id: string;
@@ -61,7 +61,8 @@ export interface AlertSettings {
   // before it existed have no `twenty20` key at all, which would read as
   // undefined/false -- the store's rehydrate step fills it in rather than
   // leaving the alert he asked for silently switched off.
-  sources: { timeframe: boolean; elite: boolean; kimi: boolean; bestCall: boolean; twenty20: boolean };
+  // happy: missing on settings saved before Ai Happy existed -- counts as on.
+  sources: { timeframe: boolean; elite: boolean; kimi: boolean; bestCall: boolean; twenty20: boolean; happy?: boolean };
 }
 
 const MAX_ALERTS = 200;
