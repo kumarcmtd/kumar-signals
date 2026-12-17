@@ -149,7 +149,7 @@ function ScaleLegendItem({ color, label, value }: { color: string; label: string
 // Now is wherever the live premium sits this instant (amber, only shown
 // when the trade's still running and there's somewhere for it to differ
 // from Peak).
-export function PriceScale({ entry, current }: { entry: TradeLogEntry; current?: number | null }) {
+export function PriceScale({ entry, current, className = "mx-4 mb-3" }: { entry: TradeLogEntry; current?: number | null; className?: string }) {
   const peak = Math.max(entry.highWaterMark ?? entry.entry, current ?? entry.entry, entry.entry);
   const values = [entry.stop, entry.entry, ...entry.targets, peak, ...(current !== null && current !== undefined ? [current] : [])];
   const min = Math.min(...values);
@@ -161,7 +161,7 @@ export function PriceScale({ entry, current }: { entry: TradeLogEntry; current?:
   const pulledBack = showNow && showPeak && peak - current! > Math.max(0.01, entry.entry * 0.003);
 
   return (
-    <div className="mx-4 mb-3 rounded-xl px-3.5 py-3" style={{ background: "var(--color-surface-soft)", border: "1px solid var(--color-border)" }}>
+    <div className={`${className} rounded-xl px-3.5 py-3`} style={{ background: "var(--color-surface-soft)", border: "1px solid var(--color-border)" }}>
       <p className="text-[10px] font-bold uppercase text-[var(--color-muted)] mb-1">Price Scale</p>
       <div className="mx-2.5">
         {/* Target labels sit in their own row above the bar -- 🎯1/🎯2/🎯3 at

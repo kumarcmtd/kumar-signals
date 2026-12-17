@@ -92,7 +92,7 @@ export function useHappyMarket(sym: HappySym, shared: HappyShared) {
   );
   useHappyLog(sym, decision, options, log);
 
-  return { decision, verdict: v, livePrice: tv.livePrice, options, votes, mixed, event, news: tv.news, loading: tv.loading, error: tv.error, ltp };
+  return { decision, running, verdict: v, livePrice: tv.livePrice, options, votes, mixed, event, news: tv.news, loading: tv.loading, error: tv.error, ltp };
 }
 
 export type HappyMarket = ReturnType<typeof useHappyMarket>;

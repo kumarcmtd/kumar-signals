@@ -5,8 +5,13 @@
 import { Link } from "react-router-dom";
 import type { HappyMarket } from "../../hooks/happy/useHappyMarket";
 import type { HappyPlan } from "../../utils/happy/decide";
+import type { TradeLogEntry } from "../../utils/tradeLogCore";
 import { StarBadge } from "../aichart/ChartPanels";
+import { PriceScale } from "../CallCardKit";
 import { inr, LOT, lookFor, MARKET, signedRs, type HappySym, type Look } from "./happyStyle";
+
+/** A BUY not yet recorded, shaped like a call so the Price Scale can draw it. */
+const asCall = (p: HappyPlan): TradeLogEntry => ({ id: "happy-plan", strike: p.strike, optSide: p.side, entry: p.entry, targets: p.targets, stop: p.stop, targetsHit: [false, false, false], status: "running", closed: false, openedAt: 0, closedAt: null });
 
 function Stars({ n }: { n: number }) {
   return (
@@ -121,6 +126,10 @@ export function HappyCard({ sym, m }: { sym: HappySym; m: HappyMarket }) {
         <>
           <Levels plan={d.plan} look={look} />
           <Money sym={sym} m={m} plan={d.plan} />
+          {/* SL, entry, the live premium (and its best so far) against the three targets -- the same scale as every page's call. */}
+          <div className="text-slate-800">
+            <PriceScale entry={d.action === "RUNNING" && m.running ? m.running : asCall(d.plan)} current={m.ltp(d.plan.strike, d.plan.side)} className="" />
+          </div>
         </>
       )}
 
