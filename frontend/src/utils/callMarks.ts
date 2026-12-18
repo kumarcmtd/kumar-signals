@@ -4,9 +4,9 @@
 
 import type { Candle } from "../types";
 import type { TradeLogEntry } from "./tradeLogCore";
-import { engineForKey, MIN_SAMPLE, symbolForKey } from "./aiEdgeEngine";
+import { engineForKey, MIN_SAMPLE, rupeesFor, symbolForKey } from "./aiEdgeEngine";
 import { verifiedEntryIds } from "./dedupeTradeLog";
-import { outcomeOf, PAGE_KEY_FILTER } from "./pageReport";
+import { EST_COST_RS, outcomeOf, PAGE_KEY_FILTER } from "./pageReport";
 import { exitPriceFor } from "./tradeLogPnl";
 
 export type ChartSym = "CRUDEOIL" | "NATURALGAS";
@@ -146,6 +146,8 @@ export interface PageScore extends PageOfKey {
   running: number;
   /** Won out of won + stopped, % -- the same count as each page's trade report. */
   winPct: number | null;
+  /** Rupees the closed calls made, 1 lot each, after estimated costs -- the report's "net". */
+  netRs: number;
 }
 
 /**
@@ -161,7 +163,7 @@ export function pageScores(logs: Record<string, TradeLogEntry[]>, sym: ChartSym,
     if (!entries?.length || symbolForKey(key) !== sym) continue;
     const who = pageOfKey(key);
     if (!who) continue;
-    const s = by.get(who.page) ?? { ...who, won: 0, stopped: 0, closed: 0, running: 0, winPct: null };
+    const s = by.get(who.page) ?? { ...who, won: 0, stopped: 0, closed: 0, running: 0, winPct: null, netRs: 0 };
     const keep = verifiedEntryIds(entries);
     for (const e of entries) {
       if (!keep.has(e.id)) continue;
@@ -171,6 +173,7 @@ export function pageScores(logs: Record<string, TradeLogEntry[]>, sym: ChartSym,
       }
       if (since !== null && (e.closedAt ?? e.openedAt) < since) continue;
       s.closed++;
+      s.netRs += rupeesFor(e, sym) - EST_COST_RS[sym];
       const o = outcomeOf(e);
       if (o === "won") s.won++;
       else if (o === "stopped") s.stopped++;
@@ -193,7 +196,7 @@ export function mergeScores(...lists: PageScore[][]): PageScore[] {
   for (const list of lists)
     for (const s of list) {
       const m = by.get(s.page);
-      by.set(s.page, m ? { ...m, won: m.won + s.won, stopped: m.stopped + s.stopped, closed: m.closed + s.closed, running: m.running + s.running } : { ...s });
+      by.set(s.page, m ? { ...m, won: m.won + s.won, stopped: m.stopped + s.stopped, closed: m.closed + s.closed, running: m.running + s.running, netRs: m.netRs + s.netRs } : { ...s });
     }
   return rankScores([...by.values()].map(withPct));
 }

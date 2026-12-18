@@ -40,7 +40,7 @@ export function lookFor(d: HappyDecision): Look {
     case "DONE":
       return { bg: "linear-gradient(135deg,#334155 0%,#64748B 100%)", ink: "#FFFFFF", soft: "rgba(255,255,255,.16)", emoji: "🙏" };
     default:
-      return { bg: "linear-gradient(135deg,#FEF9C3 0%,#FDE68A 55%,#FBCFE8 100%)", ink: "#78350F", soft: "rgba(255,255,255,.55)", emoji: "🙂" };
+      return { bg: "linear-gradient(135deg,#FEF9C3 0%,#FDE68A 55%,#FBCFE8 100%)", ink: "#78350F", soft: "rgba(255,255,255,.55)", emoji: d.title.startsWith("GET READY") ? "👀" : "🙂" };
   }
 }
 

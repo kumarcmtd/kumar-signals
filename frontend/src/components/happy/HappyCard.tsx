@@ -58,7 +58,7 @@ function WhoSays({ m }: { m: HappyMarket }) {
       {m.votes.map((v) => (
         <span key={v.page} className="flex items-center gap-1 rounded-full bg-white/90 py-0.5 pl-0.5 pr-2 text-[10.5px] font-black text-slate-700">
           <StarBadge code={v.code} side={v.side} size={18} />
-          {`${v.tag} ${v.side} · ${v.proven && v.winPct !== null ? `${v.winPct}%` : "new"}`}
+          {`${v.tag} ${v.side} · ${v.proven && v.winPct !== null ? `${v.winPct}%${v.profitable ? "" : " · losing"}` : "new"}`}
         </span>
       ))}
       {m.mixed.map((p) => (

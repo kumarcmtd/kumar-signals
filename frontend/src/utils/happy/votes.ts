@@ -28,6 +28,8 @@ export const familyOf = (page: string): Family => FAMILY[page] ?? "trend";
 
 /** Weight for a page with too few finished calls to judge yet. */
 export const UNPROVEN = 0.35;
+/** Weight for a page whose calls lost money lately, however often they "won". */
+export const LOSING = 0.2;
 
 export interface Trust {
   /** 0..1 -- the page's success rate, or UNPROVEN. */
@@ -36,16 +38,27 @@ export interface Trust {
   winPct: number | null;
   /** Finished calls (won + stopped) behind winPct. */
   sample: number;
+  /** Rupees its calls made over the same period, 1 lot, after costs (null = no record). */
+  netRs: number | null;
+  /** Proven AND made money: the only kind of page whose levels Ai Happy copies. */
+  profitable: boolean;
 }
 
-/** A page's weight: its success over 30 days, else over all time, else unproven. */
+/**
+ * A page's weight: its success over 30 days (else all time) -- but only if its
+ * calls also made money; a page that "wins" often yet loses rupees counts
+ * little. Too few finished calls = the unproven weight.
+ */
 export function trustOf(page: string, recent: PageScore[], allTime: PageScore[]): Trust {
   for (const list of [recent, allTime]) {
     const s = list.find((x) => x.page === page);
-    if (s && s.winPct !== null && s.won + s.stopped >= MIN_SAMPLE) return { trust: s.winPct / 100, proven: true, winPct: s.winPct, sample: s.won + s.stopped };
+    if (s && s.winPct !== null && s.won + s.stopped >= MIN_SAMPLE) {
+      const profitable = s.netRs > 0;
+      return { trust: profitable ? s.winPct / 100 : LOSING, proven: true, winPct: s.winPct, sample: s.won + s.stopped, netRs: Math.round(s.netRs), profitable };
+    }
   }
   const s = allTime.find((x) => x.page === page);
-  return { trust: UNPROVEN, proven: false, winPct: s?.winPct ?? null, sample: s ? s.won + s.stopped : 0 };
+  return { trust: UNPROVEN, proven: false, winPct: s?.winPct ?? null, sample: s ? s.won + s.stopped : 0, netRs: s ? Math.round(s.netRs) : null, profitable: false };
 }
 
 export interface PageVote extends Trust, PageOfKey {

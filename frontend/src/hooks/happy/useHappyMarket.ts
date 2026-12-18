@@ -12,7 +12,7 @@ import { scheduledEvents } from "../../utils/timeProfileEngine";
 import { newsVsSide } from "../../utils/newsPulse";
 import type { PageScore } from "../../utils/callMarks";
 import { pageVotes, type Trust } from "../../utils/happy/votes";
-import { decideHappy, type CardRead, type HappyDecision } from "../../utils/happy/decide";
+import { COOL_OFF_MIN, decideHappy, type CardRead, type HappyDecision } from "../../utils/happy/decide";
 import type { OptionsAnalytics } from "../../types";
 
 export type HappySym = "CRUDEOIL" | "NATURALGAS";
@@ -67,6 +67,12 @@ export function useHappyMarket(sym: HappySym, shared: HappyShared) {
     const last = log?.[log.length - 1];
     return last && !last.closed ? last : null;
   }, [log]);
+  // After Ai Happy's stop-loss here, a rest before the next call on this market.
+  const coolOffUntil = useMemo(() => {
+    let until: number | null = null;
+    for (const e of log ?? []) if (e.closed && e.status === "sl_hit" && e.closedAt) until = Math.max(until ?? 0, e.closedAt + COOL_OFF_MIN * 60_000);
+    return until;
+  }, [log]);
   const event = useMemo(() => {
     const e = scheduledEvents(now).find((x) => x.affects === sym);
     return e ? { name: e.name, istLabel: e.istLabel, minutesAway: e.minutesAway, minutesSince: e.minutesSince, atIso: e.atIso, moved: e.source.includes("holiday") } : null;
@@ -87,8 +93,8 @@ export function useHappyMarket(sym: HappySym, shared: HappyShared) {
   const expiryToday = tv.optionDays !== null && tv.optionDays <= 0;
 
   const decision = useMemo(
-    () => decideHappy({ now, ready: v.action !== "NO_DATA", marketOpen: shared.marketOpen, minutesToClose: shared.minutesToClose, votes, card, news, event, expiryToday, stopsToday: shared.stopsToday, running, ltp }),
-    [now, v.action, shared.marketOpen, shared.minutesToClose, votes, card, news, event, expiryToday, shared.stopsToday, running, ltp]
+    () => decideHappy({ now, ready: v.action !== "NO_DATA", marketOpen: shared.marketOpen, minutesToClose: shared.minutesToClose, votes, card, news, event, expiryToday, stopsToday: shared.stopsToday, running, coolOffUntil, ltp }),
+    [now, v.action, shared.marketOpen, shared.minutesToClose, votes, card, news, event, expiryToday, shared.stopsToday, running, coolOffUntil, ltp]
   );
   useHappyLog(sym, decision, options, log);
 
