@@ -24,28 +24,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # One job per market runs both sets, so each market downloads once.
         include:
-          - { market: CRUDEOIL, set: new }
-          - { market: NATURALGAS, set: new }
-          - { market: CRUDEOIL, set: existing }
-          - { market: NATURALGAS, set: existing }
+          - { market: CRUDEOIL, set: all }
+          - { market: NATURALGAS, set: all }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # 1.52.0: Dukascopy now answers only after a browser check; this version
+      # passes it with the runner's own Chrome (older versions get no data).
       - name: Install the price-history downloader
         run: |
           mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
-          npm install dukascopy-node@1.51.1 --no-audit --no-fund
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+          google-chrome --version || true
       # Downloaded price days are kept between runs (an Actions cache, never
       # committed), shared with the rules lab.
       - name: Restore downloaded price history
         uses: actions/cache@v4
         with:
           path: /tmp/duka-cache
-          key: duka-m5-${{ matrix.market }}-${{ github.run_id }}-${{ matrix.set }}
-          restore-keys: duka-m5-${{ matrix.market }}-
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-${{ matrix.set }}
+          restore-keys: duka2-m5-${{ matrix.market }}-
       - name: Run the audit
         timeout-minutes: 110
         env:

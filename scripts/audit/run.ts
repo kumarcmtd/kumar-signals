@@ -7,11 +7,11 @@
 //   LAB_SYNTH=1 made-up prices, to test the harness itself (never a result)
 
 import type { Bar } from "../../frontend/src/utils/strategy/series";
-import { dukascopy } from "../lab-data";
+import { dukascopyStrict } from "./data";
 import type { Sym } from "./model";
 import { simulate, type LabSignal, type LabTrade } from "./sim";
 import { metrics, table, istYear, groupBy, type Metrics } from "./metrics";
-import { ai2020Signals, coinFlipSignals, dailyBars, liteDayRules, liteSignals, releaseTimes, timeframeEngineSignals, toBar, tradeCardSignals } from "./existing";
+import { ai2020Signals, coinFlipSignals, dailyBars, provenTierSignals, liteDayRules, liteSignals, releaseTimes, timeframeEngineSignals, toBar, tradeCardSignals } from "./existing";
 import { buildMarket, istDay, stateLookup } from "./market";
 import { allConfigs, configSignals, contexts, TFS } from "./candidates";
 import { evaluate, OOS_FROM_YEAR, walkForward, type ConfigResult } from "./validate";
@@ -32,7 +32,7 @@ const isTrade = (t: LabTrade) => istYear(t.openAt) < OOS_FROM_YEAR;
 
 async function load(): Promise<Bar[]> {
   if (SYNTH) return synthBars(SYM, FROM, Number(process.env.LAB_SYNTH_DAYS || 160));
-  const cs = await dukascopy(SYM === "CRUDEOIL" ? "lightcmdusd" : "gascmdusd", FROM, TO, log);
+  const cs = await dukascopyStrict(SYM === "CRUDEOIL" ? "lightcmdusd" : "gascmdusd", FROM, TO, log);
   return cs.map(toBar);
 }
 
@@ -107,6 +107,8 @@ async function main() {
     log("trade card done");
     engines.push({ name: "Ai Lite", sig: liteSignals(bars, SYM, from), post: liteDayRules });
     engines.push({ name: "Ai20-20 (approx.)", sig: ai2020Signals(bars, SYM, from) });
+    engines.push({ name: "Proven 30-min tier", sig: provenTierSignals(bars, from) });
+    log("proven tier done");
     engines.push({ name: "Coin flip (baseline)", sig: coinFlipSignals(bars, from) });
     log("lite + ai20-20 done");
     const runs = engines.map((e) => {

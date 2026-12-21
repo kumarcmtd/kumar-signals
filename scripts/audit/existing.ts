@@ -12,6 +12,8 @@ import { tradeVerdict } from "../../frontend/src/utils/tradeVerdict";
 import { liteBars, liteLevels, liteSignal } from "../../frontend/src/utils/lite/engine";
 import { analyzeImmediate, scanForAiTwenty } from "../../frontend/src/utils/aiTwentyTwentyEngine";
 import { mcxCloseMinutes } from "../../frontend/src/utils/mcxSession";
+import { prepare, signalAt } from "../../frontend/src/utils/strategies";
+import { testAll } from "../../frontend/src/utils/strategyBacktest";
 import { easternToInstant } from "../../frontend/src/utils/timeProfileEngine";
 import type { Sym } from "./model";
 import type { LabSignal, LabTrade } from "./sim";
@@ -203,6 +205,44 @@ export function coinFlipSignals(base: Bar[], from: number, seed = 42): LabSignal
     const d = side === "CE" ? 1 : -1;
     const ref = bars[i].c;
     out.push({ at, side, tag: "Coin flip (baseline)", tf: 15, ref, stop: ref - d * 1.5 * atr[i], target: ref + d * 3 * atr[i], breakevenR: 1, maxHoldMin: 360 });
+  }
+  return out;
+}
+
+/**
+ * The Trade Card's "proven setup" tier, replayed the way the server runs it:
+ * each day, the six 30-minute strategies x 3 targets are tested on the 90
+ * calendar days before it; the ones that pass fire on that day's finished
+ * 30-minute candles with the tested target (first one wins), tracked by
+ * touch of stop / target, closed at day end.
+ */
+export function provenTierSignals(base: Bar[], from: number): LabSignal[] {
+  const c30 = resampleCandles(base.map(toCandle), 30);
+  const t30 = c30.map((c) => Date.parse(c.date));
+  const all = prepare(c30);
+  const out: LabSignal[] = [];
+  let lo = 0;
+  let i = 0;
+  while (i < c30.length) {
+    const day = istDay(t30[i]);
+    let end = i;
+    while (end < c30.length && istDay(t30[end]) === day) end++;
+    const dayStart = t30[i];
+    while (lo < i && t30[lo] < dayStart - 90 * 86_400_000) lo++;
+    if (dayStart >= from && i - lo > 200) {
+      const proven = testAll(c30.slice(lo, i)).best.filter((s) => s.proven);
+      for (let k = i; k < end && proven.length; k++) {
+        for (const st of proven) {
+          const s = signalAt(all, k, st.strategy);
+          if (!s) continue;
+          const risk = Math.abs(s.entry - s.stop);
+          const target = s.side === "CE" ? s.entry + st.targetR * risk : s.entry - st.targetR * risk;
+          out.push({ at: t30[k] + 30 * 60_000, side: s.side, tag: "Proven 30-min tier", tf: 30, ref: s.entry, stop: s.stop, target, breakevenR: 99 });
+          break;
+        }
+      }
+    }
+    i = end;
   }
   return out;
 }
