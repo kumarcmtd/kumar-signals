@@ -1,0 +1,62 @@
+name: Strategy audit
+
+# Replays the existing engines and the new candidate strategies on years of
+# 5-minute Crude / NG history, with modelled option prices and every cost,
+# and prints ONLY aggregate results (these logs are public; no price rows).
+# Runs by hand, or when the audit code changes on the development branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/**"
+      - "frontend/src/utils/strategy/**"
+      - ".github/workflows/strategy-audit.yml"
+
+concurrency:
+  group: strategy-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { market: CRUDEOIL, set: new }
+          - { market: NATURALGAS, set: new }
+          - { market: CRUDEOIL, set: existing }
+          - { market: NATURALGAS, set: existing }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.51.1 --no-audit --no-fund
+      # Downloaded price days are kept between runs (an Actions cache, never
+      # committed), shared with the rules lab.
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka-m5-${{ matrix.market }}-${{ github.run_id }}-${{ matrix.set }}
+          restore-keys: duka-m5-${{ matrix.market }}-
+      - name: Run the audit
+        timeout-minutes: 110
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          LAB_SET: ${{ matrix.set }}
+        run: |
+          set -o pipefail
+          npx -y tsx scripts/audit/run.ts | tee audit.md
+      - name: Summary
+        if: always()
+        run: test -f audit.md && cat audit.md >> "$GITHUB_STEP_SUMMARY" || true
