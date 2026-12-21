@@ -206,6 +206,16 @@ export function useTradeCardLog() {
   });
 }
 
+/** The permanent call ledger (needs the app key, like the trade logs); refreshed every 5 minutes. */
+export function useLedger(months = 4) {
+  return useQuery({
+    queryKey: ["ledger", months],
+    queryFn: () => api.ledger(months),
+    refetchInterval: usePollInterval(300_000),
+    staleTime: 60_000,
+  });
+}
+
 export function useNewsFeed() {
   return useQuery({
     queryKey: ["news-feed"],

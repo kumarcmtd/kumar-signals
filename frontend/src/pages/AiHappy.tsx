@@ -1,26 +1,26 @@
-// Ai Happy -- one page instead of many. It keeps the main pages' engines
-// running, reads every page's running call (each weighted by its own record),
-// the Trade Card, the news and the clock, and gives ONE answer per market:
-// BUY CE / BUY PE with levels, or WAIT with the one reason that matters.
-// Its own calls are recorded (HAPPY-<symbol>) and scored like every page's.
+// Ai Happy -- one page instead of many (v3, rebuilt after the strategy audit).
+// It calls ONLY on a strategy that passed the audit (utils/strategy) when
+// every live check holds; otherwise NO TRADE – CONDITIONS NOT FAVOURABLE.
+// Its calls are recorded (HAPPY-<symbol>) and scored like every page's, and
+// the AI STRATEGY PERFORMANCE AUDIT below scores every page's live calls --
+// losers included -- next to what the backtest found.
 
 import { useEffect, useMemo, useState } from "react";
-import { useMarketStatus, useTradeCardLog } from "../api/hooks";
+import { useLedger, useMarketStatus, useTradeCardLog } from "../api/hooks";
 import { useAppStore, type TradeLogEntry } from "../store/appStore";
 import { mcxSessionAt, nextMcxOpen } from "../utils/mcxSession";
-import { mergeScores, pageScores } from "../utils/callMarks";
-import { trustOf } from "../utils/happy/votes";
 import { happyDay, istDay } from "../utils/happy/today";
+import { collectCalls, type ArchivedEntry } from "../utils/audit/performance";
 import { toLogEntry } from "../components/trust/TrustLiveCalls";
 import type { CardCall } from "../utils/tradeCardLog";
 import { useHappyEngines } from "../hooks/happy/useHappyEngines";
-import { useHappyMarket, type HappyShared } from "../hooks/happy/useHappyMarket";
+import { useValidatedMarket, type HappyShared } from "../hooks/happy/useValidatedMarket";
 import { useHappyAlerts } from "../hooks/happy/useHappyAlerts";
+import { useNewsMood } from "../hooks/happy/useNewsMood";
 import { HappyHero } from "../components/happy/HappyHero";
-import { HappyCard } from "../components/happy/HappyCard";
-import { HappyHow, HappyNews, HappyToday, HappyTrust } from "../components/happy/HappyPanels";
-
-const DAY = 86_400_000;
+import { ValidatedCard } from "../components/happy/ValidatedCard";
+import { HappyAudit } from "../components/happy/HappyAudit";
+import { HappyHow, HappyNews, HappyToday } from "../components/happy/HappyPanels";
 
 /** Ai-Trust's calls (the Trade Card's own record) as trade-log entries, like its page report reads them. */
 function trustLogs(data: Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>> | undefined): Record<string, TradeLogEntry[]> {
@@ -46,44 +46,43 @@ function useMinute(): number {
 }
 
 export function AiHappy() {
+  // The main pages' engines keep running here, so their calls keep being recorded (and audited).
   useHappyEngines();
   const logs = useAppStore((s) => s.tradeLogs);
   const { data: market } = useMarketStatus();
   const now = useMinute();
   const session = mcxSessionAt(now);
   const marketOpen = market ? market.isOpen : session.isOpen;
-  const day = istDay(now);
-  // 30 days back from the start of today (IST): steady all day.
-  const since = useMemo(() => Date.parse(`${day}T00:00:00+05:30`) - 30 * DAY, [day]);
+  const today = useMemo(() => happyDay(logs, istDay(now)), [logs, now]);
 
-  const recent = useMemo(() => ({ CRUDEOIL: pageScores(logs, "CRUDEOIL", since), NATURALGAS: pageScores(logs, "NATURALGAS", since) }), [logs, since]);
-  const allTime = useMemo(() => ({ CRUDEOIL: pageScores(logs, "CRUDEOIL", null), NATURALGAS: pageScores(logs, "NATURALGAS", null) }), [logs]);
-  const trustQ = useTradeCardLog();
-  const cards = useMemo(() => trustLogs(trustQ.data), [trustQ.data]);
-  const cardTrust = useMemo(
-    () => ({
-      CRUDEOIL: trustOf("Ai-Trust", pageScores(cards, "CRUDEOIL", since), pageScores(cards, "CRUDEOIL", null)),
-      NATURALGAS: trustOf("Ai-Trust", pageScores(cards, "NATURALGAS", since), pageScores(cards, "NATURALGAS", null)),
-    }),
-    [cards, since]
-  );
-  const today = useMemo(() => happyDay(logs, day), [logs, day]);
-
-  const shared: HappyShared = { logs, recent, allTime, cardTrust, stopsToday: today.stopped, marketOpen, minutesToClose: session.isOpen ? session.closeMin - session.minutes : null, now };
-  const crude = useHappyMarket("CRUDEOIL", shared);
-  const gas = useHappyMarket("NATURALGAS", shared);
+  const shared: HappyShared = { logs, stopsToday: today.stopped, marketOpen, minutesToClose: session.isOpen ? session.closeMin - session.minutes : null, now };
+  const crude = useValidatedMarket("CRUDEOIL", shared);
+  const gas = useValidatedMarket("NATURALGAS", shared);
   useHappyAlerts(logs);
+  const news = useNewsMood(now);
 
-  const trustBoard = useMemo(() => mergeScores(recent.CRUDEOIL, recent.NATURALGAS), [recent]);
+  // The audit: the permanent ledger first, then the live logs (and the Trade Card's calls).
+  const trustQ = useTradeCardLog();
+  const ledgerQ = useLedger(4);
+  const cards = useMemo(() => trustLogs(trustQ.data), [trustQ.data]);
+  const archived = useMemo<ArchivedEntry[]>(
+    () =>
+      (ledgerQ.data?.rows ?? []).flatMap((r) => {
+        const e = r.kind === "log" ? r.e : toLogEntry(r.e);
+        return e ? [{ k: r.k, e }] : [];
+      }),
+    [ledgerQ.data]
+  );
+  const calls = useMemo(() => collectCalls(archived, { ...logs, ...cards }), [archived, logs, cards]);
 
   return (
     <div className="-mx-4 -mt-4 min-h-screen space-y-3.5 px-3 pb-6 pt-3 text-slate-800" style={{ background: "linear-gradient(180deg,#FFF7ED 0%,#FDF2F8 45%,#EFF6FF 100%)" }}>
       <HappyHero now={now} marketOpen={marketOpen} closeLabel={session.closeLabel} nextOpen={nextMcxOpen(now).label} today={today} />
-      <HappyCard sym="CRUDEOIL" m={crude} />
-      <HappyCard sym="NATURALGAS" m={gas} />
+      <ValidatedCard sym="CRUDEOIL" m={crude} />
+      <ValidatedCard sym="NATURALGAS" m={gas} />
       <HappyToday today={today} />
-      <HappyNews events={{ CRUDEOIL: crude.event, NATURALGAS: gas.event }} news={{ CRUDEOIL: crude.news, NATURALGAS: gas.news }} />
-      <HappyTrust scores={trustBoard} />
+      <HappyAudit calls={calls} since={ledgerQ.data?.since ?? null} ledgerOk={!!ledgerQ.data && !ledgerQ.error} now={now} />
+      <HappyNews events={{ CRUDEOIL: crude.event, NATURALGAS: gas.event }} news={news} />
       <HappyHow />
     </div>
   );

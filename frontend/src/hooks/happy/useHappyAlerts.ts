@@ -7,7 +7,7 @@ import { useAppStore, type AlertEntry } from "../../store/appStore";
 import { DEFAULT_ALERT_SECONDS, DEFAULT_ALERT_TONE, DEFAULT_ALERT_VOLUME, fireBrowserNotification, playAlertSound } from "../../utils/notify";
 import type { TradeLogEntry } from "../../utils/tradeLogCore";
 import { exitPriceFor } from "../../utils/tradeLogPnl";
-import { happyKey, type HappySym } from "./useHappyMarket";
+import { happyKey, type HappySym } from "./useValidatedMarket";
 
 const NAME: Record<HappySym, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
 const SYMS: HappySym[] = ["CRUDEOIL", "NATURALGAS"];

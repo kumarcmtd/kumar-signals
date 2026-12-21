@@ -30,9 +30,11 @@ import { runNewsFlashCheck } from "./newsFlash";
 import { runBestCallNotificationCheck, runTwentyTwentyNotificationCheck } from "./notify";
 import { runTwentyV3CallCheck, runTwentyV3StepCheck } from "./twentyV3Cron";
 import { runLiteCallCheck, runLiteStepCheck } from "./liteCron";
+import { runHappyCallCheck } from "./happyCron";
 import { ENGINE_FAST } from "../frontend/src/utils/twentyV3/engines";
 import { warmTimeProfiles } from "./profiles";
 import { runTradeLogAdvanceCheck } from "./tradeLogCron";
+import { runLedgerBackfill } from "./ledgerCron";
 import { runTradeCardTracker } from "./tradeCardTracker";
 import { runImportantAlerts } from "./importantAlerts";
 import { bindSharedCache } from "./upstox";
@@ -55,7 +57,9 @@ export async function runScheduled(env: Env, ctx: ExecutionContext, cron: string
         await runTwentyV3StepCheck(env, Date.now(), ENGINE_FAST).catch(() => undefined);
         // Ai Lite: T1 / T2 / closed alerts.
         await runLiteStepCheck(env).catch(() => undefined);
-        if (!busy) await warmTimeProfiles(env);
+        // The permanent ledger: copy in what the logs still hold, a few keys a run, once.
+        const filling = busy ? false : await runLedgerBackfill(env).catch(() => false);
+        if (!busy && !filling) await warmTimeProfiles(env);
       })()
     );
     return;
@@ -88,6 +92,9 @@ export async function runScheduled(env: Env, ctx: ExecutionContext, cron: string
       .catch(() => undefined)
       // Ai Lite: three plain rules on 15-minute candles, Rs 2,000 target.
       .then(() => runLiteCallCheck(env))
+      .catch(() => undefined)
+      // Ai Happy: only strategies that passed the audit, recorded with the app closed too.
+      .then(() => runHappyCallCheck(env))
       .catch(() => undefined)
   );
   // EIA release in ~30 min; live data failing at the open.

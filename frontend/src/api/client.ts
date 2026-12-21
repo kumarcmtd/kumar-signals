@@ -130,6 +130,14 @@ async function sendJSON<T>(path: string, method: "POST" | "PATCH" | "DELETE", da
   return res.json();
 }
 
+/** One archived call: a page's trade-log entry, or a Trade Card call (src/ledger.ts). */
+export type LedgerRow = { k: string; id: string; kind: "log"; at: number; e: TradeLogEntry } | { k: string; id: string; kind: "card"; at: number; e: CardCall };
+export interface LedgerResponse {
+  /** When the ledger started keeping calls (ms), null before its first run. */
+  since: number | null;
+  rows: LedgerRow[];
+}
+
 export const api = {
   marketStatus: () => getJSON<MarketStatus>("/market-status"),
   authStatus: () => getJSON<{ keyConfigured: boolean; keyAccepted: boolean }>("/auth-status"),
@@ -150,6 +158,8 @@ export const api = {
   // economic-calendar payloads, and it polls far more often than that page.
   newsFeed: () => getJSON<NewsFeedResponse>("/news"),
   tradeCardLog: () => getJSON<Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>>>("/trade-card/log"),
+  /** The permanent call ledger: every call any page made, exactly as it closed. */
+  ledger: (months = 4) => getJSON<LedgerResponse>(`/ledger?months=${months}`),
   scanNewsNow: () => sendJSON<NewsFeedResponse>("/news/refresh", "POST"),
   globalMarkets: () => getJSON<GlobalQuote[]>("/global-markets"),
   overnightTracker: () => getJSON<OvernightTrackerResponse>("/overnight-tracker"),

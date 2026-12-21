@@ -33,7 +33,7 @@ export const ACCESS_KEY_HEADER = "X-App-Key";
  */
 // /api/trade-card/log is every call the Trade Card / Ai-Trust made -- the
 // app's signal output -- so it is not left open to scrapers.
-export const SENSITIVE_READS = new Set(["/api/trade-logs", "/api/portfolio", "/api/notify/topic", "/api/trade-card/log"]);
+export const SENSITIVE_READS = new Set(["/api/trade-logs", "/api/ledger", "/api/portfolio", "/api/notify/topic", "/api/trade-card/log"]);
 
 /** Does this request need the owner key (when one is configured)? */
 export function requiresKey(method: string, pathname: string): boolean {

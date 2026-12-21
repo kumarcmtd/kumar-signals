@@ -27,6 +27,7 @@
 import { isMinorProgress, mergeTradeLogEntryLists, mergeTradeLogs, MINOR_PROGRESS_SAVE_MS, type TradeLogEntry } from "../frontend/src/utils/tradeLogCore";
 import type { Env } from "./env";
 import { getTradeLogsFromKv, getTradeLogsWithRev, saveTradeLogsToKv, tradeLogRevision } from "./storage";
+import { appendToLedger, logRows, newlyClosed } from "./ledger";
 
 const KEYS_KEY = "tl2:keys";
 const HOT_KEY = "tl2:hot";
@@ -205,6 +206,9 @@ export async function pushTradeLogs(env: Env, body: Record<string, unknown>): Pr
       // incoming = "local", stored = "server": the same roles as before.
       const merged = mergeTradeLogEntryLists(list as TradeLogEntry[], existing);
       if (merged.length === 0 && shard.raw === null) return;
+      // Calls that just closed go into the permanent ledger, once, as they closed.
+      const closedNow = newlyClosed(existing, merged);
+      if (closedNow.length) await appendToLedger(env, logRows(key, closedNow));
       const json = JSON.stringify(merged);
       if (json !== shard.raw) await env.COMMODITY_KV.put(shardKey(key), json);
       if (!known.has(key)) newKeys.push(key);
@@ -227,6 +231,9 @@ export async function pushTradeLogs(env: Env, body: Record<string, unknown>): Pr
     await env.COMMODITY_KV.put(KEYS_KEY, JSON.stringify([...new Set([...fresh, ...newKeys])]));
   }
 }
+
+/** Every trade-log key (null until the sharded store exists). */
+export const listTradeLogKeys = (env: Env) => readKeys(env);
 
 /** One key's full history (running copy merged with its shard) -- what the app would show. */
 export async function readTradeLogKey(env: Env, key: string): Promise<TradeLogEntry[]> {
@@ -280,6 +287,7 @@ export async function saveCronResult(env: Env, before: Logs, after: Logs, stale:
       const shard = await readShard(env, key);
       // Fresh shard = "local", the cron's copy = "server": as before.
       await env.COMMODITY_KV.put(shardKey(key), JSON.stringify(mergeTradeLogEntryLists(shard.list, [now])));
+      await appendToLedger(env, logRows(key, newlyClosed(shard.list, [now])));
       leaving.set(key, now.id);
     } else {
       progressed.set(key, now);

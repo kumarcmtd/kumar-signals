@@ -27,6 +27,7 @@ import { computeNgStorage } from "./ngStorage";
 import { computeCandles, computeHistory5m, computePrices, computeScan, computeSignal, computeSignals } from "./signals";
 import { createPortfolioTrade, deletePortfolioTrade, getPortfolioTrades, type PortfolioTrade, updatePortfolioTrade } from "./storage";
 import { pushTradeLogs, readAllTradeLogsJson } from "./tradeLogStore";
+import { readLedgerJson } from "./ledger";
 import { getCronStatus } from "./tradeLogCron";
 import { getNearestFuture } from "./upstox";
 import { computeMacroMarkets, computeWhyToday } from "./whyToday";
@@ -397,6 +398,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
         if (url.pathname === "/api/cron-status") {
           return json(await getCronStatus(env));
+        }
+
+        // The permanent call ledger: every call any page made, as it closed (never edited).
+        if (url.pathname === "/api/ledger" && request.method === "GET") {
+          const months = Math.min(24, Math.max(1, Number(url.searchParams.get("months")) || 4));
+          return new Response(await readLedgerJson(env, months), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
         }
 
         if (url.pathname === "/api/trade-logs") {

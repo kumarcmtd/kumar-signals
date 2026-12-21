@@ -25,6 +25,7 @@ import { daysToExpiry } from "../frontend/src/utils/oiBuildup";
 import { mcxSessionAt } from "../frontend/src/utils/mcxSession";
 import { scheduledEvents } from "../frontend/src/utils/timeProfileEngine";
 import { sessionBucketStart } from "../frontend/src/utils/candleResample";
+import { appendToLedger, cardRows } from "./ledger";
 
 export const TRADE_CARD_LOG_KEY = "tradecard:log:v1";
 export type CardLogs = Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>>;
@@ -149,12 +150,18 @@ export async function runTradeCardTracker(env: Env): Promise<string[]> {
 
       // 1. Settle the open call, if any.
       const before = JSON.stringify(log);
+      const settled: CardCall[] = [];
       log = log.map((c) => {
         const next = advanceCall(c, closed5, dayOver);
-        if (!c.closed && next.closed) pushes.push({ ...cardCloseText(next), priority: next.result === "stop" ? "urgent" : "high" });
+        if (!c.closed && next.closed) {
+          pushes.push({ ...cardCloseText(next), priority: next.result === "stop" ? "urgent" : "high" });
+          settled.push(next);
+        }
         return next;
       });
       if (JSON.stringify(log) !== before) changed = true;
+      // The permanent ledger keeps every settled call, whatever the log later forgets.
+      if (settled.length) await appendToLedger(env, cardRows(sym, settled)).catch(() => undefined);
 
       // 2. A new call, only while the market is open and not in the last minutes,
       // and not while the circuit breaker is on (cool-off / 2 stops today).

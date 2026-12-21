@@ -10,7 +10,10 @@ on:
     branches: [claude/natural-gas-crude-oil-options-qkizj2]
     paths:
       - "scripts/audit/**"
-      - "frontend/src/utils/strategy/**"
+      # Only the strategy files the audit replays (not the live filter / registry).
+      - "frontend/src/utils/strategy/series.ts"
+      - "frontend/src/utils/strategy/context.ts"
+      - "frontend/src/utils/strategy/strategies.ts"
       - ".github/workflows/strategy-audit.yml"
 
 concurrency:
