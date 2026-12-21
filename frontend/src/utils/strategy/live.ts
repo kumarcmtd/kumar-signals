@@ -136,7 +136,8 @@ function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; s
     const x = buildCtx(bars, c.tf, { bars: higher, tf: HIGHER_TF[c.tf] });
     const i = bars.length - 1;
     const at = bars[i].t + c.tf * 60_000;
-    if (input.now - at > SIGNAL_LIFE_MIN * 60_000) continue;
+    // Read a candle only once it has been closed a minute (the feed's last minute can lag), and act on it for SIGNAL_LIFE_MIN.
+    if (input.now - at < 60_000 || input.now - at > SIGNAL_LIFE_MIN * 60_000) continue;
     const s = STRATEGIES[c.id].fn(x, i, { stopAtr: c.stopAtr, targetR: c.targetR });
     if (s) fired.push({ c, s, at, atr: x.atr[i], htf: x.htf[i] });
   }
