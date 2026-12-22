@@ -10,6 +10,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useCandles, useHistory30m } from "../../api/hooks";
 import { formingCandle, readTrend, type FormingCandle, type TrendCell } from "../../utils/happy/trendMap";
 import { mcxSessionAt } from "../../utils/mcxSession";
+import { resampleCandles } from "../../utils/candleResample";
+import { computePriceSpeed } from "../../utils/priceSpeed";
 import { TREND_MEASURED } from "../../utils/happy/trendFacts";
 import { inr, MARKET, type HappySym } from "./happyStyle";
 
@@ -71,20 +73,29 @@ function Market({ sym, now }: { sym: HappySym; now: number }) {
   const s = read?.score ?? null;
   const verdict = s === null ? null : s >= 3 ? { t: `Trend UP · ${read!.up} of 6`, c: "text-emerald-700" } : s <= -3 ? { t: `Trend DOWN · ${read!.down} of 6`, c: "text-rose-600" } : { t: `Mixed · ${read!.up} up, ${read!.down} down`, c: "text-amber-700" };
   const f = read?.fact ?? null;
+  // ATR(14) on 15-minute candles, the candle forming now included -- the same figure AI-Shoot's speed card shows.
+  const speed = useMemo(() => (c5?.length ? computePriceSpeed(resampleCandles(c5, 15)) : null), [c5]);
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="rounded-full px-3 py-1 text-[12px] font-black text-white shadow" style={{ background: mk.chip }}>{`${mk.emoji} ${mk.name}`}</span>
         {price !== null && <span className="text-[13px] font-black text-slate-700">{inr(price, price < 1000 ? 2 : 0)}</span>}
+        {speed && (
+          <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[12px] font-bold text-slate-600">
+            ATR 15m <b className="text-slate-800">{inr(speed.atrValue, 2)}</b> · {speed.atrPct}%
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        {updated && (
+          <p className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-500">
+            {open ? <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" aria-hidden="true" /> : <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden="true" />}
+            {open ? `LIVE · updated ${updated} · every 15 s` : `MCX closed · last candles as of ${updated}`}
+          </p>
+        )}
         {verdict && <span className={`ml-auto text-[13px] font-black ${verdict.c}`}>{verdict.t}</span>}
       </div>
-      {updated && (
-        <p className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-500">
-          {open ? <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" aria-hidden="true" /> : <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden="true" />}
-          {open ? `LIVE · updated ${updated} · every 15 s` : `MCX closed · last candles as of ${updated}`}
-        </p>
-      )}
       {!read ? (
         <p className="text-[12px] text-slate-500">{c5Q.isLoading ? "Reading the candles…" : "No live candles right now — nothing to show, nothing guessed."}</p>
       ) : (
@@ -121,7 +132,7 @@ export function TrendMap() {
       <Market sym="CRUDEOIL" now={now} />
       <Market sym="NATURALGAS" now={now} />
       <p className="text-[10px] leading-snug text-slate-400">
-        Green = up (price and EMA20 above EMA50), red = down, yellow = sideways — on finished candles, so a colour changes only when its candle closes (the clock in each box counts down to that). "now" = the candle forming at this moment: how far price has moved since it opened and how busy it is so far. Vol = the last finished candle's volume against its 20-candle average. The odds are counted on 10 years of history with this same rule; high volume did not change them, and the day's close was much the same. This is price direction only, not a trade call — an option buyer must also beat time decay and costs.
+        ATR 15m = the average 15-minute range (14 candles), in rupees and as a share of the price. Green = up (price and EMA20 above EMA50), red = down, yellow = sideways — on finished candles, so a colour changes only when its candle closes (the clock in each box counts down to that). "now" = the candle forming at this moment: how far price has moved since it opened and how busy it is so far. Vol = the last finished candle's volume against its 20-candle average. The odds are counted on 10 years of history with this same rule; high volume did not change them, and the day's close was much the same. This is price direction only, not a trade call — an option buyer must also beat time decay and costs.
       </p>
     </section>
   );
