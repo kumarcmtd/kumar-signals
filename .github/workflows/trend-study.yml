@@ -1,0 +1,55 @@
+name: Trend-map study
+
+# How often the price was higher / lower an hour later (and at the close)
+# for each 5m-4h trend alignment, 2017-2026 -- the measured percentages Ai
+# Happy's trend map shows. Prints ONLY aggregate counts (logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/trend-study.ts"
+      - ".github/workflows/trend-study.yml"
+
+concurrency:
+  group: trend-study-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # 1.52.0 passes Dukascopy's browser check with the runner's Chrome.
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      # The same downloaded price days as the strategy audit (an Actions cache, never committed).
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-trend
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run the study
+        timeout-minutes: 50
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+        run: |
+          set -o pipefail
+          npx -y tsx scripts/trend-study.ts | tee study.md
+      - name: Summary
+        if: always()
+        run: test -f study.md && cat study.md >> "$GITHUB_STEP_SUMMARY" || true
