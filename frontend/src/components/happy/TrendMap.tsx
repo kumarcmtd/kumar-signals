@@ -2,10 +2,14 @@
 // 30m, 1h and 4h candles (green up, red down, yellow sideways) with volume,
 // and how often the price was higher or lower an hour later when the trends
 // lined up like this -- counted on 10 years of history, not estimated.
+// LIVE: the candles refresh every 15 seconds; each cell shows the candle
+// forming now (its move and volume pace) and counts down to its close. The
+// colour itself changes only when a candle closes, so it never flip-flops.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCandles, useHistory30m } from "../../api/hooks";
-import { readTrend, type TrendCell } from "../../utils/happy/trendMap";
+import { formingCandle, readTrend, type FormingCandle, type TrendCell } from "../../utils/happy/trendMap";
+import { mcxSessionAt } from "../../utils/mcxSession";
 import { TREND_MEASURED } from "../../utils/happy/trendFacts";
 import { inr, MARKET, type HappySym } from "./happyStyle";
 
@@ -16,14 +20,38 @@ const LOOK = {
   none: { bg: "linear-gradient(135deg,#94A3B8,#CBD5E1)", word: "…" },
 };
 
-function Cell({ c }: { c: TrendCell }) {
+/** A clock that ticks every second while the map is on screen. */
+function useSecond(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${m}:${String(s % 60).padStart(2, "0")}`;
+};
+const pts = (n: number, dec: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(dec)}`;
+
+function Cell({ c, f, now, dec }: { c: TrendCell; f: FormingCandle | null; now: number; dec: number }) {
   const look = c.state === 1 ? LOOK.up : c.state === -1 ? LOOK.down : c.state === 0 ? LOOK.flat : LOOK.none;
   const hi = c.vol !== null && c.vol >= 1.2;
   return (
     <div className="rounded-2xl px-2.5 py-2 text-white shadow-sm" style={{ background: look.bg }}>
-      <p className="text-[12px] font-black opacity-90">{c.label}</p>
+      <p className="flex items-baseline justify-between text-[12px] font-black">
+        <span className="opacity-90">{c.label}</span>
+        {f && <span className="text-[10.5px] tabular-nums opacity-90">{mmss(f.endsAt - now)}</span>}
+      </p>
       <p className="text-[19px] font-black leading-tight">{look.word}</p>
       <p className={`text-[10.5px] font-bold ${hi ? "" : "opacity-80"}`}>{c.state === null ? "more history needed" : c.vol === null ? "volume —" : `Vol ${c.vol}×${hi ? " ↑ high" : ""}`}</p>
+      {f && f.move !== null && (
+        <p className="mt-0.5 rounded-md bg-black/15 px-1 text-[10.5px] font-black tabular-nums">{`now ${f.move > 0 ? "▲" : f.move < 0 ? "▼" : "•"} ${pts(f.move, dec)}${f.pace !== null ? ` · vol ${f.pace}×` : ""}`}</p>
+      )}
     </div>
   );
 }
@@ -32,7 +60,12 @@ function Market({ sym, now }: { sym: HappySym; now: number }) {
   const c5Q = useCandles(sym, "5");
   const h30Q = useHistory30m(sym, true);
   const c5 = c5Q.data?.candles;
-  const read = useMemo(() => (c5?.length ? readTrend(sym, c5, h30Q.data?.candles, now) : null), [sym, c5, h30Q.data, now]);
+  // Candles close on whole minutes: the trend is worked out again each minute and on every refresh.
+  const minute = Math.floor(now / 60_000) * 60_000;
+  const read = useMemo(() => (c5?.length ? readTrend(sym, c5, h30Q.data?.candles, minute) : null), [sym, c5, h30Q.data, minute]);
+  const open = mcxSessionAt(now).isOpen;
+  const forming = useMemo(() => (open && c5?.length && read ? read.cells.map((c) => formingCandle(c5, c.tf, minute, c.avgVol)) : null), [open, c5, read, minute]);
+  const updated = c5Q.dataUpdatedAt ? new Date(c5Q.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata" }) : null;
   const mk = MARKET[sym];
   const price = c5?.length ? c5[c5.length - 1].close : null;
   const s = read?.score ?? null;
@@ -46,13 +79,19 @@ function Market({ sym, now }: { sym: HappySym; now: number }) {
         {price !== null && <span className="text-[13px] font-black text-slate-700">{inr(price, price < 1000 ? 2 : 0)}</span>}
         {verdict && <span className={`ml-auto text-[13px] font-black ${verdict.c}`}>{verdict.t}</span>}
       </div>
+      {updated && (
+        <p className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-500">
+          {open ? <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" aria-hidden="true" /> : <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden="true" />}
+          {open ? `LIVE · updated ${updated} · every 15 s` : `MCX closed · last candles as of ${updated}`}
+        </p>
+      )}
       {!read ? (
         <p className="text-[12px] text-slate-500">{c5Q.isLoading ? "Reading the candles…" : "No live candles right now — nothing to show, nothing guessed."}</p>
       ) : (
         <>
           <div className="grid grid-cols-3 gap-1.5">
-            {read.cells.map((c) => (
-              <Cell key={c.tf} c={c} />
+            {read.cells.map((c, i) => (
+              <Cell key={c.tf} c={c} f={forming?.[i] ?? null} now={now} dec={price !== null && price < 1000 ? 2 : 0} />
             ))}
           </div>
           {f ? (
@@ -74,14 +113,15 @@ function Market({ sym, now }: { sym: HappySym; now: number }) {
   );
 }
 
-export function TrendMap({ now }: { now: number }) {
+export function TrendMap() {
+  const now = useSecond();
   return (
     <section className="rounded-3xl bg-white p-3.5 shadow-md space-y-3.5">
       <p className="text-[13px] font-black text-slate-800">📊 Trend map · 5 min to 4 hours</p>
       <Market sym="CRUDEOIL" now={now} />
       <Market sym="NATURALGAS" now={now} />
       <p className="text-[10px] leading-snug text-slate-400">
-        Green = up (price and EMA20 above EMA50), red = down, yellow = sideways — finished candles only, so nothing repaints. Vol = the last candle's volume against its 20-candle average. The odds are counted on 10 years of history with this same rule; high volume did not change them, and the day's close was much the same. This is price direction only, not a trade call — an option buyer must also beat time decay and costs.
+        Green = up (price and EMA20 above EMA50), red = down, yellow = sideways — on finished candles, so a colour changes only when its candle closes (the clock in each box counts down to that). "now" = the candle forming at this moment: how far price has moved since it opened and how busy it is so far. Vol = the last finished candle's volume against its 20-candle average. The odds are counted on 10 years of history with this same rule; high volume did not change them, and the day's close was much the same. This is price direction only, not a trade call — an option buyer must also beat time decay and costs.
       </p>
     </section>
   );

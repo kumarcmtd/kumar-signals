@@ -79,7 +79,7 @@ export function AiHappy() {
   return (
     <div className="-mx-4 -mt-4 min-h-screen space-y-3.5 px-3 pb-6 pt-3 text-slate-800" style={{ background: "linear-gradient(180deg,#FFF7ED 0%,#FDF2F8 45%,#EFF6FF 100%)" }}>
       <HappyHero now={now} marketOpen={marketOpen} closeLabel={session.closeLabel} nextOpen={nextMcxOpen(now).label} today={today} />
-      <TrendMap now={now} />
+      <TrendMap />
       <ValidatedCard sym="CRUDEOIL" m={crude} />
       <ValidatedCard sym="NATURALGAS" m={gas} />
       <HappyToday today={today} />
