@@ -85,6 +85,30 @@ export interface TradeLogEntry {
   // A practice (paper) call: tracked and alerted like any other, but from a
   // setup that has not proven itself -- no real money is suggested for it.
   practice?: boolean;
+  // What an Ai Happy signal was when it fired (strategy, timeframe, the
+  // 1-hour regime, the data's timestamp, the tested win rate, the futures
+  // levels), for the signal audit. Optional: other pages' calls and calls
+  // recorded before this existed have none.
+  signal?: SignalMeta;
+}
+
+export interface SignalMeta {
+  strategy: string;
+  tf: number;
+  /** When the signal candle closed. */
+  at: number;
+  /** When the last finished 5-minute candle closed (the data the call was read from). */
+  dataAt: number | null;
+  regime: string | null;
+  /** Out-of-sample win rate and call count of the strategy (a tested fact, not a forecast). */
+  testedWinPct: number;
+  testedCalls: number;
+  underlying: number;
+  stopU: number;
+  targetsU: [number, number, number];
+  /** Option volatility against the tested level (1 = as tested). */
+  premiumRatio: number | null;
+  netRr: number | null;
 }
 
 // Every page's own trade log is a rolling window capped at this many entries

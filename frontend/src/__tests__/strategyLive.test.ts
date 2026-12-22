@@ -29,7 +29,9 @@ function candles(days: number): Candle[] {
 
 const leg = (ltp: number): OptionLeg => ({ ltp, oi: 5000, iv: 0.35, volume: 2000, change: null, changePercent: null, delta: 0.5 });
 const evidence = { calls: 120, winPct: 41, pf: 1.3, avgRs: 250, netRs: 30000, maxDD: 9000 };
-const cfg = (over: Partial<ValidatedConfig> = {}): ValidatedConfig => ({ sym: "CRUDEOIL", id: "ema_momentum", tf: 15, stopAtr: 1.5, targetR: 2, inSample: evidence, outOfSample: evidence, exitNote: "Tested exit: the close.", ...over });
+// Target 3R like the real validated config: a 2R target on this tight 15-minute stop nets only ~1 : 1.4 after costs,
+// which the reward-after-costs rule now rejects (tested below).
+const cfg = (over: Partial<ValidatedConfig> = {}): ValidatedConfig => ({ sym: "CRUDEOIL", id: "ema_momentum", tf: 15, stopAtr: 1.5, targetR: 3, inSample: evidence, outOfSample: evidence, exitNote: "Tested exit: the close.", ...over });
 const C = candles(30);
 
 function input(now: number, over: Partial<LiveInput> = {}): LiveInput {
@@ -71,7 +73,7 @@ test("a validated setup with every condition met gives a full call; any failed c
   const dir = s.side === "CE" ? 1 : -1;
   expect(dir * (s.underlying - s.stop)).toBeGreaterThan(0);
   expect(dir * (s.t1 - s.underlying)).toBeCloseTo(Math.abs(s.underlying - s.stop), 1);
-  expect(dir * (s.t2 - s.underlying)).toBeCloseTo(2 * Math.abs(s.underlying - s.stop), 1);
+  expect(dir * (s.t2 - s.underlying)).toBeCloseTo(3 * Math.abs(s.underlying - s.stop), 1);
   expect(s.option?.premium).toBe(s.side === "CE" ? 180 : 175);
   expect(s.option!.stop).toBeLessThan(s.option!.premium);
   expect(s.risks[0]).toMatch(/modelled/);

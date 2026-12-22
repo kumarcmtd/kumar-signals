@@ -5,12 +5,21 @@
 // option, no second validated strategy pointing the other way, nothing
 // already running. Anything else -> NO TRADE, with the reasons.
 
+//
+// Pro checks (added, nothing above removed): the candles' integrity, the
+// option's price against the volatility it was tested at, the reward left
+// after costs, and -- only for a config whose own test passed them -- the
+// 1-hour regime and a volatility shock (validated.ts).
+
 import type { Candle, OptionLeg } from "../../types";
 import { resampleCandles } from "../candleResample";
 import { buildCtx } from "./context";
 import type { Bar } from "./series";
 import { STRATEGIES, type Signal } from "./strategies";
 import { VALIDATED, type ValidatedConfig } from "./validated";
+import { candleHealth, premiumVsTested, volatilityShock, PREMIUM_MAX_RATIO, type PremiumCheck } from "./guards";
+import { netReward, type NetReward } from "./costs";
+import { regimeAt } from "./regime";
 
 export type Sym = "CRUDEOIL" | "NATURALGAS";
 export const HIGHER_TF: Record<number, number> = { 5: 30, 10: 60, 15: 60, 30: 240, 60: 240, 240: 1440 };
@@ -24,8 +33,11 @@ const MIN_OPTION_VOLUME = 100;
 const MIN_OPTION_OI = 100;
 const MAX_CANDLE_AGE_MIN = 12;
 
+/** Planned reward after costs below this = NO TRADE. */
+export const MIN_NET_RR = 1.5;
+
 export interface Check {
-  key: "strategy" | "data" | "session" | "event" | "expiry" | "running" | "setup" | "conflict" | "liquidity" | "chase";
+  key: "strategy" | "data" | "session" | "event" | "expiry" | "running" | "setup" | "conflict" | "liquidity" | "chase" | "quality" | "premium" | "rr" | "regime" | "shock";
   label: string;
   ok: boolean;
   text: string;
@@ -43,7 +55,7 @@ export interface LiveInput {
   event: { name: string; minutesAway: number | null; minutesSince: number | null } | null;
   daysToExpiry: number | null;
   /** The at-the-money option of each side from the live chain; null = no chain. */
-  chain: { strike: number; ce: OptionLeg | null; pe: OptionLeg | null } | null;
+  chain: { strike: number; ce: OptionLeg | null; pe: OptionLeg | null; live?: ChainLive } | null;
   /** A validated call is already running for this market. */
   running: boolean;
   configs?: ValidatedConfig[];
@@ -69,6 +81,24 @@ export interface LiveSignal {
   reasons: string[];
   higher: string;
   risks: string[];
+  // ---- Pro additions (optional, so older readers are unaffected) ----
+  /** T1 / T2 / T3 on futures and premium: 1R, 2R and the tested target. */
+  levels?: { futures: [number, number, number]; premium: [number, number, number]; t2Locks: boolean };
+  /** Per lot, after costs, to the tested target. */
+  reward?: NetReward | null;
+  premiumCheck?: PremiumCheck | null;
+  /** The 1-hour regime when the signal candle closed. */
+  regime1h?: string | null;
+  /** When the last finished 5-minute candle closed. */
+  dataAt?: number | null;
+}
+
+/** Ai Happy's live re-reading of the chain (liveChain.ts): IV and delta worked out at the live price. */
+export interface ChainLive {
+  F: number;
+  source: "options" | "futures";
+  staleSpot: boolean;
+  T: number;
 }
 
 export type LiveDecision = { kind: "SIGNAL"; signal: LiveSignal; checks: Check[] } | { kind: "NO_TRADE"; checks: Check[]; qualified: number };
@@ -156,6 +186,9 @@ export function liveDecision(input: LiveInput): LiveDecision {
   const ageMin = last5 ? Math.round((input.now - Date.parse(last5.date) - 5 * 60_000) / 60_000) : null;
   const dataOk = done5.length >= 300 && ageMin !== null && (!input.marketOpen || ageMin <= MAX_CANDLE_AGE_MIN);
   add("data", "Price data", dataOk, !last5 ? "No candles yet" : done5.length < 300 ? `Only ${done5.length} finished candles` : !dataOk ? `Last candle is ${ageMin} min old — feed looks stale` : `Fresh (last candle ${Math.max(0, ageMin ?? 0)} min ago)`);
+  // Integrity of the recent candles (freshness is the check above).
+  const health = last5 ? candleHealth(input.sym, input.c5, input.now, input.marketOpen) : null;
+  add("quality", "Data quality", !!health?.intact, !health ? "—" : health.intact ? "No missing, impossible or duplicate candles in the last 2 hours" : `${health.integrity[0]} — signals off until the feed is clean`);
 
   const sessionOk = input.marketOpen && input.minutesToClose !== null && input.minutesToClose > LAST_ENTRY_MIN;
   add("session", "Market time", sessionOk, !input.marketOpen ? "MCX is closed" : !sessionOk ? `Last ${LAST_ENTRY_MIN} min of the day — no new calls` : `${input.minutesToClose} min to the close`);
@@ -185,13 +218,42 @@ export function liveDecision(input: LiveInput): LiveDecision {
   const chaseOk = !!pick && price !== null && dir * (price - pick.s.ref) <= 0.3 * pick.atr && dir * (price - pick.s.stop) > 0;
   add("chase", "Price still near entry", chaseOk, !pick || price === null ? "—" : chaseOk ? "Within 0.3 ATR of the signal price" : dir * (price - pick.s.stop) <= 0 ? "Price is already through the stop" : "Price ran more than 0.3 ATR past the signal — don't chase");
 
+  // ---- Pro checks, once there is a setup to price ----
+  const R = pick ? Math.abs(pick.s.ref - pick.s.stop) : 0;
+  const delta = Math.min(0.9, Math.max(0.2, Math.abs(leg?.delta ?? 0.5)));
+  const P = leg?.ltp ?? null;
+  const mid = pick ? (1 + pick.c.targetR) / 2 : 2;
+  const opt = pick && P !== null && P > 0 ? { stop: r2(Math.max(TICK[input.sym], P - delta * R)), t1: r2(P + delta * R), t2: r2(P + delta * mid * R), t3: r2(P + delta * pick.c.targetR * R) } : null;
+
+  // The option's own volatility (worked out at the live price) against what the backtest paid.
+  const pc = pick && leg && input.chain?.live ? premiumVsTested(input.sym, leg.iv != null ? leg.iv / 100 : null, input.c5, input.now) : null;
+  if (pick && input.chain?.live) {
+    const pct = (f: number) => `${Math.round(f * 100)}%`;
+    add("premium", "Option price vs tested", !!pc && pc.ratio <= PREMIUM_MAX_RATIO, !leg ? "—" : !pc ? "Could not compare the option's price with the tested level — no call" : `IV ${pct(pc.iv)} vs ${pct(pc.tested)} the backtest paid (${pc.ratio}×) — ${pc.ratio > PREMIUM_MAX_RATIO ? "too expensive for the tested edge" : pc.verdict}`);
+  }
+
+  // The 1-hour regime when the signal candle closed: recorded with every call; a gate only where tested.
+  let trend1h: string | null = null;
+  let regime1h: string | null = null;
+  if (pick) {
+    const b60 = finishedBars(input.c5, input.c30, 60, pick.at);
+    const rg = b60.length >= 60 ? regimeAt(buildCtx(b60, 60, { bars: finishedBars(input.c5, input.c30, 240, pick.at), tf: 240 }), b60.length - 1) : null;
+    trend1h = rg?.trend ?? null;
+    regime1h = rg ? `${rg.label} (ADX ${Math.round(rg.adx)})` : null;
+  }
+  if (pick?.c.skipSideways1h) add("regime", "1-hour regime", trend1h !== "sideways", trend1h === "sideways" ? `Sideways (${regime1h}) — trend calls failed most here` : regime1h ? `${regime1h} — not sideways` : "Not enough 1-hour history to read (passes, as tested)");
+  if (pick?.c.skipShock) {
+    const sh = volatilityShock(input.c5, pick.at);
+    add("shock", "No volatility shock", !sh.shock, sh.shock ? `A 5-min candle ${sh.ratio}× ATR just before the signal — wait for calm` : "No 5-min candle over 4 ATR before the signal");
+  }
+
+  const reward = pick && opt && P !== null ? netReward(input.sym, P, opt.stop, opt.t3) : null;
+  if (pick) add("rr", "Reward after costs", !!reward && reward.rr >= MIN_NET_RR, !opt ? "—" : !reward ? "The levels don't fit this premium — no call" : `1 : ${reward.rr} to the tested target after ₹${reward.costRs.toLocaleString("en-IN")} costs a lot${reward.rr < MIN_NET_RR ? ` — below 1 : ${MIN_NET_RR}` : ""}`);
+
   // Checks that cannot apply yet (no setup to price or chase) are left out of what is shown.
   if (!pick || checks.some((c) => !c.ok)) return { kind: "NO_TRADE", checks: checks.filter((c) => c.text !== "—"), qualified: configs.length };
 
-  const R = Math.abs(pick.s.ref - pick.s.stop);
   const t1 = r2(pick.s.ref + dir * R);
-  const delta = Math.min(0.9, Math.max(0.2, Math.abs(leg!.delta ?? 0.5)));
-  const P = leg!.ltp!;
   const ev2 = input.event;
   const risks = [
     "Backtest option prices were modelled (no MCX option history exists) — real fills can be worse",
@@ -199,6 +261,7 @@ export function liveDecision(input: LiveInput): LiveDecision {
     ...(input.daysToExpiry !== null && input.daysToExpiry < 4 ? [`${Math.floor(input.daysToExpiry)} days to expiry — time decay is fast`] : []),
     ...(ev2 && ev2.minutesAway !== null && ev2.minutesAway < 180 ? [`${ev2.name} in ${ev2.minutesAway} min — exit or tighten before it`] : []),
     ...(leg!.iv != null && leg!.iv > 0 ? [`Option IV ${Math.round(leg!.iv > 3 ? leg!.iv : leg!.iv * 100)}% — a fall in IV can cut the premium even if price moves your way`] : []),
+    ...(pc && pc.verdict === "dearer than tested" ? [`The option is dearer than the backtest paid (${pc.ratio}× its volatility) — less room for profit`] : []),
   ];
   return {
     kind: "SIGNAL",
@@ -217,10 +280,15 @@ export function liveDecision(input: LiveInput): LiveDecision {
       t1,
       t2: pick.s.target,
       rr: pick.c.targetR,
-      option: { strike: input.chain!.strike, premium: P, delta: r2(delta), stop: r2(Math.max(TICK[input.sym], P - delta * R)), t1: r2(P + delta * R), t2: r2(P + delta * pick.c.targetR * R) },
+      option: { strike: input.chain!.strike, premium: P!, delta: r2(delta), stop: opt!.stop, t1: opt!.t1, t2: opt!.t3 },
       reasons: pick.s.reasons,
       higher: `${HIGHER_TF[pick.c.tf] === 1440 ? "Daily" : `${HIGHER_TF[pick.c.tf]}m`} trend ${pick.htf > 0 ? "up — agrees" : pick.htf < 0 ? "down — agrees" : "flat — not against"}`,
       risks,
+      levels: { futures: [t1, r2(pick.s.ref + dir * mid * R), pick.s.target], premium: [opt!.t1, opt!.t2, opt!.t3], t2Locks: !!pick.c.lockR },
+      reward,
+      premiumCheck: pc,
+      regime1h,
+      dataAt: health?.lastAt ?? null,
     },
   };
 }

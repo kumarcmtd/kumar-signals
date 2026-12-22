@@ -74,7 +74,7 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         minutesToClose: session.isOpen ? session.closeMin - session.minutes : null,
         event: ev ? { name: ev.name, minutesAway: ev.minutesAway, minutesSince: ev.minutesSince } : null,
         daysToExpiry: daysToExpiryOf(options?.expiry, now),
-        chain: atmLegs(options),
+        chain: atmLegs(options, { price: c5.length ? c5[c5.length - 1].close : null, now }),
         running: !!last && (!last.closed || now - last.openedAt < (SIGNAL_LIFE_MIN + 5) * 60_000),
       });
       if (d.kind !== "SIGNAL") {

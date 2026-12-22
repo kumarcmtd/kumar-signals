@@ -71,7 +71,8 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
       minutesToClose: shared.minutesToClose,
       event: event ? { name: event.name, minutesAway: event.minutesAway, minutesSince: event.minutesSince } : null,
       daysToExpiry: daysToExpiryOf(options?.expiry, now),
-      chain: atmLegs(options),
+      // At the money from the LIVE price, IV and delta worked out there (the chain's own come from the previous close).
+      chain: atmLegs(options, { price: c5[c5.length - 1].close, now }),
       running: !!running || justTaken,
     });
     if (shared.stopsToday < MAX_STOPS_PER_DAY) return d;

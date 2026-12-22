@@ -22,6 +22,17 @@ import { ValidatedCard } from "../components/happy/ValidatedCard";
 import { HappyAudit } from "../components/happy/HappyAudit";
 import { TrendMap } from "../components/happy/TrendMap";
 import { HappyHow, HappyNews, HappyToday } from "../components/happy/HappyPanels";
+// Ai Happy Pro: independent add-on panels (nothing above is removed or changed in what it shows).
+import { DataHealth } from "../components/happy/DataHealth";
+import { MarketStructure } from "../components/happy/MarketStructure";
+import { OptionsPanel } from "../components/happy/OptionsPanel";
+import { SignalAudit } from "../components/happy/SignalAudit";
+import { PerformancePro } from "../components/happy/PerformancePro";
+import { StrategyLab } from "../components/happy/StrategyLab";
+import { NewsEvents } from "../components/happy/NewsEvents";
+import { Fold } from "../components/happy/Fold";
+import { MyPlanPanel } from "../components/twentyV3/MyPlanPanel";
+import { happySignals } from "../utils/audit/signals";
 
 /** Ai-Trust's calls (the Trade Card's own record) as trade-log entries, like its page report reads them. */
 function trustLogs(data: Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>> | undefined): Record<string, TradeLogEntry[]> {
@@ -75,16 +86,29 @@ export function AiHappy() {
     [ledgerQ.data]
   );
   const calls = useMemo(() => collectCalls(archived, { ...logs, ...cards }), [archived, logs, cards]);
+  // Pro: Ai Happy's own signal record (read-only) and each call's recorded 1-hour regime.
+  const signals = useMemo(() => happySignals(archived, logs), [archived, logs]);
+  const regimeById = useMemo(() => new Map(signals.map((r) => [`${r.key}:${r.id}`, r.regime?.replace(/ \(ADX \d+\)$/, "") ?? "not recorded"])), [signals]);
 
   return (
     <div className="-mx-4 -mt-4 min-h-screen space-y-3.5 px-3 pb-6 pt-3 text-slate-800" style={{ background: "linear-gradient(180deg,#FFF7ED 0%,#FDF2F8 45%,#EFF6FF 100%)" }}>
       <HappyHero now={now} marketOpen={marketOpen} closeLabel={session.closeLabel} nextOpen={nextMcxOpen(now).label} today={today} />
       <TrendMap />
+      <MarketStructure now={now} />
       <ValidatedCard sym="CRUDEOIL" m={crude} />
       <ValidatedCard sym="NATURALGAS" m={gas} />
+      <OptionsPanel now={now} />
+      <DataHealth now={now} crude={crude} gas={gas} ledgerOk={!!ledgerQ.data && !ledgerQ.error} ledgerLoading={ledgerQ.isLoading} />
       <HappyToday today={today} />
+      <SignalAudit rows={signals} />
       <HappyAudit calls={calls} since={ledgerQ.data?.since ?? null} ledgerOk={!!ledgerQ.data && !ledgerQ.error} now={now} />
+      <PerformancePro calls={calls} regimeOf={(c) => (c.key.startsWith("HAPPY-") ? (regimeById.get(`${c.key}:${c.id}`) ?? "not recorded") : null)} now={now} />
+      <StrategyLab />
       <HappyNews events={{ CRUDEOIL: crude.event, NATURALGAS: gas.event }} news={news} />
+      <NewsEvents now={now} />
+      <Fold title="💰 My money rules" hint="capital · risk per trade · day limit">
+        <MyPlanPanel />
+      </Fold>
       <HappyHow />
     </div>
   );

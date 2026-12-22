@@ -93,9 +93,9 @@ export function HappyHow() {
       <ul className="mt-2 list-disc space-y-1 pl-4 text-[11.5px] leading-snug text-slate-600">
         <li>Every engine in the app was replayed on 2017–2026 Crude and Natural Gas history: signals only from finished candles, entry at the next candle, the option's time decay, the bid-ask spread both ways and every MCX charge. The results are in the audit above — losers included.</li>
         <li>Ai Happy calls ONLY on a strategy that made money after costs on the years it was chosen on (2017–2021) AND on the years it was never shown (2022–2026), at twice the spread too, in most years, and not just at one lucky setting.</li>
-        <li>Even then a call needs every live check: the setup on its own timeframe's last finished candle, enough fresh data, MCX open with an hour left, no EIA report from 30 minutes before to 15 after, not expiry day, a liquid option with a real premium, no validated strategy pointing the other way, nothing already running, fewer than two stop-losses today. Anything else is NO TRADE.</li>
+        <li>Even then a call needs every live check: the setup on its own timeframe's last finished candle, enough fresh data, MCX open with an hour left, no EIA report from 30 minutes before to 15 after, not expiry day, a liquid option with a real premium, no validated strategy pointing the other way, nothing already running, fewer than two stop-losses today — and (Pro) clean candles with no missing, impossible or duplicate ones, an option not far dearer than the backtest paid, at least 1 : 1.5 reward after costs, and no volatility shock just before the signal. Anything else is NO TRADE.</li>
         <li>The confidence shown is the strategy's own out-of-sample record — calls it was never tuned on — never an invented percentage.</li>
-        <li>Each call is followed like every page's: at T1 the stop moves to cost; T2 is the exit; day end closes it. Every closed call is kept for good in the ledger.</li>
+        <li>Each call is followed like every page's: at T1 the stop moves to cost; at T2 it moves up to T1; T3 (the tested target) is the exit; day end closes it. Every closed call is kept for good in the ledger.</li>
         <li>No strategy can promise profit. If none passes, Ai Happy says so and stays out — that is the point.</li>
       </ul>
     </details>

@@ -7,6 +7,7 @@ import type { ValidatedMarket } from "../../hooks/happy/useValidatedMarket";
 import type { Check, LiveSignal } from "../../utils/strategy/live";
 import { PriceScale } from "../CallCardKit";
 import { inr, LOT, MARKET, signedRs, type HappySym } from "./happyStyle";
+import { RiskPlanBox } from "./RiskPlanBox";
 
 const istTime = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const LOOK = {
@@ -58,6 +59,7 @@ function SignalBody({ sym, s }: { sym: HappySym; s: LiveSignal }) {
       </div>
       <p className="text-[11.5px] font-bold opacity-95">{`Risk −₹${Math.round((o.premium - o.stop) * lot).toLocaleString("en-IN")} a lot · at T1 ${signedRs((o.t1 - o.premium) * lot)} · at T2 ${signedRs((o.t2 - o.premium) * lot)} · reward 1 : ${s.rr}`}</p>
       <p className="rounded-2xl bg-white/90 px-2.5 py-1.5 text-[12px] font-black text-slate-800">{`⏰ ${s.config.exitNote}`}</p>
+      <RiskPlanBox sym={sym} s={s} />
       <div className="rounded-2xl p-2 text-[11.5px] font-semibold leading-snug" style={{ background: soft }}>
         <p>{`Futures ${inr(s.underlying, dec)} · enter while it is between ${inr(s.entryZone[0], dec)} and ${inr(s.entryZone[1], dec)}`}</p>
         <p>{`Exit if futures reach ${inr(s.stop, dec)} (stop) · T1 ${inr(s.t1, dec)} → stop to cost · T2 ${inr(s.t2, dec)} → exit`}</p>
@@ -91,6 +93,8 @@ export function ValidatedCard({ sym, m }: { sym: HappySym; m: ValidatedMarket })
   const closed = d?.checks.find((c) => c.key === "session" && !c.ok && c.text === "MCX is closed");
   const look = run ? { bg: LOOK.RUN, ink: "#FFFFFF" } : signal ? { ...LOOK[signal.side], ink: "#FFFFFF" } : closed ? { bg: LOOK.NIGHT, ink: "#FFFFFF" } : { bg: LOOK.WAIT, ink: "#78350F" };
   const noStrategy = d?.checks.find((c) => c.key === "strategy" && !c.ok);
+  // The first condition not met, said in one line (the full list is below it).
+  const why = !signal && !run && !closed && !noStrategy ? (d?.checks.find((c) => !c.ok) ?? null) : null;
   const lot = LOT[sym];
   const live = run ? m.ltp(run.strike, run.optSide) : null;
 
@@ -130,6 +134,7 @@ export function ValidatedCard({ sym, m }: { sym: HappySym; m: ValidatedMarket })
         <>
           <h2 className="text-[25px] font-black leading-tight tracking-tight">{m.loading || !d ? "Reading…" : "NO TRADE"}</h2>
           {d && <p className="text-[13px] font-black uppercase">Conditions not favourable</p>}
+          {why && <p className="text-[12px] font-bold">{`Main reason: ${why.label} — ${why.text}`}</p>}
           {noStrategy && <p className="rounded-2xl bg-white/70 px-3 py-2 text-[12.5px] font-black text-rose-700">No strategy is currently qualified for live trading.</p>}
           {m.error && !m.loading && <p className="text-[12px] font-bold">Live data unavailable right now — no call. Ai Happy never guesses.</p>}
           {d && (

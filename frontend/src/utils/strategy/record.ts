@@ -5,13 +5,28 @@
 
 import type { OptionsAnalytics } from "../../types";
 import { openNewEntry, type TradeLogEntry } from "../tradeLogCore";
-import type { LiveSignal } from "./live";
+import type { ChainLive, LiveSignal } from "./live";
+import { liveChain } from "./liveChain";
 
 export const happyKey = (sym: "CRUDEOIL" | "NATURALGAS") => `HAPPY-${sym}`;
 
-/** The at-the-money option of each side from a live chain. */
-export function atmLegs(o: OptionsAnalytics | undefined | null) {
-  if (!o || o.error || o.atmStrike === null) return null;
+/**
+ * The at-the-money option of each side from a live chain. With `live` (Ai
+ * Happy, app and server), "at the money" is measured from the live underlying
+ * and IV/delta are worked out there (liveChain.ts) -- the chain's own numbers
+ * come from the previous close; if that cannot be done, no chain (no call on
+ * stale option numbers). Without `live`, the chain's own numbers, as before.
+ */
+export function atmLegs(o: OptionsAnalytics | undefined | null, live?: { price: number | null; now: number }) {
+  if (!o || o.error) return null;
+  if (live) {
+    const lc = liveChain(o, live.price, live.now);
+    const row = lc?.rows.find((r) => r.strike === lc.atmStrike);
+    if (!lc || !row) return null;
+    const meta: ChainLive = { F: lc.F, source: lc.source, staleSpot: lc.staleSpot, T: lc.T };
+    return { strike: row.strike, ce: row.call, pe: row.put, live: meta };
+  }
+  if (o.atmStrike === null) return null;
   const row = o.rows.find((r) => r.strike === o.atmStrike);
   return row ? { strike: row.strike, ce: row.call, pe: row.put } : null;
 }
@@ -31,12 +46,18 @@ export function stopsToday(logs: Record<string, TradeLogEntry[] | undefined>, no
   return n;
 }
 
-/** The trade-log entry for a signal: premium levels from the futures levels (delta estimate), marked as a paper call. */
+/**
+ * The trade-log entry for a signal: premium levels from the futures levels
+ * (delta estimate), marked as a paper call. Targets [T1, T3, T3] as tested
+ * (T1 moves the stop to cost); a config whose T2 lock passed its own test
+ * records [T1, T2, T3], so the tracker lifts the stop to T1 at T2.
+ */
 export function happyEntry(s: LiveSignal, now: number): TradeLogEntry | null {
   const o = s.option;
   if (!o) return null;
+  const t2 = s.levels?.t2Locks ? s.levels.premium[1] : o.t2;
   const e = openNewEntry(
-    { strike: o.strike, optSide: s.side, entry: o.premium, targets: [o.t1, o.t2, o.t2], stop: o.stop },
+    { strike: o.strike, optSide: s.side, entry: o.premium, targets: [o.t1, t2, o.t2], stop: o.stop },
     now,
     {
       label: `Ai Happy · ${s.strategy} ${s.tf}m`,
@@ -45,5 +66,22 @@ export function happyEntry(s: LiveSignal, now: number): TradeLogEntry | null {
     },
     s.side === "CE" ? "STRONG BUY" : "STRONG SELL"
   );
-  return { ...e, practice: true };
+  return {
+    ...e,
+    practice: true,
+    signal: {
+      strategy: s.strategy,
+      tf: s.tf,
+      at: s.at,
+      dataAt: s.dataAt ?? null,
+      regime: s.regime1h ?? null,
+      testedWinPct: s.config.outOfSample.winPct,
+      testedCalls: s.config.outOfSample.calls,
+      underlying: s.underlying,
+      stopU: s.stop,
+      targetsU: s.levels?.futures ?? ([s.t1, s.t2, s.t2] as [number, number, number]),
+      premiumRatio: s.premiumCheck?.ratio ?? null,
+      netRr: s.reward?.rr ?? null,
+    },
+  };
 }
