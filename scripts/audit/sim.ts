@@ -38,6 +38,8 @@ export interface LabSignal {
   target?: number;
   /** Move the stop to entry once price has gone this many R in favour (default 1). */
   breakevenR?: number;
+  /** Optional: once price has gone this many R in favour, move the stop up to +1R (the app's T2 -> stop to T1). */
+  lockR?: number;
   /** Close after this many minutes. */
   maxHoldMin?: number;
   /** Or exits on the option premium (the old pages' ladder), from the entry premium. */
@@ -68,6 +70,11 @@ export interface LabTrade {
   net: number;
   outcome: Outcome;
   volRank: number | null;
+  /** For the autopsy: futures at the exit candle's close, at the day's last candle, the best move in the trade's favour (points) while open, and candles held. */
+  exitF: number;
+  dayF: number;
+  bestF: number;
+  bars: number;
 }
 
 export interface SimOpts {
@@ -135,6 +142,8 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     const R = s.ref !== undefined && s.stop !== undefined ? Math.abs(s.ref - s.stop) : 0;
     let stopU = s.stop ?? 0;
     let movedToEntry = false;
+    let locked = false;
+    let bestPts = 0;
     let hit1 = false;
     let hit2 = false;
     let exitMid = NaN;
@@ -157,6 +166,7 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
       }
       const worst = call ? b.l : b.h;
       const best = call ? b.h : b.l;
+      bestPts = Math.max(bestPts, dir * (best - F0));
       if (lv) {
         const stopP = hit2 ? lv.targets[0] : hit1 ? P0 : lv.stop;
         const how: Outcome = hit2 ? "after_t1" : hit1 ? "breakeven" : "stop";
@@ -180,15 +190,15 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
         if (pBest >= lv.targets[0]) hit1 = true;
         if (pBest >= lv.targets[1]) hit2 = true;
       } else {
-        const stopNow = movedToEntry ? F0 : stopU;
+        const stopNow = locked ? F0 + dir * R : movedToEntry ? F0 : stopU;
         if (j > e && adv(b.o, stopNow)) {
           exitMid = P(b.o, j);
-          outcome = movedToEntry ? "breakeven" : "stop";
+          outcome = locked ? "after_t1" : movedToEntry ? "breakeven" : "stop";
           break;
         }
         if (adv(worst, stopNow)) {
           exitMid = P(stopNow, j);
-          outcome = movedToEntry ? "breakeven" : "stop";
+          outcome = locked ? "after_t1" : movedToEntry ? "breakeven" : "stop";
           break;
         }
         if (fav(best, s.target!)) {
@@ -197,12 +207,15 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
           break;
         }
         if (!movedToEntry && R > 0 && fav(best, s.ref! + dir * R * (s.breakevenR ?? 1))) movedToEntry = true;
+        if (s.lockR && !locked && R > 0 && fav(best, s.ref! + dir * R * s.lockR)) locked = true;
       }
     }
     if (j >= base.length) {
       j = base.length - 1;
       exitMid = P(base[j].c, j);
     }
+    let dayEnd = e;
+    while (dayEnd + 1 < base.length && m.day[dayEnd + 1] === m.day[e]) dayEnd++;
     const sell = Math.max(TICK[sym], exitMid - halfSpread(exitMid, sym, mult));
     const charges = chargesRs(buy, sell, sym);
     const gross = (exitMid - P0) * lot;
@@ -225,6 +238,10 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
       net: Math.round(net),
       outcome,
       volRank: s.volRank ?? null,
+      exitF: base[j].c,
+      dayF: base[dayEnd].c,
+      bestF: Math.round(bestPts * 100) / 100,
+      bars: j - e + 1,
     });
     busyUntil = base[j].t + 5 * 60_000;
   }

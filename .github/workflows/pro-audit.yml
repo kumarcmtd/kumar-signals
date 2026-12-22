@@ -1,0 +1,65 @@
+name: Ai Happy Pro audit
+
+# Ai Happy Pro: the CALL / PUT autopsy of the old engines, the five-strategy
+# arena (train 2017-20 / validation 2021-22 / out-of-sample 2023-26) and the
+# safety add-on tests, on the same history, costs and rules as the strategy
+# audit. Prints ONLY aggregate results (these logs are public; no price rows).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/pro.ts"
+      - "frontend/src/utils/strategy/regime.ts"
+      - "frontend/src/utils/strategy/arena.ts"
+      - ".github/workflows/pro-audit.yml"
+
+concurrency:
+  group: pro-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # One job per market.
+        include:
+          - { market: CRUDEOIL, set: pro }
+          - { market: NATURALGAS, set: pro }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # 1.52.0: Dukascopy now answers only after a browser check; this version
+      # passes it with the runner's own Chrome (older versions get no data).
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+          google-chrome --version || true
+      # Downloaded price days are kept between runs (an Actions cache, never
+      # committed), shared with the rules lab.
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-pro
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run the audit
+        timeout-minutes: 110
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          LAB_SET: ${{ matrix.set }}
+        run: |
+          set -o pipefail
+          npx -y tsx scripts/audit/pro.ts | tee audit.md
+      - name: Summary
+        if: always()
+        run: test -f audit.md && cat audit.md >> "$GITHUB_STEP_SUMMARY" || true
