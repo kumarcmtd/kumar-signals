@@ -1,3 +1,4 @@
+import type { RadarRecord } from "../utils/radar/lifecycle";
 import type { CardCall } from "../utils/tradeCardLog";
 import type { MarketStatus, PriceCard, SignalCard, InstrumentSymbol, Candle, OptionsAnalytics, MarketDepthSnapshot, GlobalQuote, OvernightTrackerResponse, PortfolioTrade, KumarAiAnalyzeRequest, KumarAiAnalyzeResult, NewsTradeApiResponse, NewsFetchResponse, ExpiryAlert } from "../types";
 import type { OiBuildupResponse } from "../utils/oiBuildup";
@@ -138,6 +139,15 @@ export interface LedgerResponse {
   rows: LedgerRow[];
 }
 
+/** GET /api/radar, one market (src/radarCron.ts RadarStore). */
+export interface RadarStoreJson {
+  sym: "CRUDEOIL" | "NATURALGAS";
+  contract: string | null;
+  updatedAt: number;
+  asOf: number | null;
+  records: RadarRecord[];
+}
+
 export const api = {
   marketStatus: () => getJSON<MarketStatus>("/market-status"),
   authStatus: () => getJSON<{ keyConfigured: boolean; keyAccepted: boolean }>("/auth-status"),
@@ -160,6 +170,8 @@ export const api = {
   tradeCardLog: () => getJSON<Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>>>("/trade-card/log"),
   /** The permanent call ledger: every call any page made, exactly as it closed. */
   ledger: (months = 4) => getJSON<LedgerResponse>(`/ledger?months=${months}`),
+  /** Opportunity Radar: each market's recorded setups with their state changes (observations, not calls). */
+  radar: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", RadarStoreJson | null>>("/radar"),
   scanNewsNow: () => sendJSON<NewsFeedResponse>("/news/refresh", "POST"),
   globalMarkets: () => getJSON<GlobalQuote[]>("/global-markets"),
   overnightTracker: () => getJSON<OvernightTrackerResponse>("/overnight-tracker"),

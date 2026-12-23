@@ -8,7 +8,7 @@
 import type { Bar } from "../strategy/series";
 import type { Pivot, Ranges } from "./pivots";
 
-export const ZONE = { lookback: 400, mergeAtr: 0.35, leaveAtr: 1.0, breakAtr: 0.25, reactBars: 10, minWidthAtr: 0.2, maxEachSide: 4 } as const;
+export const ZONE = { lookback: 400, mergeAtr: 0.35, maxWidthAtr: 0.7, leaveAtr: 1.0, breakAtr: 0.25, reactBars: 10, minWidthAtr: 0.2, maxEachSide: 4 } as const;
 
 export type ZoneStatus = "active" | "weakened" | "broken" | "invalidated";
 export type Role = "support" | "resistance";
@@ -76,7 +76,8 @@ export function zonesAt(bars: Bar[], r: Ranges, piv: Pivot[], a: number, t: numb
   let cur: Pivot[] = [];
   let sum = 0;
   for (const p of use) {
-    if (cur.length && Math.abs(p.price - sum / cur.length) > ZONE.mergeAtr * a) {
+    // Join only near the cluster's mean AND within ZONE.maxWidthAtr of its lowest price (no chaining into a wide band).
+    if (cur.length && (Math.abs(p.price - sum / cur.length) > ZONE.mergeAtr * a || p.price - cur[0].price > ZONE.maxWidthAtr * a)) {
       groups.push(cur);
       cur = [];
       sum = 0;

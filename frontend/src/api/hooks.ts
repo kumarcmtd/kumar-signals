@@ -207,6 +207,16 @@ export function useTradeCardLog() {
 }
 
 /** The permanent call ledger (needs the app key, like the trade logs); refreshed every 5 minutes. */
+/** Opportunity Radar: setups the server recorded, with their state changes (observations, not calls). */
+export function useRadarRecords() {
+  return useQuery({
+    queryKey: ["radar"],
+    queryFn: () => api.radar(),
+    refetchInterval: usePollInterval(60_000),
+    staleTime: 30_000,
+  });
+}
+
 export function useLedger(months = 4) {
   return useQuery({
     queryKey: ["ledger", months],

@@ -30,6 +30,10 @@ import { SignalAudit } from "../components/happy/SignalAudit";
 import { PerformancePro } from "../components/happy/PerformancePro";
 import { StrategyLab } from "../components/happy/StrategyLab";
 import { QualityReport } from "../components/happy/QualityReport";
+// Opportunity Radar: market-structure observations, kept apart from the validated paper calls.
+import { RadarBox } from "../components/happy/RadarBox";
+import { RadarMissed } from "../components/happy/RadarMissed";
+import { useRadarMarket } from "../hooks/happy/useRadar";
 import { NewsEvents } from "../components/happy/NewsEvents";
 import { Fold } from "../components/happy/Fold";
 import { MyPlanPanel } from "../components/twentyV3/MyPlanPanel";
@@ -76,6 +80,8 @@ export function AiHappy() {
   const crude = useValidatedMarket("CRUDEOIL", shared);
   const gas = useValidatedMarket("NATURALGAS", shared);
   useHappyAlerts(logs);
+  const radarCrude = useRadarMarket("CRUDEOIL", now, marketOpen);
+  const radarGas = useRadarMarket("NATURALGAS", now, marketOpen);
   const news = useNewsMood(now);
 
   // The audit: the permanent ledger first, then the live logs (and the Trade Card's calls).
@@ -118,6 +124,8 @@ export function AiHappy() {
   return (
     <div className="-mx-4 -mt-4 min-h-screen space-y-3.5 px-3 pb-6 pt-3 text-slate-800" style={{ background: "linear-gradient(180deg,#FFF7ED 0%,#FDF2F8 45%,#EFF6FF 100%)" }}>
       <HappyHero now={now} marketOpen={marketOpen} closeLabel={session.closeLabel} nextOpen={nextMcxOpen(now).label} today={today} />
+      <RadarBox crude={radarCrude} gas={radarGas} now={now} />
+      <RadarMissed crude={radarCrude} gas={radarGas} now={now} />
       <TrendMap />
       <MarketStructure now={now} />
       <ValidatedCard sym="CRUDEOIL" m={crude} />

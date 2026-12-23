@@ -1,5 +1,6 @@
 // The /api/* router and SPA fallback. Access-key check first, then routes.
 
+import { readRadarJson } from "./radarCron";
 import { cardTradeText, readCardLogs, runTradeCardTracker } from "./tradeCardTracker";
 import { eventWarningText } from "./importantAlerts";
 import { ACCESS_KEY_HEADER, keyMatches, requiresKey } from "../frontend/src/utils/apiGuard";
@@ -398,6 +399,11 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
         if (url.pathname === "/api/cron-status") {
           return json(await getCronStatus(env));
+        }
+
+        // Opportunity Radar: each market's recorded setups and their state changes (observations, not calls).
+        if (url.pathname === "/api/radar" && request.method === "GET") {
+          return new Response(await readRadarJson(env), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
         }
 
         // The permanent call ledger: every call any page made, as it closed (never edited).

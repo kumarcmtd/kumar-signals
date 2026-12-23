@@ -85,6 +85,8 @@ export interface Observation {
   invalidation: number | null;
   targets: [number, number, number] | null;
   extAtr: number | null;
+  /** ATR(14) of its own timeframe at t (sizes on the card are in these). */
+  atr: number;
   evidence: Evidence;
   note: string;
 }
@@ -144,6 +146,7 @@ function make(s: Series, t: number, idx: number, family: Family, state: RadarSta
     invalidation: inval === null ? null : r2(inval),
     targets: trigger !== null && inval !== null ? targetsFor(dir, trigger, inval, zones, a) : null,
     extAtr,
+    atr: r2(a),
     evidence: evidenceFor(s, t, idx, dir, z, family.endsWith("Retest") ? true : null),
     note,
   };
