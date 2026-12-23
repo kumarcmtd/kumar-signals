@@ -48,7 +48,12 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
       // First, finish a call whose write or push did not go through on an earlier tick.
       const pending = await readPending(env, sym);
       if (pending && needsWork(pending, now)) say(`retrying ${pending.entry.strike} ${pending.entry.optSide}: ${await settle(env, pending, (t, b) => sendTo(env, t, b), runId, now)}`);
-      const configs = VALIDATED.filter((c) => c.sym === sym);
+      // A setting withdrawn by a later audit makes no call (a call already pending above is still finished).
+      const configs = VALIDATED.filter((c) => c.sym === sym && !c.withdrawn);
+      if (!configs.length) {
+        say("NO TRADE -- no qualified strategy (the last one was withdrawn by the forensic audit).");
+        continue;
+      }
       if (!configs.some((c) => justClosed(c.tf, now))) {
         say("no validated timeframe closed in the last 15 min.");
         continue;

@@ -250,14 +250,18 @@ function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; s
 }
 
 export function liveDecision(input: LiveInput): LiveDecision {
-  const all = (input.configs ?? VALIDATED).filter((c) => c.sym === input.sym);
+  const listed = (input.configs ?? VALIDATED).filter((c) => c.sym === input.sym);
+  // A setting withdrawn by a later audit makes no call and is never replaced by another one.
+  const withdrawn = listed.filter((c) => c.withdrawn);
+  const all = listed.filter((c) => !c.withdrawn);
   // A setting whose live paper record fell clearly below its test is suspended -- no calls, never swapped for another.
   const suspended = all.filter((c) => input.records?.[configTag(c)]?.status === "suspended");
   const configs = all.filter((c) => !suspended.includes(c));
   const checks: Check[] = [];
   const add = (key: Check["key"], label: string, ok: boolean, text: string) => checks.push({ key, label, ok, text });
 
-  add("strategy", "Tested strategy", all.length > 0, all.length ? `${all.length} passed the audit for this market — a paper forward test` : "No strategy is currently qualified for live trading");
+  const gone = withdrawn[0]?.withdrawn;
+  add("strategy", "Tested strategy", all.length > 0, all.length ? `${all.length} passed the audit for this market — a paper forward test` : gone ? `No strategy is currently qualified for live trading — the last one was withdrawn on ${gone.on}: it ${gone.reason}` : "No strategy is currently qualified for live trading");
   if (all.length) {
     const recs = all.map((c) => input.records?.[configTag(c)]).filter((r): r is NonNullable<typeof r> => !!r);
     add("live", "Live paper record", configs.length > 0, suspended.length ? `SUSPENDED — ${input.records![configTag(suspended[0])].reason}` : recs.length ? recs.map((r) => r.reason).join("; ") : "—");

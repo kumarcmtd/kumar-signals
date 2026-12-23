@@ -49,6 +49,11 @@ export interface ValidatedConfig {
   lockR?: number;
   /** Live-record bounds for liveMonitor (reality audit fix 3). Absent: the older profit-factor / drawdown rule. */
   monitor?: LiveBounds;
+  /**
+   * Withdrawn by a later audit: it makes no call (not even a paper one) and is never swapped for another
+   * setting. Its tested record stays for the history; only a reviewed code change can bring it back.
+   */
+  withdrawn?: { on: string; reason: string };
 }
 
 /**
@@ -101,6 +106,16 @@ export const VALIDATED: ValidatedConfig[] = [
       catchNoEdge50: 0.352,
       catchNoEdge100: 0.592,
       source: "Bootstrap of the 53 tested 2023–2026 CALLs (reality audit, 23 Dec 2026)",
+    },
+    // Second-level forensic audit (docs/forensic-audit.md; GitHub run 51232007859, 23 Dec 2026). On corrected
+    // data -- MCX's real expiry dates and no 1 January USDINR jump -- the SAME gate approves none of the 192
+    // Crude cells: this one fails "one year" (its 2023-26 profit is gone without 2026). Its edge is not
+    // significant once the search is counted (max-t adjusted p 0.95) and choosing it year by year on past data
+    // only did not make money. No look-ahead was found (1,436 of 1,436 decisions identical when truncated).
+    withdrawn: {
+      on: "2026-12-23",
+      reason:
+        "failed the independent forensic validation: with MCX's real expiry dates and without the backtest's yearly USDINR jump, the same gate approves no Crude strategy, and this one's edge is not significant once every version tried is counted",
     },
   },
 ];

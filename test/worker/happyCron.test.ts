@@ -5,7 +5,13 @@ import type { Candle } from "../../frontend/src/types";
 import type { TradeLogEntry } from "../../frontend/src/utils/tradeLogCore";
 
 // Data sources are mocked; the validated strategy, the live filter, the
-// recording and the push text are real.
+// recording and the push text are real. The recording machinery is tested on
+// the Crude setting as it was approved; its withdrawal by the forensic audit
+// (no call at all) is tested in happyWithdrawn.test.ts.
+vi.mock("../../frontend/src/utils/strategy/validated", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../../frontend/src/utils/strategy/validated")>();
+  return { ...m, VALIDATED: m.VALIDATED.map((c) => ({ ...c, withdrawn: undefined })) };
+});
 let failWrites = 0;
 const pushTradeLogs = vi.fn(async (_env: unknown, body: Record<string, TradeLogEntry[]>) => {
   if (failWrites > 0) {
@@ -159,6 +165,10 @@ test("a validated signal is recorded once, as a paper call, and pushed once", as
   expect(e.manage).toBe("futures");
   expect(e.signal?.entryU).toBeGreaterThan(0);
   expect(e.signal?.quoteIn?.ltp).toBe(e.entry);
+  // Frontend/server parity: the page's decision function on the same candles names the same signal, side and futures stop.
+  const page = liveDecision({ sym: "CRUDEOIL", now: when!, c5, c30, daily, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
+  expect(page.kind).toBe("SIGNAL");
+  if (page.kind === "SIGNAL") expect([e.signal?.at, e.optSide, e.signal?.stopU]).toEqual([page.signal.at, page.signal.side, page.signal.stop]);
 
   // Five minutes later: the same signal is not taken again.
   const r2 = await runHappyCallCheck(env, when! + 5 * 60_000);

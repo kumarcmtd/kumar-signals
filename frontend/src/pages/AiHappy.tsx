@@ -29,6 +29,7 @@ import { OptionsPanel } from "../components/happy/OptionsPanel";
 import { SignalAudit } from "../components/happy/SignalAudit";
 import { PerformancePro } from "../components/happy/PerformancePro";
 import { StrategyLab } from "../components/happy/StrategyLab";
+import { QualityReport } from "../components/happy/QualityReport";
 import { NewsEvents } from "../components/happy/NewsEvents";
 import { Fold } from "../components/happy/Fold";
 import { MyPlanPanel } from "../components/twentyV3/MyPlanPanel";
@@ -121,6 +122,7 @@ export function AiHappy() {
       <MarketStructure now={now} />
       <ValidatedCard sym="CRUDEOIL" m={crude} />
       <ValidatedCard sym="NATURALGAS" m={gas} />
+      <QualityReport records={crude.records} />
       <OptionsPanel now={now} />
       <DataHealth now={now} crude={crude} gas={gas} ledgerOk={!!ledgerQ.data && !ledgerQ.error} ledgerLoading={ledgerQ.isLoading} />
       <HappyToday today={today} />
