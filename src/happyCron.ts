@@ -12,13 +12,14 @@ import { atmLegs, daysToExpiryOf, happyEntry, happyKey, stopsToday } from "../fr
 import { scheduledEvents } from "../frontend/src/utils/timeProfileEngine";
 import { mcxSessionAt } from "../frontend/src/utils/mcxSession";
 import type { TradeLogEntry } from "../frontend/src/utils/tradeLogCore";
-import { cachePut, type Env, getMarketStatus, type Symbol } from "./env";
+import { type Env, getMarketStatus, type Symbol } from "./env";
 import { NTFY_TOPIC_KV_KEY, sendNtfyNotification } from "./notify";
 import { computeOptionsAnalytics } from "./optionsAnalytics";
 import { getCandlesForTF } from "./signals";
 import { getHistorical30mCandles, GAP_STUDY_DAYS } from "./gapStudy";
-import { pushTradeLogs, readTradeLogKey } from "./tradeLogStore";
+import { readTradeLogKey } from "./tradeLogStore";
 import { getNearestFuture } from "./upstox";
+import { claim, happyId, needsWork, readPending, settle, type PendingCall } from "./happyRecord";
 
 const NAME = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" } as const;
 type Sym = keyof typeof NAME;
@@ -39,9 +40,13 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
   const token = await env.COMMODITY_KV.get("access_token");
   if (!token) return ["Not logged in to Upstox today -- no live data to check."];
   const session = mcxSessionAt(now);
+  const runId = `${now}-${Math.random().toString(36).slice(2, 10)}`;
   for (const sym of syms) {
     const say = (t: string) => report.push(`Ai Happy ${NAME[sym]}: ${t}`);
     try {
+      // First, finish a call whose write or push did not go through on an earlier tick.
+      const pending = await readPending(env, sym);
+      if (pending && needsWork(pending, now)) say(`retrying ${pending.entry.strike} ${pending.entry.optSide}: ${await settle(env, pending, (t, b) => sendTo(env, t, b), runId)}`);
       const configs = VALIDATED.filter((c) => c.sym === sym);
       if (!configs.some((c) => justClosed(c.tf, now))) {
         say("no validated timeframe closed in the last 15 min.");
@@ -85,23 +90,28 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         say("NO TRADE -- two stop-losses today.");
         continue;
       }
-      const mark = `notified:${key}`;
-      if ((await env.COMMODITY_KV.get(mark)) === String(d.signal.at)) {
+      const id = happyId(sym, d.signal.at);
+      const pend = await readPending(env, sym);
+      if (pend?.id === id || (await env.COMMODITY_KV.get(`notified:${key}`)) === String(d.signal.at)) {
         say("this signal was already handled.");
         continue;
       }
-      const entry = happyEntry(d.signal, now);
-      if (!entry) {
+      const made = happyEntry(d.signal, now);
+      if (!made) {
         say("signal, but no live option premium -- nothing recorded.");
         continue;
       }
-      // Marker first: if it cannot be saved, acting anyway would repeat the call next tick.
-      if (!(await cachePut(env.COMMODITY_KV, mark, String(d.signal.at), { expirationTtl: 86_400 }))) {
-        say("signal found, but the already-handled marker could not be saved -- skipped so it cannot repeat.");
+      // One id per signal: a retry or an overlapping run can never make a second call.
+      const entry: TradeLogEntry = { ...made, id };
+      const topic = await env.COMMODITY_KV.get(NTFY_TOPIC_KV_KEY);
+      const p: PendingCall = { id, key, sym, signalAt: d.signal.at, entry, createdAt: now, attempts: 0, confirmed: false, pushed: false, pushAttempts: 0, push: topic ? callMessage(sym, entry, d.signal) : null };
+      // Pending first, claimed by this run (written, then read back): if it cannot be saved, or another
+      // run claimed the same signal in between, this run leaves it -- a repeat is worse than a wait.
+      if (!(await claim(env, p, runId))) {
+        say("signal found, but another run holds it or the pending record could not be saved -- left alone so it cannot repeat.");
         continue;
       }
-      await pushTradeLogs(env, { [key]: [entry] });
-      say(`${entry.strike} ${entry.optSide} @ Rs ${entry.entry} -- paper call recorded; ${await pushCall(env, sym, entry, d.signal)}`);
+      say(`${entry.strike} ${entry.optSide} @ Rs ${entry.entry} -- ${await settle(env, p, (t, b) => sendTo(env, t, b), runId)}`);
     } catch (e: any) {
       say(`check failed (${e?.message ?? "error"}).`);
     }
@@ -109,9 +119,8 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
   return report;
 }
 
-async function pushCall(env: Env, sym: Sym, e: TradeLogEntry, s: Parameters<typeof happyEntry>[0]): Promise<string> {
-  const topic = await env.COMMODITY_KV.get(NTFY_TOPIC_KV_KEY);
-  if (!topic) return "no ntfy topic saved -- not pushed.";
+/** The push for a new call, built once and kept with the pending record (so a retry sends the same words). */
+function callMessage(sym: Sym, e: TradeLogEntry, s: Parameters<typeof happyEntry>[0]): { title: string; body: string } {
   const ev = s.config.outOfSample;
   const title = `😊 Ai Happy (paper): BUY ${sym === "CRUDEOIL" ? "Crude" : "NG"} ${e.strike} ${e.optSide} @ Rs ${e.entry}`;
   const body = [
@@ -120,6 +129,11 @@ async function pushCall(env: Env, sym: Sym, e: TradeLogEntry, s: Parameters<type
     `Tested 2022-2026: won ${ev.winPct}% of ${ev.calls} calls, avg Rs ${ev.avgRs} a call after costs. Option prices in the test were modelled.`,
     "PAPER TRADE: validated on history, now proving itself live. Not a promise.",
   ].join("\n");
-  const sent = await sendNtfyNotification(topic, title, body, "urgent", { token: env.NTFY_TOKEN });
-  return sent.ok ? "pushed." : `push failed: ${sent.error ?? "unknown error"}.`;
+  return { title, body };
+}
+
+async function sendTo(env: Env, title: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  const topic = await env.COMMODITY_KV.get(NTFY_TOPIC_KV_KEY);
+  if (!topic) return { ok: false, error: "no ntfy topic saved" };
+  return sendNtfyNotification(topic, title, body, "urgent", { token: env.NTFY_TOKEN });
 }

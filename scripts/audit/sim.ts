@@ -75,6 +75,9 @@ export interface LabTrade {
   dayF: number;
   bestF: number;
   bars: number;
+  /** The signal behind the trade: when it was known, and its risk R on the futures (0 for premium-ladder calls). */
+  sigAt?: number;
+  R?: number;
 }
 
 export interface SimOpts {
@@ -86,6 +89,12 @@ export interface SimOpts {
   eodExitMin?: number;
   /** Let time value decay over calendar time instead of trading time (kinder to buyers; a sensitivity check). */
   calendarTime?: boolean;
+  /** Execution stress: enter this many 5-minute candles late (same session only). */
+  entryDelayBars?: number;
+  /** Execution stress: leave this many 5-minute candles after the exit rule fires (never past the session). */
+  exitDelayBars?: number;
+  /** Execution stress: pay this many ticks of slippage on the buy AND on the sell. */
+  slipTicks?: number;
 }
 
 function firstAtOrAfter(base: Bar[], t: number): number {
@@ -111,10 +120,13 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
 
   for (const s of sorted) {
     if (s.at < busyUntil) continue;
-    const e = firstAtOrAfter(base, s.at);
-    if (e <= 0 || e >= base.length) continue;
+    const e0 = firstAtOrAfter(base, s.at);
+    if (e0 <= 0 || e0 >= base.length) continue;
     // The very next candle of the SAME session, not tomorrow's open.
-    if (m.day[e] !== m.day[e - 1] || base[e].t - s.at > 15 * 60_000) continue;
+    if (m.day[e0] !== m.day[e0 - 1] || base[e0].t - s.at > 15 * 60_000) continue;
+    // A late entry (stress test) still has to be in the same session.
+    const e = e0 + (opts.entryDelayBars ?? 0);
+    if (e >= base.length || m.day[e] !== m.day[e0]) continue;
     if (base[e].t > m.closeAt[e] - lastEntry) continue;
     if (m.eventBlock[e]) continue;
     const exp = expiryAfter(base[e].t, sym);
@@ -128,7 +140,8 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     const P = (F: number, j: number) => black76(F, K, clock(base[j].t), sigma, call);
     const P0 = P(F0, e);
     if (P0 < 10 * TICK[sym]) continue;
-    const buy = P0 + halfSpread(P0, sym, mult);
+    const slip = (opts.slipTicks ?? 0) * TICK[sym];
+    const buy = P0 + halfSpread(P0, sym, mult) + slip;
     const dir = call ? 1 : -1;
     const fav = (F: number, lvl: number) => dir * (F - lvl) >= 0; // F at or beyond lvl in the trade's favour
     const adv = (F: number, lvl: number) => dir * (F - lvl) <= 0; // F at or beyond lvl against the trade
@@ -216,7 +229,14 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     }
     let dayEnd = e;
     while (dayEnd + 1 < base.length && m.day[dayEnd + 1] === m.day[e]) dayEnd++;
-    const sell = Math.max(TICK[sym], exitMid - halfSpread(exitMid, sym, mult));
+    // A late exit (stress test): the rule fired at candle j, the order fills at the close of j + n (same session).
+    const late = opts.exitDelayBars ?? 0;
+    if (late > 0 && j < dayEnd) {
+      const jj = Math.min(j + late, dayEnd);
+      exitMid = P(base[jj].c, jj);
+      j = jj;
+    }
+    const sell = Math.max(TICK[sym], exitMid - halfSpread(exitMid, sym, mult) - slip);
     const charges = chargesRs(buy, sell, sym);
     const gross = (exitMid - P0) * lot;
     const net = (sell - buy) * lot - charges;
@@ -242,6 +262,8 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
       dayF: base[dayEnd].c,
       bestF: Math.round(bestPts * 100) / 100,
       bars: j - e + 1,
+      sigAt: s.at,
+      R,
     });
     busyUntil = base[j].t + 5 * 60_000;
   }

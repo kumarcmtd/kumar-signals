@@ -6,8 +6,14 @@ import type { TradeLogEntry } from "../../frontend/src/utils/tradeLogCore";
 
 // Data sources are mocked; the validated strategy, the live filter, the
 // recording and the push text are real.
+let failWrites = 0;
 const pushTradeLogs = vi.fn(async (_env: unknown, body: Record<string, TradeLogEntry[]>) => {
-  for (const [k, v] of Object.entries(body)) stored[k] = [...(stored[k] ?? []), ...v];
+  if (failWrites > 0) {
+    failWrites--;
+    throw new Error("KV write failed");
+  }
+  // Like the real store: one entry per id (the merge keeps the first close).
+  for (const [k, v] of Object.entries(body)) for (const e of v) if (!(stored[k] ?? []).some((x) => x.id === e.id)) stored[k] = [...(stored[k] ?? []), e];
 });
 let stored: Record<string, TradeLogEntry[]> = {};
 vi.mock("../../src/tradeLogStore", () => ({
@@ -25,9 +31,14 @@ const chain = (px: number) => {
 };
 vi.mock("../../src/optionsAnalytics", () => ({ computeOptionsAnalytics: async () => chain(c5[c5.length - 1].close) }));
 const pushes: string[] = [];
+let pushFails = 0;
 vi.mock("../../src/notify", () => ({
   NTFY_TOPIC_KV_KEY: "ntfy",
   sendNtfyNotification: async (_t: string, title: string) => {
+    if (pushFails > 0) {
+      pushFails--;
+      return { ok: false, error: "ntfy down" };
+    }
     pushes.push(title);
     return { ok: true };
   },
@@ -72,8 +83,26 @@ function makeKv() {
 beforeEach(() => {
   stored = {};
   pushes.length = 0;
+  failWrites = 0;
+  pushFails = 0;
   pushTradeLogs.mockClear();
 });
+
+/** The first moment the real validated strategy fires on this walk (13:00 or 17:00 IST, two minutes after). */
+function findSignal(): number {
+  for (const c of ALL) {
+    const t = Date.parse(c.date);
+    if (t < Date.parse(ALL[0].date) + 70 * 86_400_000) continue;
+    const ist = new Date(t + 5.5 * 3600_000);
+    const hm = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    if (hm !== 13 * 60 && hm !== 17 * 60) continue;
+    const now = t + 2 * 60_000;
+    feedAt(now);
+    const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
+    if (d.kind === "SIGNAL") return now;
+  }
+  throw new Error("no signal on this walk");
+}
 afterEach(() => vi.useRealTimers());
 
 test("works only in the 15 minutes after a 4-hour candle closes (13:00, 17:00, 21:00 IST)", () => {
@@ -119,4 +148,63 @@ test("a validated signal is recorded once, as a paper call, and pushed once", as
   const r2 = await runHappyCallCheck(env, when! + 5 * 60_000);
   expect(pushTradeLogs).toHaveBeenCalledTimes(1);
   expect(r2.join(" ")).toMatch(/NO TRADE|already handled/);
+});
+
+test("a failed write is not lost: kept as pending, retried next tick, then pushed once", async () => {
+  const when = findSignal();
+  vi.useFakeTimers();
+  vi.setSystemTime(when);
+  feedAt(when);
+  const env = { COMMODITY_KV: makeKv() } as never;
+  failWrites = 1;
+  const r1 = await runHappyCallCheck(env, when);
+  expect(r1.join(" ")).toMatch(/write not confirmed \(try 1\)/);
+  expect(stored["HAPPY-CRUDEOIL"]).toBeUndefined();
+  expect(pushes).toHaveLength(0);
+  // Next tick: the pending call is written, confirmed and pushed -- once.
+  vi.setSystemTime(when + 5 * 60_000);
+  feedAt(when + 5 * 60_000);
+  const r2 = await runHappyCallCheck(env, when + 5 * 60_000);
+  expect(r2.join(" ")).toMatch(/retrying .* paper call recorded; pushed/);
+  expect(stored["HAPPY-CRUDEOIL"]).toHaveLength(1);
+  expect(stored["HAPPY-CRUDEOIL"][0].id).toMatch(/^happy-CRUDEOIL-\d+$/);
+  expect(pushes).toHaveLength(1);
+  // And again: nothing more is written or pushed.
+  vi.setSystemTime(when + 10 * 60_000);
+  feedAt(when + 10 * 60_000);
+  await runHappyCallCheck(env, when + 10 * 60_000);
+  expect(stored["HAPPY-CRUDEOIL"]).toHaveLength(1);
+  expect(pushes).toHaveLength(1);
+});
+
+test("two overlapping runs on the same signal make one call and one push", async () => {
+  const when = findSignal();
+  vi.useFakeTimers();
+  vi.setSystemTime(when);
+  feedAt(when);
+  const env = { COMMODITY_KV: makeKv() } as never;
+  await Promise.all([runHappyCallCheck(env, when), runHappyCallCheck(env, when + 1000)]);
+  expect(stored["HAPPY-CRUDEOIL"]).toHaveLength(1);
+  expect(pushes.length).toBeLessThanOrEqual(1);
+});
+
+test("a failed push is retried, and never sent twice once it went through", async () => {
+  const when = findSignal();
+  vi.useFakeTimers();
+  vi.setSystemTime(when);
+  feedAt(when);
+  const env = { COMMODITY_KV: makeKv() } as never;
+  pushFails = 1;
+  const r1 = await runHappyCallCheck(env, when);
+  expect(r1.join(" ")).toMatch(/paper call recorded; push failed .* will retry/);
+  expect(pushes).toHaveLength(0);
+  vi.setSystemTime(when + 5 * 60_000);
+  feedAt(when + 5 * 60_000);
+  await runHappyCallCheck(env, when + 5 * 60_000);
+  expect(pushes).toHaveLength(1);
+  vi.setSystemTime(when + 10 * 60_000);
+  feedAt(when + 10 * 60_000);
+  await runHappyCallCheck(env, when + 10 * 60_000);
+  expect(pushes).toHaveLength(1);
+  expect(stored["HAPPY-CRUDEOIL"]).toHaveLength(1);
 });
