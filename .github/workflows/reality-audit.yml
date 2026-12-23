@@ -1,0 +1,70 @@
+name: Ai Happy reality audit
+
+# Audit only -- nothing here changes or deploys the app. Two jobs per market:
+#   reality: scripts/audit/reality.ts -- the live setting reproduced (shared harness and an independent
+#            re-implementation), live-window replay, live gates, live tracker, sensitivity, suspension
+#            rules, random-timing test;
+#   repro:   scripts/audit/quant.ts re-run, then reproCheck.ts compares all 192 versions with the
+#            committed results the app shows (quantFacts.ts).
+# Prints ONLY aggregates and per-trade rows without prices (these logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/reality.ts"
+      - "scripts/audit/indep.ts"
+      - "scripts/audit/reproCheck.ts"
+      - ".github/workflows/reality-audit.yml"
+
+concurrency:
+  group: reality-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { market: CRUDEOIL, job: reality }
+          - { market: NATURALGAS, job: reality }
+          - { market: CRUDEOIL, job: repro }
+          - { market: NATURALGAS, job: repro }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-${{ matrix.job }}
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 170
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          LAB_TO: "2026-12-23"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          if [ "${{ matrix.job }}" = "reality" ]; then
+            npx -y tsx scripts/audit/reality.ts | tee out.md
+          else
+            npx -y tsx scripts/audit/quant.ts | tee quant.md
+            npx -y tsx scripts/audit/reproCheck.ts quant.md | tee out.md
+          fi
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v '^RJSON|' out.md >> "$GITHUB_STEP_SUMMARY" || true
