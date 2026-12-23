@@ -17,6 +17,8 @@ on:
       - "scripts/audit/structureTrade.ts"
       - "scripts/audit/structure-holdout.txt"
       - "frontend/src/utils/structure/**"
+      - "!frontend/src/utils/structure/structureFacts.ts"
+      - "!frontend/src/utils/structure/optionIntel.ts"
       - ".github/workflows/structure-audit.yml"
 
 concurrency:

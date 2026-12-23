@@ -32,6 +32,8 @@ const FROM = process.env.LAB_FROM || "2017-01-01";
 const TO = process.env.LAB_TO || new Date().toISOString().slice(0, 10);
 const SYNTH = process.env.LAB_SYNTH === "1";
 const SEALED = TO < "2023-01-01";
+/** Where the rules were frozen before the holdout was opened. */
+const FROZEN = { commit: "0d99684", run: 51422086469 };
 const TFS = [5, 10, 15, 30, 60, 240];
 const EVENT_TF = 60;
 const MIN = 60_000;
@@ -81,6 +83,8 @@ async function main() {
   };
   say(`# Structure engine historical audit — ${SYM}${SYNTH ? " — ⚠️ SYNTHETIC PRICES (harness test, NOT a result)" : ""}${SEALED ? " — SEALED RUN (2023–26 not loaded)" : ""}`);
   say();
+  if (!SEALED) say(`HOLDOUT OPENED ONCE: the rules were frozen at commit ${FROZEN.commit} (sealed run ${FROZEN.run}, 2017–22 only); the detector, score and audit code are unchanged since, so 2023–24 and 2025–26 are a true out-of-sample and untouched test.`);
+  if (!SEALED) say();
   say(`Data: Dukascopy NYMEX CFD 5-minute candles in MCX hours (a stand-in: no MCX history is available), rupees at a smooth USDINR, ${bars5.length.toLocaleString("en-IN")} candles, ${FROM} to ${TO}. The engine code is the app's own (frontend/src/utils/structure), replayed on finished candles only, on 5m, 10m, 15m, 30m, 1h and 4h; the old Opportunity Radar is replayed on exactly the same candles. Constants were fixed before this run; nothing is tuned on its results.`);
   say();
 

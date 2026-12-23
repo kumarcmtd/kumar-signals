@@ -4,7 +4,7 @@ import { makeSeries } from "../utils/radar/series";
 import type { Zone } from "../utils/radar/zones";
 import { scanStructure } from "../utils/structure/engine";
 import { gradeZone } from "../utils/structure/grade";
-import type { SetupFamily } from "../utils/structure/kit";
+import { make, type SetupFamily } from "../utils/structure/kit";
 
 // Structure-engine detectors on hand-made 15-minute candles (made-up prices, never results).
 const T0 = Date.parse("2026-11-02T03:30:00Z");
@@ -174,5 +174,24 @@ describe("causal: no look-ahead, no repaint", () => {
       }
     }
     expect(seen.size).toBeGreaterThan(0);
+  });
+});
+
+describe("trade-ready only at a STRONG level (A, B, D, E, F); a weakening support may break (C)", () => {
+  const s = makeSeries(BASE, 15);
+  const t = BASE.length - 1;
+  const r = scan(BASE);
+  const z = r.zones.find((q) => q.role === "support")!;
+  const moderate = { ...r.grades.get(z.id)!, grade: "MODERATE" as const };
+  const at = (family: SetupFamily) => make(s, t, { family, dir: family === "supportBreakdown" ? -1 : 1, stage: "CANDIDATE", idx: t, zone: z, grade: moderate, trigger: 101, invalidation: family === "supportBreakdown" ? 102 : 99.5, zones: r.zones, checks: [], note: "x" });
+  test("a pattern at a moderate zone stays a WATCH for the strong-level detectors", () => {
+    for (const f of ["supportReversal", "resistanceReversal", "resistanceBreakout", "failedBreakdown", "failedBreakout"] as SetupFamily[]) {
+      const x = at(f);
+      expect(x.stage).toBe("WATCH");
+      expect(x.note).toMatch(/STRONG level/);
+    }
+  });
+  test("the support breakdown may confirm on a moderate (weakening) support", () => {
+    expect(at("supportBreakdown").stage).toBe("CANDIDATE");
   });
 });

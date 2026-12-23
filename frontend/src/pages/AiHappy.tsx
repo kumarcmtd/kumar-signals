@@ -34,6 +34,10 @@ import { QualityReport } from "../components/happy/QualityReport";
 import { RadarBox } from "../components/happy/RadarBox";
 import { RadarMissed } from "../components/happy/RadarMissed";
 import { useRadarMarket } from "../hooks/happy/useRadar";
+// Early reversal & structure engine: a separate module under the radar (observations only), guarded so an error pauses only it.
+import { ModuleGuard } from "../components/happy/ModuleGuard";
+import { StructureBox } from "../components/happy/StructureBox";
+import { StructureAudit } from "../components/happy/StructureAudit";
 import { NewsEvents } from "../components/happy/NewsEvents";
 import { Fold } from "../components/happy/Fold";
 import { MyPlanPanel } from "../components/twentyV3/MyPlanPanel";
@@ -125,7 +129,13 @@ export function AiHappy() {
     <div className="-mx-4 -mt-4 min-h-screen space-y-3.5 px-3 pb-6 pt-3 text-slate-800" style={{ background: "linear-gradient(180deg,#FFF7ED 0%,#FDF2F8 45%,#EFF6FF 100%)" }}>
       <HappyHero now={now} marketOpen={marketOpen} closeLabel={session.closeLabel} nextOpen={nextMcxOpen(now).label} today={today} />
       <RadarBox crude={radarCrude} gas={radarGas} now={now} />
+      <ModuleGuard name="Early reversal & structure engine">
+        <StructureBox crude={radarCrude} gas={radarGas} now={now} marketOpen={marketOpen} />
+      </ModuleGuard>
       <RadarMissed crude={radarCrude} gas={radarGas} now={now} />
+      <ModuleGuard name="Structure engine audit">
+        <StructureAudit />
+      </ModuleGuard>
       <TrendMap />
       <MarketStructure now={now} />
       <ValidatedCard sym="CRUDEOIL" m={crude} />
