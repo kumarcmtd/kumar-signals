@@ -16,6 +16,8 @@ export interface Regime {
   breakout: "up" | "down" | null;
   /** Momentum turning after an extreme: RSI was 70+ (30-) lately, now back through EMA20. */
   reversal: "up" | "down" | null;
+  /** A close beyond the 20-candle range in the last 3 candles that has fallen back inside (a failed breakout). */
+  falseBreakout: "up" | "down" | null;
   label: string;
   evidence: string[];
   adx: number;
@@ -76,8 +78,16 @@ export function regimeAt(x: StratCtx, i: number): Regime | null {
   }
   const reversal = rsiMax >= 70 && rsi < 60 && c < x.ema20[i] ? "down" : rsiMin <= 30 && rsi > 40 && c > x.ema20[i] ? "up" : null;
 
+  let falseBreakout: "up" | "down" | null = null;
+  if (!breakout) {
+    for (let k = i - 3; k < i; k++) {
+      if (k < 1 || !Number.isFinite(x.dcHi[k]) || !Number.isFinite(x.dcLo[k])) continue;
+      if (x.close[k] > x.dcHi[k] && c < x.dcHi[k]) falseBreakout = "up";
+      else if (x.close[k] < x.dcLo[k] && c > x.dcLo[k]) falseBreakout = "down";
+    }
+  }
   const atrPct = (x.atr[i] / c) * 100;
-  const label = breakout ? `Breakout ${breakout}` : reversal ? `Possible reversal ${reversal}` : TREND_LABEL[trend];
+  const label = breakout ? `Breakout ${breakout}` : falseBreakout ? `False breakout ${falseBreakout}` : reversal ? `Possible reversal ${reversal}` : TREND_LABEL[trend];
   const evidence = [
     stackUp ? "EMA 20 > 50 > 200" : stackDn ? "EMA 20 < 50 < 200" : "EMAs tangled",
     `ADX ${adx.toFixed(0)} (${adx >= 25 ? "trending" : adx < 18 ? "no trend" : "weak trend"})`,
@@ -86,6 +96,7 @@ export function regimeAt(x: StratCtx, i: number): Regime | null {
     c > x.vwap[i] ? "Above VWAP" : "Below VWAP",
     volume === null ? "Volume —" : `Volume ${volume.toFixed(1)}× avg`,
     higher ? "Higher highs & lows" : lower ? "Lower highs & lows" : "No clear structure",
+    ...(falseBreakout ? [`Broke ${falseBreakout === "up" ? "above" : "below"} the range, then fell back inside`] : []),
   ];
-  return { trend, vol, breakout, reversal, label, evidence, adx, rsi, atrPct, volRank: vr };
+  return { trend, vol, breakout, reversal, falseBreakout, label, evidence, adx, rsi, atrPct, volRank: vr };
 }

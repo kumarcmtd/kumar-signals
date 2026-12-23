@@ -7,6 +7,7 @@ import { equityCurve, groupStats, hourLabel, proStats, weekLabel } from "../util
 import { categorize, freshnessOf, newsItems, upcoming } from "../utils/happy/newsPro";
 import { b76, tradingYears } from "../utils/strategy/black76";
 import { DEFAULT_PLAN } from "../utils/twentyV3/riskPlan";
+import { DEFAULT_COSTS } from "../utils/strategy/costs";
 import { PRO_FACTS } from "../utils/audit/proFacts";
 import { VALIDATED } from "../utils/strategy/validated";
 import type { AuditCall } from "../utils/audit/performance";
@@ -118,12 +119,17 @@ describe("trade plan", () => {
     expect(p.targets.map((t) => t.name)).toEqual(["T1", "T2", "T3"]);
     expect(p.targets[1].action).toMatch(/stop moves up to T1/);
     expect(p.rrNet).toBe(2.83);
-    // Rs 1,00,000 at 1% = Rs 1,000 a trade; one lot risks Rs 5,200 -> no lots, said plainly.
+    // Rs 1,00,000 at 1% = Rs 1,000 a trade; one lot risks (180-130) x 100 + costs ~ Rs 5,197 -> no lots, said plainly.
     expect(p.lots.lots).toBe(0);
-    expect(p.maxLossRs).toBe(5200);
+    expect(p.riskPerLotRs).toBeGreaterThan(5000);
+    expect(p.riskPerLotRs).toBeLessThan(5300);
+    expect(p.maxLossRs).toBe(p.riskPerLotRs);
     const rich = tradePlan("CRUDEOIL", signal(), { ...DEFAULT_PLAN, capitalRs: 10_00_000, riskPct: 2, maxLots: 2 })!;
     expect(rich.lots.lots).toBe(2); // capped by max lots, never sized up to win back losses
-    expect(rich.maxLossRs).toBe(10_400);
+    expect(rich.maxLossRs).toBe(2 * rich.riskPerLotRs);
+    // Dearer costs (a trader's own settings) make the same call riskier, never cheaper.
+    const dear = tradePlan("CRUDEOIL", signal(), DEFAULT_PLAN, { ...DEFAULT_COSTS, slipTicks: 3 })!;
+    expect(dear.riskPerLotRs).toBeGreaterThan(p.riskPerLotRs);
     expect(p.invalidation.length).toBe(3);
   });
 });
@@ -206,16 +212,19 @@ describe("news filter", () => {
 });
 
 describe("Pro audit facts", () => {
-  test("the facts are the run's: four autopsy groups, five arena strategies, four add-ons; the live config carries only add-ons that passed", () => {
+  test("the facts are the run's: four autopsy groups, five arena strategies, four add-ons; the live config is the quant re-audit's pass", () => {
     for (const sym of ["CRUDEOIL", "NATURALGAS"] as const) {
       expect(PRO_FACTS[sym].arena).toHaveLength(5);
       expect(PRO_FACTS[sym].variants).toHaveLength(4);
       for (const side of ["CE", "PE"] as const) expect(PRO_FACTS[sym].pooled[side].n).toBeGreaterThan(30_000);
     }
     expect(PRO_FACTS.CRUDEOIL.arena.some((a) => a.approved)).toBe(false);
+    // The live config is the quant re-audit's only pass: Crude EMA momentum 4h, CALL only, no untested add-ons.
     const v = VALIDATED[0];
-    expect(v.lockR).toBe(2);
-    expect(v.skipShock).toBe(true);
+    expect(v).toMatchObject({ sym: "CRUDEOIL", id: "ema_momentum", tf: 240, stopAtr: 1, targetR: 1.5, sides: ["CE"] });
+    expect(v.lockR).toBeUndefined();
+    expect(v.skipShock).toBeUndefined();
     expect(v.skipSideways1h).toBeUndefined();
+    expect(VALIDATED.some((c) => c.sym === "NATURALGAS")).toBe(false);
   });
 });

@@ -87,9 +87,9 @@ function rowOf(key: string, sym: Sym, e: TradeLogEntry, archived: boolean): Sign
   };
 }
 
-/** Every Ai Happy call once, newest first: archived rows win over the live log for the same id. */
-export function happySignals(archived: ArchivedEntry[], logs: Record<string, TradeLogEntry[] | undefined>): SignalRow[] {
-  const out: SignalRow[] = [];
+/** Every Ai Happy call entry once: archived rows win over the live log for the same id. */
+export function happyEntries(archived: ArchivedEntry[], logs: Record<string, TradeLogEntry[] | undefined>): { key: string; sym: Sym; e: TradeLogEntry; archived: boolean }[] {
+  const out: { key: string; sym: Sym; e: TradeLogEntry; archived: boolean }[] = [];
   for (const sym of ["CRUDEOIL", "NATURALGAS"] as const) {
     const key = `HAPPY-${sym}`;
     const m = new Map<string, { e: TradeLogEntry; archived: boolean }>();
@@ -97,9 +97,14 @@ export function happySignals(archived: ArchivedEntry[], logs: Record<string, Tra
     for (const e of logs[key] ?? []) if (!m.get(e.id)?.archived) m.set(e.id, { e, archived: false });
     const list = [...m.values()];
     const keep = verifiedEntryIds(list.map((x) => x.e));
-    for (const x of list) if (keep.has(x.e.id)) out.push(rowOf(key, sym, x.e, x.archived));
+    for (const x of list) if (keep.has(x.e.id)) out.push({ key, sym, e: x.e, archived: x.archived });
   }
-  return out.sort((a, b) => b.openedAt - a.openedAt);
+  return out.sort((a, b) => b.e.openedAt - a.e.openedAt);
+}
+
+/** Every Ai Happy call once, newest first. */
+export function happySignals(archived: ArchivedEntry[], logs: Record<string, TradeLogEntry[] | undefined>): SignalRow[] {
+  return happyEntries(archived, logs).map((x) => rowOf(x.key, x.sym, x.e, x.archived));
 }
 
 export interface SideScore {

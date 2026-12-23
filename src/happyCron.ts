@@ -8,6 +8,7 @@
 
 import { liveDecision, SIGNAL_LIFE_MIN } from "../frontend/src/utils/strategy/live";
 import { VALIDATED } from "../frontend/src/utils/strategy/validated";
+import { configTag, liveMonitor } from "../frontend/src/utils/strategy/liveMonitor";
 import { atmLegs, daysToExpiryOf, happyEntry, happyKey, stopsToday } from "../frontend/src/utils/strategy/record";
 import { scheduledEvents } from "../frontend/src/utils/timeProfileEngine";
 import { mcxSessionAt } from "../frontend/src/utils/mcxSession";
@@ -81,6 +82,8 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         daysToExpiry: daysToExpiryOf(options?.expiry, now),
         chain: atmLegs(options, { price: c5.length ? c5[c5.length - 1].close : null, now }),
         running: !!last && (!last.closed || now - last.openedAt < (SIGNAL_LIFE_MIN + 5) * 60_000),
+        // The live paper record of each approved setting: a suspended one makes no call (same rule as the page).
+        records: Object.fromEntries(configs.map((c) => [configTag(c), liveMonitor(c, log)])),
       });
       if (d.kind !== "SIGNAL") {
         say(`NO TRADE -- ${d.checks.filter((c) => !c.ok).map((c) => `${c.label}: ${c.text}`).join("; ")}.`);
@@ -125,8 +128,8 @@ function callMessage(sym: Sym, e: TradeLogEntry, s: Parameters<typeof happyEntry
   const title = `😊 Ai Happy (paper): BUY ${sym === "CRUDEOIL" ? "Crude" : "NG"} ${e.strike} ${e.optSide} @ Rs ${e.entry}`;
   const body = [
     `${s.strategy} on ${s.tf}-minute candles · ${s.higher}.`,
-    `Tested exit: the MCX close (15 min before the bell). Safety stop Rs ${e.stop} (futures ${s.stop}). T1 Rs ${e.targets[0]} -> stop to cost.`,
-    `Tested 2022-2026: won ${ev.winPct}% of ${ev.calls} calls, avg Rs ${ev.avgRs} a call after costs. Option prices in the test were modelled.`,
+    `${s.config.exitNote} Stop Rs ${e.stop} (futures ${s.stop}). T1 Rs ${e.targets[0]} -> stop to cost.`,
+    `Tested ${s.config.oosLabel ?? "out of sample"}: won ${ev.winPct}% of ${ev.calls} calls, avg Rs ${ev.avgRs} a call after costs. Option prices in the test were modelled.`,
     "PAPER TRADE: validated on history, now proving itself live. Not a promise.",
   ].join("\n");
   return { title, body };

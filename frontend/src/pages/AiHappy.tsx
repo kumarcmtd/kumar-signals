@@ -32,7 +32,11 @@ import { StrategyLab } from "../components/happy/StrategyLab";
 import { NewsEvents } from "../components/happy/NewsEvents";
 import { Fold } from "../components/happy/Fold";
 import { MyPlanPanel } from "../components/twentyV3/MyPlanPanel";
-import { happySignals } from "../utils/audit/signals";
+import { happyEntries, happySignals } from "../utils/audit/signals";
+import { autopsyOf, weeklyReport, type Autopsy } from "../utils/audit/autopsy";
+import { StrategyAutopsy } from "../components/happy/StrategyAutopsy";
+import { CostSettings } from "../components/happy/CostSettings";
+import { STRATEGIES, type StrategyId } from "../utils/strategy/strategies";
 
 /** Ai-Trust's calls (the Trade Card's own record) as trade-log entries, like its page report reads them. */
 function trustLogs(data: Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>> | undefined): Record<string, TradeLogEntry[]> {
@@ -88,6 +92,26 @@ export function AiHappy() {
   const calls = useMemo(() => collectCalls(archived, { ...logs, ...cards }), [archived, logs, cards]);
   // Pro: Ai Happy's own signal record (read-only) and each call's recorded 1-hour regime.
   const signals = useMemo(() => happySignals(archived, logs), [archived, logs]);
+  // The strategy autopsy of every closed Ai Happy call, and the 7-day report.
+  const autopsies = useMemo(
+    () =>
+      happyEntries(archived, logs)
+        .map((x) => autopsyOf(x.e, x.sym))
+        .filter((a): a is Autopsy => a !== null)
+        .sort((a, b) => b.closedAt - a.closedAt),
+    [archived, logs]
+  );
+  const week = useMemo(() => weeklyReport(autopsies, now), [autopsies, now]);
+  const strategyById = useMemo(() => {
+    const m = new Map<string, string>();
+    const pretty = (tag: string) => {
+      const [id, tf, stop, target] = tag.split("|");
+      const n = Number(tf);
+      return `${STRATEGIES[id as StrategyId]?.name ?? id} ${n >= 60 ? `${n / 60}h` : `${n}m`} · stop ${stop} ATR · ${target}R`;
+    };
+    for (const x of happyEntries(archived, logs)) m.set(`${x.key}:${x.e.id}`, x.e.signal?.config ? pretty(x.e.signal.config) : `${x.e.meta?.label?.replace(/^Ai Happy · /, "") ?? "Ai Happy"} (earlier setting)`);
+    return m;
+  }, [archived, logs]);
   const regimeById = useMemo(() => new Map(signals.map((r) => [`${r.key}:${r.id}`, r.regime?.replace(/ \(ADX \d+\)$/, "") ?? "not recorded"])), [signals]);
 
   return (
@@ -101,13 +125,15 @@ export function AiHappy() {
       <DataHealth now={now} crude={crude} gas={gas} ledgerOk={!!ledgerQ.data && !ledgerQ.error} ledgerLoading={ledgerQ.isLoading} />
       <HappyToday today={today} />
       <SignalAudit rows={signals} />
+      <StrategyAutopsy list={autopsies} week={week} />
       <HappyAudit calls={calls} since={ledgerQ.data?.since ?? null} ledgerOk={!!ledgerQ.data && !ledgerQ.error} now={now} />
-      <PerformancePro calls={calls} regimeOf={(c) => (c.key.startsWith("HAPPY-") ? (regimeById.get(`${c.key}:${c.id}`) ?? "not recorded") : null)} now={now} />
+      <PerformancePro calls={calls} regimeOf={(c) => (c.key.startsWith("HAPPY-") ? (regimeById.get(`${c.key}:${c.id}`) ?? "not recorded") : null)} strategyOf={(c) => (c.key.startsWith("HAPPY-") ? (strategyById.get(`${c.key}:${c.id}`) ?? "not recorded") : null)} now={now} />
       <StrategyLab />
       <HappyNews events={{ CRUDEOIL: crude.event, NATURALGAS: gas.event }} news={news} />
       <NewsEvents now={now} />
-      <Fold title="💰 My money rules" hint="capital · risk per trade · day limit">
+      <Fold title="💰 My money rules" hint="capital · risk · costs">
         <MyPlanPanel />
+        <CostSettings />
       </Fold>
       <HappyHow />
     </div>

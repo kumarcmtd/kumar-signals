@@ -2,6 +2,7 @@
 // rules (the same saved plan as Ai20-20's "My plan").
 
 import { useMyPlan } from "../../store/myPlanStore";
+import { useCosts } from "../../store/costStore";
 import type { LiveSignal } from "../../utils/strategy/live";
 import { tradePlan } from "../../utils/happy/tradePlan";
 import { inr, type HappySym } from "./happyStyle";
@@ -19,7 +20,8 @@ function Line({ k, v }: { k: string; v: string }) {
 
 export function RiskPlanBox({ sym, s }: { sym: HappySym; s: LiveSignal }) {
   const plan = useMyPlan((st) => st.plan);
-  const p = tradePlan(sym, s, plan);
+  const costs = useCosts((st) => st.costs);
+  const p = tradePlan(sym, s, plan, costs);
   if (!p) return null;
   const dec = s.underlying < 1000 ? 2 : 0;
   return (
@@ -29,10 +31,11 @@ export function RiskPlanBox({ sym, s }: { sym: HappySym; s: LiveSignal }) {
         <Line k="Instrument" v={p.instrument} />
         <Line k="Direction" v={p.direction} />
         <Line k="Entry range" v={`premium ${inr(p.entryPremium[0])}–${inr(p.entryPremium[1])} (futures ${inr(p.entryFutures[0], dec)}–${inr(p.entryFutures[1], dec)})`} />
-        <Line k="Stop-loss" v={`${inr(p.stop.premium)} (futures ${inr(p.stop.futures, dec)})`} />
+        <Line k="Stop-loss" v={`${inr(p.stop.premium)}${p.stop.range ? ` (${inr(p.stop.range[0])}–${inr(p.stop.range[1])})` : ""} · futures ${inr(p.stop.futures, dec)}`} />
         {p.targets.map((t) => (
-          <Line key={t.name} k={t.name} v={`${inr(t.premium)} (futures ${inr(t.futures, dec)}) — ${t.action}`} />
+          <Line key={t.name} k={t.name} v={`${inr(t.premium)}${t.range ? ` (${inr(t.range[0])}–${inr(t.range[1])})` : ""} · futures ${inr(t.futures, dec)} — ${t.action}`} />
         ))}
+        <Line k="Pricing" v={p.pricing} />
         <Line k="Reward : risk" v={`1 : ${p.rrPlanned} planned · ${p.rrNet === null ? "—" : `1 : ${p.rrNet}`} after costs${p.testedWinLoss ? ` · in testing the average win was ${p.testedWinLoss}× the average loss` : ""}`} />
         <Line k="Position size" v={`${p.lots.why} (your risk per trade ${rs(p.budgetRs)}; one lot risks ${rs(p.riskPerLotRs)} incl. costs)`} />
         <Line k="Max loss" v={p.lots.lots > 0 ? `${rs(p.maxLossRs)} at the stop with ${p.lots.lots} lot${p.lots.lots > 1 ? "s" : ""}, costs included` : `${rs(p.maxLossRs)} for one lot — over your plan's limit`} />

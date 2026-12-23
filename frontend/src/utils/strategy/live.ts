@@ -20,6 +20,8 @@ import { VALIDATED, type ValidatedConfig } from "./validated";
 import { candleHealth, premiumVsTested, volatilityShock, PREMIUM_MAX_RATIO, type PremiumCheck } from "./guards";
 import { netReward, type NetReward } from "./costs";
 import { regimeAt } from "./regime";
+import { optionLevels, type OptionLevels } from "./optionLevels";
+import { configTag } from "./liveMonitor";
 
 export type Sym = "CRUDEOIL" | "NATURALGAS";
 export const HIGHER_TF: Record<number, number> = { 5: 30, 10: 60, 15: 60, 30: 240, 60: 240, 240: 1440 };
@@ -33,11 +35,20 @@ const MIN_OPTION_VOLUME = 100;
 const MIN_OPTION_OI = 100;
 const MAX_CANDLE_AGE_MIN = 12;
 
-/** Planned reward after costs below this = NO TRADE. */
-export const MIN_NET_RR = 1.5;
+/** Kept for older readers: the floor of minNetRr. */
+export const MIN_NET_RR = 1;
+/**
+ * The reward : risk (after costs, at today's option prices) a call needs: at the strategy's own tested
+ * win rate w it must still make money with a 10% margin -- w x RR - (1 - w) >= 0.1 -- and never under 1.
+ * Tied to the tested record, not to a round number the strategy was never tested against.
+ */
+export function minNetRr(c: ValidatedConfig): number {
+  const w = Math.min(0.9, Math.max(0.1, c.outOfSample.winPct / 100));
+  return Math.max(MIN_NET_RR, Math.round(((1 - w + 0.1) / w) * 100) / 100);
+}
 
 export interface Check {
-  key: "strategy" | "data" | "session" | "event" | "expiry" | "running" | "setup" | "conflict" | "liquidity" | "chase" | "quality" | "premium" | "rr" | "regime" | "shock";
+  key: "strategy" | "data" | "session" | "event" | "expiry" | "running" | "setup" | "conflict" | "liquidity" | "chase" | "quality" | "premium" | "rr" | "regime" | "shock" | "live";
   label: string;
   ok: boolean;
   text: string;
@@ -59,6 +70,8 @@ export interface LiveInput {
   /** A validated call is already running for this market. */
   running: boolean;
   configs?: ValidatedConfig[];
+  /** Each approved setting's live paper record (liveMonitor.ts), by configTag: a suspended one makes no calls. */
+  records?: Record<string, { status: "proving" | "holding" | "suspended"; reason: string }>;
 }
 
 export interface LiveSignal {
@@ -87,10 +100,14 @@ export interface LiveSignal {
   /** Per lot, after costs, to the tested target. */
   reward?: NetReward | null;
   premiumCheck?: PremiumCheck | null;
+  /** How the premium levels were worked out; Black-76 gives each level a low-high range (IV -15%..+15%, reached now..at the exit). */
+  pricing?: { method: "black76"; iv: number; sessionsLeft: number; basis: number; ranges: Record<"stop" | "t1" | "t2" | "t3", [number, number]> } | { method: "delta" };
   /** The 1-hour regime when the signal candle closed. */
   regime1h?: string | null;
   /** When the last finished 5-minute candle closed. */
   dataAt?: number | null;
+  /** The indicators on the signal candle and the option's Greeks at entry (for the strategy autopsy). */
+  snapshot?: EntrySnapshot & { iv: number | null; delta: number | null; gamma: number | null; thetaSession: number | null; vega: number | null };
 }
 
 /** Ai Happy's live re-reading of the chain (liveChain.ts): IV and delta worked out at the live price. */
@@ -150,12 +167,29 @@ interface Fired {
   at: number;
   atr: number;
   htf: number;
+  /** The indicators on the signal candle, kept with the call for its autopsy. */
+  snap: EntrySnapshot;
+}
+
+/** What the market looked like when a call was made (recorded with it, for the strategy autopsy). */
+export interface EntrySnapshot {
+  rsi: number | null;
+  adx: number | null;
+  atr: number | null;
+  /** ATRs past EMA20 in the call's direction (late entry above ~1.5). */
+  ext: number | null;
+  /** 1 above VWAP, -1 below. */
+  vwapSide: number;
+  volRatio: number | null;
+  /** Higher-timeframe trend: 1 up, -1 down, 0 flat. */
+  htf: number;
 }
 
 /** What each validated config says on its latest finished candle (if that candle closed within the signal's life). */
-function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; short: string[] } {
+function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; short: string[]; offSide: string[] } {
   const fired: Fired[] = [];
   const short: string[] = [];
+  const offSide: string[] = [];
   for (const c of configs) {
     const bars = finishedBars(input.c5, input.c30, c.tf, input.now);
     const higher = finishedBars(input.c5, input.c30, HIGHER_TF[c.tf], input.now);
@@ -169,17 +203,31 @@ function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; s
     // Read a candle only once it has been closed a minute (the feed's last minute can lag), and act on it for SIGNAL_LIFE_MIN.
     if (input.now - at < 60_000 || input.now - at > SIGNAL_LIFE_MIN * 60_000) continue;
     const s = STRATEGIES[c.id].fn(x, i, { stopAtr: c.stopAtr, targetR: c.targetR });
-    if (s) fired.push({ c, s, at, atr: x.atr[i], htf: x.htf[i] });
+    // CALL and PUT are approved separately: a setup on a side that did not pass is not a call.
+    if (s && c.sides && !c.sides.includes(s.side)) offSide.push(`${STRATEGIES[c.id].name} ${c.tf}m → ${s.side === "CE" ? "CALL" : "PUT"} setup, but only ${c.sides.map((x) => (x === "CE" ? "CALL" : "PUT")).join(" and ")} passed the audit`);
+    else if (s) {
+      const fin = (n: number) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : null);
+      const dir = s.side === "CE" ? 1 : -1;
+      const snap: EntrySnapshot = { rsi: fin(x.rsi[i]), adx: fin(x.adx[i]), atr: fin(x.atr[i]), ext: x.atr[i] > 0 ? fin((dir * (x.close[i] - x.ema20[i])) / x.atr[i]) : null, vwapSide: Math.sign(x.close[i] - x.vwap[i]) || 0, volRatio: x.volAvg[i] > 0 ? fin(bars[i].v / x.volAvg[i]) : null, htf: x.htf[i] };
+      fired.push({ c, s, at, atr: x.atr[i], htf: x.htf[i], snap });
+    }
   }
-  return { fired, short };
+  return { fired, short, offSide };
 }
 
 export function liveDecision(input: LiveInput): LiveDecision {
-  const configs = (input.configs ?? VALIDATED).filter((c) => c.sym === input.sym);
+  const all = (input.configs ?? VALIDATED).filter((c) => c.sym === input.sym);
+  // A setting whose live paper record fell clearly below its test is suspended -- no calls, never swapped for another.
+  const suspended = all.filter((c) => input.records?.[configTag(c)]?.status === "suspended");
+  const configs = all.filter((c) => !suspended.includes(c));
   const checks: Check[] = [];
   const add = (key: Check["key"], label: string, ok: boolean, text: string) => checks.push({ key, label, ok, text });
 
-  add("strategy", "Validated strategy", configs.length > 0, configs.length ? `${configs.length} passed the audit for this market` : "No strategy is currently qualified for live trading");
+  add("strategy", "Validated strategy", all.length > 0, all.length ? `${all.length} passed the audit for this market` : "No strategy is currently qualified for live trading");
+  if (all.length) {
+    const recs = all.map((c) => input.records?.[configTag(c)]).filter((r): r is NonNullable<typeof r> => !!r);
+    add("live", "Live paper record", configs.length > 0, suspended.length ? `SUSPENDED — ${input.records![configTag(suspended[0])].reason}` : recs.length ? recs.map((r) => r.reason).join("; ") : "—");
+  }
 
   const done5 = input.c5.filter((c) => Date.parse(c.date) + 5 * 60_000 <= input.now);
   const last5 = done5[done5.length - 1];
@@ -202,9 +250,9 @@ export function liveDecision(input: LiveInput): LiveDecision {
 
   add("running", "One call at a time", !input.running, input.running ? "A validated call is already running" : "Nothing running");
 
-  const { fired, short } = configs.length ? fire(input, configs) : { fired: [], short: [] };
+  const { fired, short, offSide } = configs.length ? fire(input, configs) : { fired: [], short: [], offSide: [] };
   const sides = new Set(fired.map((f) => f.s.side));
-  add("setup", "Entry setup", fired.length > 0, fired.length ? fired.map((f) => `${STRATEGIES[f.c.id].name} ${f.c.tf}m → ${f.s.side}`).join("; ") : short[0] ?? (configs.length ? "No validated setup on the latest finished candle" : "—"));
+  add("setup", "Entry setup", fired.length > 0, fired.length ? fired.map((f) => `${STRATEGIES[f.c.id].name} ${f.c.tf}m → ${f.s.side}`).join("; ") : offSide[0] ?? short[0] ?? (configs.length ? "No validated setup on the latest finished candle" : "—"));
   add("conflict", "No conflict", sides.size <= 1, sides.size > 1 ? "Validated strategies disagree (CE and PE) — stay out" : "No disagreement");
 
   // The best-evidenced call when several agree.
@@ -223,7 +271,27 @@ export function liveDecision(input: LiveInput): LiveDecision {
   const delta = Math.min(0.9, Math.max(0.2, Math.abs(leg?.delta ?? 0.5)));
   const P = leg?.ltp ?? null;
   const mid = pick ? (1 + pick.c.targetR) / 2 : 2;
-  const opt = pick && P !== null && P > 0 ? { stop: r2(Math.max(TICK[input.sym], P - delta * R)), t1: r2(P + delta * R), t2: r2(P + delta * mid * R), t3: r2(P + delta * pick.c.targetR * R) } : null;
+  // Premium at each level by Black-76 (strike, live IV, sessions left, basis); "premium + delta x move" only
+  // when the live chain could not be read (older callers) -- and then it says so.
+  const ol: OptionLevels | null =
+    pick && leg && P !== null && P > 0 && input.chain?.live && leg.iv != null && price !== null
+      ? optionLevels({
+          side: pick.s.side,
+          strike: input.chain.strike,
+          ivPct: leg.iv,
+          T: input.chain.live.T,
+          Fopt: input.chain.live.F,
+          Ffut: price,
+          minutesToExit: (input.minutesToClose ?? 0) - 15,
+          levels: { stop: pick.s.stop, t1: pick.s.ref + dir * R, t2: pick.s.ref + dir * mid * R, t3: pick.s.target },
+          tick: TICK[input.sym],
+        })
+      : null;
+  const opt = ol
+    ? { stop: ol.stop.base, t1: ol.t1.base, t2: ol.t2.base, t3: ol.t3.base }
+    : pick && P !== null && P > 0
+      ? { stop: r2(Math.max(TICK[input.sym], P - delta * R)), t1: r2(P + delta * R), t2: r2(P + delta * mid * R), t3: r2(P + delta * pick.c.targetR * R) }
+      : null;
 
   // The option's own volatility (worked out at the live price) against what the backtest paid.
   const pc = pick && leg && input.chain?.live ? premiumVsTested(input.sym, leg.iv != null ? leg.iv / 100 : null, input.c5, input.now) : null;
@@ -248,7 +316,8 @@ export function liveDecision(input: LiveInput): LiveDecision {
   }
 
   const reward = pick && opt && P !== null ? netReward(input.sym, P, opt.stop, opt.t3) : null;
-  if (pick) add("rr", "Reward after costs", !!reward && reward.rr >= MIN_NET_RR, !opt ? "—" : !reward ? "The levels don't fit this premium — no call" : `1 : ${reward.rr} to the tested target after ₹${reward.costRs.toLocaleString("en-IN")} costs a lot${reward.rr < MIN_NET_RR ? ` — below 1 : ${MIN_NET_RR}` : ""}`);
+  const needRr = pick ? minNetRr(pick.c) : MIN_NET_RR;
+  if (pick) add("rr", "Reward after costs", !!reward && reward.rr >= needRr, !opt ? "—" : !reward ? "The levels don't fit this premium — no call" : `1 : ${reward.rr} to the tested target after ₹${reward.costRs.toLocaleString("en-IN")} costs a lot${reward.rr < needRr ? ` — below the 1 : ${needRr} its tested ${pick.c.outOfSample.winPct}% win rate needs` : ` (needs 1 : ${needRr} at its tested ${pick.c.outOfSample.winPct}% win rate)`}`);
 
   // Checks that cannot apply yet (no setup to price or chase) are left out of what is shown.
   if (!pick || checks.some((c) => !c.ok)) return { kind: "NO_TRADE", checks: checks.filter((c) => c.text !== "—"), qualified: configs.length };
@@ -287,8 +356,10 @@ export function liveDecision(input: LiveInput): LiveDecision {
       levels: { futures: [t1, r2(pick.s.ref + dir * mid * R), pick.s.target], premium: [opt!.t1, opt!.t2, opt!.t3], t2Locks: !!pick.c.lockR },
       reward,
       premiumCheck: pc,
+      pricing: ol ? { method: "black76", iv: ol.iv, sessionsLeft: ol.sessionsLeft, basis: ol.basis, ranges: { stop: [ol.stop.low, ol.stop.high], t1: [ol.t1.low, ol.t1.high], t2: [ol.t2.low, ol.t2.high], t3: [ol.t3.low, ol.t3.high] } } : { method: "delta" },
       regime1h,
       dataAt: health?.lastAt ?? null,
+      snapshot: { ...pick.snap, iv: leg!.iv ?? null, delta: leg!.delta ?? null, gamma: leg!.gamma ?? null, thetaSession: leg!.theta ?? null, vega: leg!.vega ?? null },
     },
   };
 }

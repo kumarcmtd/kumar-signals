@@ -68,7 +68,8 @@ function walk(days: number, seed: number): Candle[] {
   return out;
 }
 
-const ALL = walk(110, 7);
+// Seed 11: a walk on which the live strategy (EMA momentum 4h, CALL side only) fires.
+const ALL = walk(110, 11);
 /** What the server would have at `now`: 30-minute history up to 20 days back, 5-minute candles since. */
 function feedAt(now: number) {
   const cut = now - 20 * 86_400_000;

@@ -7,6 +7,7 @@ import type { OptionsAnalytics } from "../../types";
 import { openNewEntry, type TradeLogEntry } from "../tradeLogCore";
 import type { ChainLive, LiveSignal } from "./live";
 import { liveChain } from "./liveChain";
+import { configTag } from "./liveMonitor";
 
 export const happyKey = (sym: "CRUDEOIL" | "NATURALGAS") => `HAPPY-${sym}`;
 
@@ -82,6 +83,9 @@ export function happyEntry(s: LiveSignal, now: number): TradeLogEntry | null {
       targetsU: s.levels?.futures ?? ([s.t1, s.t2, s.t2] as [number, number, number]),
       premiumRatio: s.premiumCheck?.ratio ?? null,
       netRr: s.reward?.rr ?? null,
+      config: configTag(s.config),
+      ...(s.snapshot ? { entry: s.snapshot } : {}),
+      pricing: s.pricing?.method === "black76" ? `Black-76 · IV ${s.pricing.iv}% · ${s.pricing.sessionsLeft} sessions left` : "delta estimate",
     },
   };
 }

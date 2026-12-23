@@ -24,10 +24,19 @@ export interface ValidatedConfig {
   tf: number;
   stopAtr: number;
   targetR: number;
-  /** 2017-2021, the years it was chosen on. */
+  /** The years it was chosen on. */
   inSample: Evidence;
-  /** 2022-2026, never used to choose -- the confidence shown is this. */
+  /** Years used only to check the choice (the quant re-audit's 2021-22). */
+  validation?: Evidence;
+  /** Years never used to choose -- the confidence shown is this. */
   outOfSample: Evidence;
+  /** Labels for those periods, as shown on the page. */
+  isLabel?: string;
+  oosLabel?: string;
+  /** Only these sides passed (CALL and PUT are approved separately). Absent = both. */
+  sides?: ("CE" | "PE")[];
+  /** Weak spots, said plainly wherever the strategy is shown. */
+  note?: string;
   /** How the tested trades actually ended, said plainly on the call. */
   exitNote: string;
   // Safety add-ons, each used ONLY after passing its own test on this strategy
@@ -40,30 +49,27 @@ export interface ValidatedConfig {
   lockR?: number;
 }
 
-export const AUDITED_ON = "2026-12-21";
+export const AUDITED_ON = "2026-12-23";
 
 export const VALIDATED: ValidatedConfig[] = [
-  // Crude only. EMA20 over EMA50 with RSI crossing 55 (45 for PE) on a finished
-  // 4-hour candle, the daily trend not against. Passed all six gates; 2 of 9
-  // other exit settings also passed and all 9 made money out of sample.
-  // Weak spots, stated: most of the profit came in 2020 and 2026 (the other
-  // eight years were only slightly positive), the PE side was barely positive
-  // after 2021, and 97% of trades simply ran to the day's close.
+  // Quant re-audit (scripts/audit/quant.ts, run 51203776036, 23 Dec 2026): 8 strategies x 6 timeframes x
+  // CALL/PUT x 2 variants per market, setting chosen on 2017-20, checked on 2021-22, judged on 2023-26,
+  // plus walk-forward, regimes, five execution-stress tests, a bootstrap bound and a random-timing test.
+  // ONE of 192 Crude cells passed; none of 192 Natural Gas cells. The earlier live setting (stop 2 ATR,
+  // 3R, both sides) failed it: CALL lost money in 2017-20, PUT failed 2021-22 and the confidence test.
   {
     sym: "CRUDEOIL",
     id: "ema_momentum",
     tf: 240,
-    stopAtr: 2,
-    targetR: 3,
-    inSample: { calls: 168, winPct: 47, pf: 1.35, avgRs: 321, netRs: 53884, maxDD: 25776 },
-    outOfSample: { calls: 152, winPct: 45, pf: 1.38, avgRs: 637, netRs: 96777, maxDD: 59496 },
-    exitNote: "Tested exit: close it 15 min before the MCX bell — 97% of these calls ended there. The stop and targets are wide safety levels.",
-    // Pro audit add-ons (run 51117240595, 2026-12-22), each tested alone:
-    //   T2 lock: 2017-21 and 2022-26 identical (2R is rarely reached before the close) -> adopted, so T2 means something;
-    //   shock skip: removed 1 losing call in 2017-21 (net 53,884 -> 55,124), 2022-26 unchanged -> adopted;
-    //   NOT adopted -- skip when the 1h regime is sideways: 2017-21 better (PF 1.35 -> 1.99) but 2022-26
-    //   net halved (96,777 -> 45,429; those sideways calls made money then). Inconsistent = not used.
-    lockR: 2,
-    skipShock: true,
+    stopAtr: 1,
+    targetR: 1.5,
+    sides: ["CE"],
+    isLabel: "2017–2020",
+    oosLabel: "2023–2026",
+    inSample: { calls: 85, winPct: 46, pf: 1.09, avgRs: 70, netRs: 5940, maxDD: 13246 },
+    validation: { calls: 48, winPct: 50, pf: 1.47, avgRs: 590, netRs: 28301, maxDD: 12239 },
+    outOfSample: { calls: 53, winPct: 51, pf: 1.91, avgRs: 1275, netRs: 67572, maxDD: 17712 },
+    exitNote: "Tested exits: stop 1 ATR (4-hour ATR) on the futures, stop to cost at 1R, target 1.5R, otherwise closed 15 min before the MCX bell.",
+    note: "Weak spots: thin edge — 2017–2020 made only ₹70 a call; most later profit came in 2022 and 2026 (2023 lost); the bootstrap lower bound is just above zero. PUT calls did not pass. Paper calls until it proves itself live.",
   },
 ];

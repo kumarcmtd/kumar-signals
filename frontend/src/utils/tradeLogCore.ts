@@ -109,6 +109,12 @@ export interface SignalMeta {
   /** Option volatility against the tested level (1 = as tested). */
   premiumRatio: number | null;
   netRr: number | null;
+  /** The exact setting it came from (strategy|tf|stopATR|targetR), for the live record. */
+  config?: string;
+  /** The market and the option when it was made: indicators on the signal candle, IV and Greeks. */
+  entry?: { rsi: number | null; adx: number | null; atr: number | null; ext: number | null; vwapSide: number; volRatio: number | null; htf: number; iv: number | null; delta: number | null; gamma: number | null; thetaSession: number | null; vega: number | null };
+  /** How the premium levels were worked out. */
+  pricing?: string;
 }
 
 // Every page's own trade log is a rolling window capped at this many entries

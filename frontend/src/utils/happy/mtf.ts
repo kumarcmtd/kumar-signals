@@ -90,5 +90,6 @@ export function readTimeframes(c5: Candle[], c30: Candle[] | undefined, now: num
   if (r1?.vol === "high") warnings.push("Volatility in the top 20% of recent 1-hour candles — wider swings; keep size small");
   else if (r1?.vol === "low") warnings.push("Very quiet market (bottom 20% volatility) — breakouts often fail");
   if (r1?.reversal) warnings.push(`1-hour momentum turning ${r1.reversal} after an extreme — a possible reversal`);
+  if (r1?.falseBreakout) warnings.push(`1-hour false breakout ${r1.falseBreakout}: price broke the range and fell back — breakout entries failed most on PUTs in the 10-year test`);
   return { tfs, up, down, flat, bias, agreement, warnings, regime1h: r1, regime4h: r4 };
 }

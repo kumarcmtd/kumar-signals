@@ -25,7 +25,8 @@ function Item({ n }: { n: NewsItem }) {
         ))}
         <span className={`ml-auto ${LEAN[n.lean]}`}>{`${n.market} · ${n.lean}${n.impact ? ` (${n.impact > 0 ? "+" : ""}${n.impact})` : ""}`}</span>
       </p>
-      <a href={n.url} target="_blank" rel="noopener noreferrer" className="mt-0.5 block text-[11.5px] font-bold leading-snug text-slate-800">
+      {/* Feed links are untrusted: only plain web addresses are made clickable. */}
+      <a href={/^https?:\/\//i.test(n.url) ? n.url : undefined} target="_blank" rel="noopener noreferrer" className="mt-0.5 block text-[11.5px] font-bold leading-snug text-slate-800">
         {n.headline}
       </a>
       <p className="text-[10px] text-slate-500">{`${n.source} · ${n.istTime} IST`}</p>
@@ -71,6 +72,12 @@ export function NewsEvents({ now }: { now: number }) {
                 ))}
               </ul>
             )}
+          </div>
+          <div className="rounded-xl bg-slate-50 p-2 text-[10.5px] leading-snug text-slate-600">
+            <p className="font-black text-slate-700">Event coverage — what Ai Happy knows the time of</p>
+            <p>• EIA crude inventories (Wed) and EIA natural gas storage (Thu): scheduled from the EIA calendar (US holidays moved), in IST — they block new calls 30 min before to 15 min after.</p>
+            <p>• US economic data (CPI, jobs, Fed): from the economic calendar feed when it answers{d.calendar?.available ? "" : " — DATA UNAVAILABLE right now"}.</p>
+            <p>• OPEC meetings, weather, geopolitics, supply outages, pipelines: news stories only — no reliable schedule, so their timing is DATA UNAVAILABLE and they never block or make a call.</p>
           </div>
           <p className="text-[10px] leading-snug text-slate-400">
             {`From the app's own news sources${scan ? ` (last scan ${new Date(scan.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })} IST, ${scan.sourcesOk}/${scan.sourcesTotal} sources)` : ""}. BREAKING = published within the hour; a story with no real publish time is never called fresh. Lean comes from the feed's own impact score (−5 to +5). News is context only — it never makes an Ai Happy call; a scheduled report blocks new calls 30 min before to 15 min after.`}

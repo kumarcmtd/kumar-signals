@@ -135,9 +135,9 @@ function Backtest() {
         ) : (
           <>
             {VALIDATED.map((c) => (
-              <p key={`${c.sym}${c.id}${c.tf}`} className="mt-1 font-bold">{`✓ ${MARKET[c.sym].name}: ${STRATEGIES[c.id].name} on ${c.tf / 60}-hour candles — won ${c.outOfSample.winPct}% of ${c.outOfSample.calls} calls, avg ${signedRs(c.outOfSample.avgRs)} a call, profit factor ${c.outOfSample.pf} (2022–2026). Paper trade first.`}</p>
+              <p key={`${c.sym}${c.id}${c.tf}`} className="mt-1 font-bold">{`✓ ${MARKET[c.sym].name}: ${STRATEGIES[c.id].name} on ${c.tf / 60}-hour candles — won ${c.outOfSample.winPct}% of ${c.outOfSample.calls} calls, avg ${signedRs(c.outOfSample.avgRs)} a call, profit factor ${c.outOfSample.pf} (${c.oosLabel ?? "out of sample"})${c.sides ? ` — ${c.sides.map((x) => (x === "CE" ? "CALL" : "PUT")).join(" and ")} only` : ""}. Paper trade first.`}</p>
             ))}
-            <p className="mt-1 text-[11px]">Weak spots: most of its profit came in two strong-trend years (2020, 2026); PE calls were barely positive after 2021; 97% of trades simply ran to the day's close. Natural Gas: no strategy qualified.</p>
+            <p className="mt-1 text-[11px]">{`${VALIDATED.map((c) => c.note).filter(Boolean).join(" ")} Natural Gas: no strategy qualified. These lines are from the latest audit (${AUDITED_ON}); the tables above are the first audit's.`}</p>
           </>
         )}
       </div>

@@ -7,7 +7,7 @@
 
 import type { LiveSignal } from "../strategy/live";
 import { lotsFor, perTradeRs, type LotAdvice, type MyPlan } from "../twentyV3/riskPlan";
-import { LOT_SIZE, roundTripRs, type Sym } from "../strategy/costs";
+import { DEFAULT_COSTS, LOT_SIZE, netReward, roundTripRs, type CostModel, type Sym } from "../strategy/costs";
 
 const NAME: Record<Sym, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -17,6 +17,8 @@ export interface PlanTarget {
   premium: number;
   futures: number;
   action: string;
+  /** Black-76 low-high (IV 15% lower to higher, reached now to at the exit); null for the delta estimate. */
+  range: [number, number] | null;
 }
 
 export interface TradePlan {
@@ -25,7 +27,9 @@ export interface TradePlan {
   strike: number;
   entryPremium: [number, number];
   entryFutures: [number, number];
-  stop: { premium: number; futures: number };
+  stop: { premium: number; futures: number; range: [number, number] | null };
+  /** How the premium levels were worked out, said plainly. */
+  pricing: string;
   targets: PlanTarget[];
   /** Reward : risk to T3 before costs (the tested target in R). */
   rrPlanned: number;
@@ -41,7 +45,7 @@ export interface TradePlan {
   invalidation: string[];
 }
 
-export function tradePlan(sym: Sym, s: LiveSignal, plan: MyPlan): TradePlan | null {
+export function tradePlan(sym: Sym, s: LiveSignal, plan: MyPlan, costs: CostModel = DEFAULT_COSTS): TradePlan | null {
   const o = s.option;
   const lv = s.levels;
   if (!o || !lv) return null;
@@ -49,7 +53,9 @@ export function tradePlan(sym: Sym, s: LiveSignal, plan: MyPlan): TradePlan | nu
   const dir = s.side === "CE" ? 1 : -1;
   const prem = (F: number) => r2(Math.max(0.05, o.premium + dir * o.delta * (F - s.underlying)));
   const ep = [prem(s.entryZone[0]), prem(s.entryZone[1])].sort((a, b) => a - b) as [number, number];
-  const riskPerLotRs = s.reward?.riskRs ?? Math.round((o.premium - o.stop) * lot + roundTripRs(o.premium, o.stop, sym));
+  const riskPerLotRs = Math.round((o.premium - o.stop) * lot + roundTripRs(o.premium, o.stop, sym, costs));
+  const rw = netReward(sym, o.premium, o.stop, lv.premium[2], costs);
+  const pr = s.pricing?.method === "black76" ? s.pricing : null;
   const lots = lotsFor(plan, riskPerLotRs, o.premium * lot);
   const w = s.config.outOfSample.winPct / 100;
   return {
@@ -58,14 +64,15 @@ export function tradePlan(sym: Sym, s: LiveSignal, plan: MyPlan): TradePlan | nu
     strike: o.strike,
     entryPremium: ep,
     entryFutures: s.entryZone,
-    stop: { premium: o.stop, futures: s.stop },
+    stop: { premium: o.stop, futures: s.stop, range: pr ? pr.ranges.stop : null },
+    pricing: pr ? `Black-76 at the live IV ${pr.iv}%, ${pr.sessionsLeft} sessions to expiry; base = reached halfway to the exit time, range = IV ±15% and reached now…at the exit. Entry is the live traded premium; every other level is an estimate.` : "Estimated from delta (the live chain could not be re-read) — rougher than Black-76.",
     targets: [
-      { name: "T1", premium: lv.premium[0], futures: lv.futures[0], action: "stop moves to cost (tested)" },
-      { name: "T2", premium: lv.premium[1], futures: lv.futures[1], action: lv.t2Locks ? "stop moves up to T1 (tested)" : "progress mark only — the tested plan holds on" },
-      { name: "T3", premium: lv.premium[2], futures: lv.futures[2], action: "the tested target — exit" },
+      { name: "T1", premium: lv.premium[0], futures: lv.futures[0], action: "stop moves to cost (tested)", range: pr ? pr.ranges.t1 : null },
+      { name: "T2", premium: lv.premium[1], futures: lv.futures[1], action: lv.t2Locks ? "stop moves up to T1 (tested)" : "progress mark only — the tested plan holds on", range: pr ? pr.ranges.t2 : null },
+      { name: "T3", premium: lv.premium[2], futures: lv.futures[2], action: "the tested target — exit", range: pr ? pr.ranges.t3 : null },
     ],
     rrPlanned: s.rr,
-    rrNet: s.reward?.rr ?? null,
+    rrNet: rw?.rr ?? null,
     testedWinLoss: w > 0 && w < 1 ? Math.round(((s.config.outOfSample.pf * (1 - w)) / w) * 10) / 10 : null,
     riskPerLotRs,
     budgetRs: perTradeRs(plan),

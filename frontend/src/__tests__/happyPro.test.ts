@@ -4,7 +4,8 @@ import { liveChain } from "../utils/strategy/liveChain";
 import { atmLegs, happyEntry } from "../utils/strategy/record";
 import { candleHealth, premiumVsTested, realizedVol, volatilityShock } from "../utils/strategy/guards";
 import { netReward, roundTripRs } from "../utils/strategy/costs";
-import { liveDecision, type LiveInput } from "../utils/strategy/live";
+import { liveDecision, minNetRr, type LiveInput } from "../utils/strategy/live";
+import { optionLevels } from "../utils/strategy/optionLevels";
 import type { ValidatedConfig } from "../utils/strategy/validated";
 import type { Candle, OptionLeg, OptionsAnalytics } from "../types";
 
@@ -216,5 +217,66 @@ describe("live decision: Pro checks", () => {
     expect(e.signal).toMatchObject({ strategy: s!.strategy, tf: 15, testedWinPct: 41 });
     const locked = happyEntry({ ...s!, levels: { ...s!.levels!, t2Locks: true } }, hit!.now)!;
     expect(locked.targets).toEqual(s!.levels!.premium);
+  });
+});
+
+describe("quant re-audit rules in the live engine", () => {
+  test("a setup on a side that did not pass is NOT a call", () => {
+    const hit = firstSignal();
+    expect(hit).not.toBeNull();
+    const side = hit!.d.kind === "SIGNAL" ? hit!.d.signal.side : "CE";
+    const other = side === "CE" ? "PE" : "CE";
+    const d = liveDecision(input(hit!.now, { configs: [cfg({ sides: [other] })] }));
+    expect(d.kind).toBe("NO_TRADE");
+    expect(d.checks.find((c) => c.key === "setup")?.text).toMatch(/passed the audit/);
+  });
+
+  test("the reward rule follows the tested win rate", () => {
+    expect(minNetRr(cfg({ outOfSample: { ...evidence, winPct: 51 } }))).toBeCloseTo(1.16, 2);
+    expect(minNetRr(cfg({ outOfSample: { ...evidence, winPct: 41 } }))).toBeCloseTo(1.68, 2);
+    expect(minNetRr(cfg({ outOfSample: { ...evidence, winPct: 80 } }))).toBe(1);
+  });
+});
+
+describe("Black-76 option levels", () => {
+  const base = { side: "CE" as const, strike: 6000, ivPct: 35, T: 10 / 252, Fopt: 6010, Ffut: 6000, minutesToExit: 300, levels: { stop: 5940, t1: 6060, t2: 6075, t3: 6090 }, tick: 0.1 };
+  test("every level has low <= base <= high; targets above the entry, the stop below; IV and time widen the range", () => {
+    const o = optionLevels(base)!;
+    const P = b76(6010, 6000, base.T, 0.35, true);
+    for (const k of ["stop", "t1", "t2", "t3"] as const) {
+      expect(o[k].low).toBeLessThanOrEqual(o[k].base);
+      expect(o[k].base).toBeLessThanOrEqual(o[k].high);
+    }
+    expect(o.stop.base).toBeLessThan(P);
+    expect(o.t3.base).toBeGreaterThan(o.t1.base);
+    expect(o.basis).toBe(10);
+    // Convexity: a 1.5R move is worth more than delta x move at once.
+    const h = 0.01;
+    const delta = (b76(6010 + h, 6000, base.T, 0.35, true) - b76(6010 - h, 6000, base.T, 0.35, true)) / (2 * h);
+    expect(o.t3.high).toBeGreaterThan(P + delta * 90);
+  });
+  test("missing IV, time or price: no levels (never a guess)", () => {
+    expect(optionLevels({ ...base, ivPct: 0 })).toBeNull();
+    expect(optionLevels({ ...base, T: 0 })).toBeNull();
+    expect(optionLevels({ ...base, Fopt: NaN })).toBeNull();
+  });
+  test("a PUT gains when the futures fall", () => {
+    const o = optionLevels({ ...base, side: "PE", levels: { stop: 6060, t1: 5940, t2: 5925, t3: 5910 } })!;
+    expect(o.t3.base).toBeGreaterThan(o.t1.base);
+    expect(o.stop.base).toBeLessThan(o.t1.base);
+  });
+});
+
+describe("live paper record in the decision", () => {
+  test("a suspended setting makes no call, and says why", () => {
+    const hit = firstSignal();
+    const tag = `${cfg().id}|${cfg().tf}|${cfg().stopAtr}|${cfg().targetR}`;
+    const d = liveDecision(input(hit!.now, { records: { [tag]: { status: "suspended", reason: "live profit factor 0.6 after 22 calls (tested 1.3) — below 0.8" } } }));
+    expect(d.kind).toBe("NO_TRADE");
+    expect(d.checks.find((c) => c.key === "live")).toMatchObject({ ok: false });
+    expect(d.checks.find((c) => c.key === "live")?.text).toMatch(/SUSPENDED/);
+    const ok = liveDecision(input(hit!.now, { records: { [tag]: { status: "proving", reason: "3 of 20 closed live calls needed" } } }));
+    expect(ok.kind).toBe("SIGNAL");
+    if (ok.kind === "SIGNAL") expect(ok.signal.snapshot?.rsi).not.toBeNull();
   });
 });

@@ -6,8 +6,9 @@ import { useState } from "react";
 import { PRO_AUDITED_ON, PRO_FACTS, type ArenaFact, type FactSide, type PooledSide, type Split } from "../../utils/audit/proFacts";
 import { Fold } from "./Fold";
 import { MARKET, signedRs, type HappySym } from "./happyStyle";
+import { QuantReport } from "./QuantReport";
 
-const TABS = ["Why calls lost", "Arena", "Safety add-ons"] as const;
+const TABS = ["Quant re-audit", "Why calls lost", "Arena", "Safety add-ons"] as const;
 const GROUPS: { id: string; sym: HappySym; side: FactSide }[] = [
   { id: "A", sym: "NATURALGAS", side: "CE" },
   { id: "B", sym: "NATURALGAS", side: "PE" },
@@ -121,17 +122,17 @@ function AddOns() {
 }
 
 export function StrategyLab() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Why calls lost");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Quant re-audit");
   return (
     <Fold title="🔬 Why calls lost & strategy arena" hint="10-year backtest">
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         {TABS.map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)} className={`rounded-full px-2.5 py-1 text-[11px] font-black ${tab === t ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600"}`}>
             {t}
           </button>
         ))}
       </div>
-      {tab === "Why calls lost" ? <Autopsy /> : tab === "Arena" ? <Arena /> : <AddOns />}
+      {tab === "Quant re-audit" ? <QuantReport /> : tab === "Why calls lost" ? <Autopsy /> : tab === "Arena" ? <Arena /> : <AddOns />}
       <p className="text-[10px] leading-snug text-slate-400">{`Backtest, ${PRO_AUDITED_ON}: ${n(PRO_FACTS.CRUDEOIL.candles)} Crude and ${n(PRO_FACTS.NATURALGAS.candles)} NG 5-minute candles (2017–2026). Option prices are modelled (no MCX option history exists); entry at the next candle, spread both ways and every MCX charge, no overnight holds. Rupees are 1 lot. Past results, not a promise.`}</p>
     </Fold>
   );

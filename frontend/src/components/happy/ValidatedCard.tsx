@@ -67,7 +67,7 @@ function SignalBody({ sym, s }: { sym: HappySym; s: LiveSignal }) {
       </div>
       <div className="rounded-2xl bg-white/90 p-2 text-slate-800">
         <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Confidence — from tests it was never tuned on</p>
-        <p className="text-[12.5px] font-black">{`Won ${ev.winPct}% of ${ev.calls} calls (2022–2026) · avg ${signedRs(ev.avgRs)} a call after costs · profit factor ${ev.pf}`}</p>
+        <p className="text-[12.5px] font-black">{`Won ${ev.winPct}% of ${ev.calls} calls (${s.config.oosLabel ?? "out of sample"}) · avg ${signedRs(ev.avgRs)} a call after costs · profit factor ${ev.pf}`}</p>
       </div>
       <ul className="space-y-0.5 text-[11.5px] font-semibold leading-snug">
         {[...s.reasons, s.higher].map((r) => (

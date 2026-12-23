@@ -9,6 +9,7 @@ import { within } from "../../utils/audit/performance";
 import { dayLabel, equityCurve, groupStats, hourLabel, monthLabel, proStats, weekLabel, type EquityPoint, type ProStats } from "../../utils/audit/perfPro";
 import { Fold } from "./Fold";
 import { MARKET, signedRs } from "./happyStyle";
+import { EST_COST_RS } from "../../utils/pageReport";
 
 const PERIODS: [string, number | null][] = [
   ["7 d", 7],
@@ -102,12 +103,18 @@ function Table({ title, rows }: { title: string; rows: [string, ProStats][] }) {
   );
 }
 
-export function PerformancePro({ calls, regimeOf, now }: { calls: AuditCall[]; regimeOf: (c: AuditCall) => string | null; now: number }) {
+export function PerformancePro({ calls, regimeOf, strategyOf, now }: { calls: AuditCall[]; regimeOf: (c: AuditCall) => string | null; strategyOf?: (c: AuditCall) => string | null; now: number }) {
   const [scope, setScope] = useState<"happy" | "all">("happy");
   const [days, setDays] = useState<number | null>(null);
   const happy = useMemo(() => calls.filter((c) => c.key.startsWith("HAPPY-")), [calls]);
   const list = within(scope === "happy" ? happy : calls, days, now);
   const s = proStats(list);
+  // Gross (before costs) and the estimated costs (the audit's ₹150 Crude / ₹200 NG a lot), never mixed with net.
+  const closedList = list.filter((c) => c.netRs !== null);
+  const costsRs = closedList.reduce((a, c) => a + EST_COST_RS[c.sym], 0);
+  const side = (k: "CE" | "PE") => proStats(list.filter((c) => c.side === k));
+  const ce = side("CE");
+  const pe = side("PE");
   const curve = useMemo(() => equityCurve(list), [list]);
   const hs = proStats(happy);
   return (
@@ -134,6 +141,10 @@ export function PerformancePro({ calls, regimeOf, now }: { calls: AuditCall[]; r
         <Tile k="₹ a call" v={s.expectancy === null ? "—" : signedRs(s.expectancy)} />
         <Tile k="Max drawdown" v={s.maxDD ? signedRs(-s.maxDD) : "₹0"} tone="text-rose-600" />
         <Tile k="Losses in a row" v={String(s.maxLossStreak)} />
+        <Tile k="CALL win %" v={ce.winPct === null ? "—" : `${ce.winPct}% (${ce.closed})`} tone="text-emerald-700" />
+        <Tile k="PUT win %" v={pe.winPct === null ? "—" : `${pe.winPct}% (${pe.closed})`} tone="text-rose-600" />
+        <Tile k="Gross ₹" v={signedRs(s.netRs + costsRs)} />
+        <Tile k="Costs ₹ (est.)" v={signedRs(-costsRs)} tone="text-slate-500" />
       </div>
       {s.closed > 0 && <p className="text-[11px] text-slate-600">{`Average win ${s.avgWin === null ? "—" : signedRs(s.avgWin)} · average loss ${s.avgLoss === null ? "—" : signedRs(s.avgLoss)} · worst call ${s.worstRs === null ? "—" : signedRs(s.worstRs)}`}</p>}
       <Equity pts={curve} />
@@ -144,6 +155,8 @@ export function PerformancePro({ calls, regimeOf, now }: { calls: AuditCall[]; r
           <Table title="CALL vs PUT" rows={groupStats(list, (c) => (c.side === "CE" ? "CALL (CE)" : "PUT (PE)"))} />
           <Table title="Crude vs Natural Gas" rows={groupStats(list, (c) => MARKET[c.sym].name)} />
           {scope === "all" && <Table title="By strategy (page)" rows={groupStats(list, (c) => c.page)} />}
+          {scope === "happy" && strategyOf && <Table title="By strategy and setting" rows={groupStats(list, strategyOf)} />}
+          <Table title="By timeframe" rows={groupStats(list, (c) => (c.tf === "—" ? "page's own" : c.tf))} />
           <Table title="By market regime (1h, when recorded)" rows={groupStats(list, regimeOf)} />
           <Table title="By entry time (IST)" rows={groupStats(list, hourLabel)} />
           <Table title="Daily (newest first)" rows={groupStats(list, dayLabel, "newest").slice(0, 10)} />
@@ -151,7 +164,7 @@ export function PerformancePro({ calls, regimeOf, now }: { calls: AuditCall[]; r
           <Table title="Monthly" rows={groupStats(list, monthLabel, "newest").slice(0, 12)} />
         </>
       )}
-      <p className="text-[10px] leading-snug text-slate-400">Actual recorded results only (the permanent ledger plus the live logs), 1 lot a call, after estimated charges — never backtest numbers. "8+2" = 8 closed + 2 running. Profit factor = money won ÷ money lost. Max drawdown = the deepest fall of the running total below its peak. Ai Happy's calls are paper calls.</p>
+      <p className="text-[10px] leading-snug text-slate-400">LIVE PAPER RESULTS — the 10-year backtest is kept apart in "Why calls lost & strategy arena". Actual recorded results only (the permanent ledger plus the live logs), 1 lot a call, after estimated charges — never backtest numbers. "8+2" = 8 closed + 2 running. Profit factor = money won ÷ money lost. Max drawdown = the deepest fall of the running total below its peak. Ai Happy's calls are paper calls.</p>
     </Fold>
   );
 }

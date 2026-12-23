@@ -13,6 +13,7 @@ import { atmLegs, daysToExpiryOf, happyKey } from "../../utils/strategy/record";
 import { scheduledEvents } from "../../utils/timeProfileEngine";
 import { liveDecision, SIGNAL_LIFE_MIN, type LiveDecision } from "../../utils/strategy/live";
 import { VALIDATED } from "../../utils/strategy/validated";
+import { configTag, liveMonitor, type LiveRecord } from "../../utils/strategy/liveMonitor";
 import type { OptionsAnalytics } from "../../types";
 
 export type HappySym = "CRUDEOIL" | "NATURALGAS";
@@ -60,6 +61,13 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
     return e ? { name: e.name, istLabel: e.istLabel, minutesAway: e.minutesAway, minutesSince: e.minutesSince, atIso: e.atIso, moved: e.source.includes("holiday") } : null;
   }, [now, sym]);
 
+  // Each approved setting's live paper record -- the same function the server uses, on the same log.
+  const records = useMemo(() => {
+    const out: Record<string, LiveRecord> = {};
+    for (const c of VALIDATED.filter((x) => x.sym === sym)) out[configTag(c)] = liveMonitor(c, log);
+    return out;
+  }, [sym, log]);
+
   const decision = useMemo<LiveDecision | null>(() => {
     if (!c5?.length) return null;
     const d = liveDecision({
@@ -74,17 +82,19 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
       // At the money from the LIVE price, IV and delta worked out there (the chain's own come from the previous close).
       chain: atmLegs(options, { price: c5[c5.length - 1].close, now }),
       running: !!running || justTaken,
+      records,
     });
     if (shared.stopsToday < MAX_STOPS_PER_DAY) return d;
     // Capital protection on top of the tested rules: two stop-losses today and the day is over.
     const checks = [...d.checks, { key: "running" as const, label: "Daily loss limit", ok: false, text: `${shared.stopsToday} stop-losses today — no new call until tomorrow` }];
     return { kind: "NO_TRADE", checks, qualified: d.kind === "NO_TRADE" ? d.qualified : 1 };
-  }, [c5, sym, now, h30Q.data, shared.marketOpen, shared.minutesToClose, shared.stopsToday, event, options, running, justTaken]);
+  }, [c5, sym, now, h30Q.data, shared.marketOpen, shared.minutesToClose, shared.stopsToday, event, options, running, justTaken, records]);
   useHappyLog(sym, options, log);
 
   const lastClose = c5?.length ? c5[c5.length - 1].close : null;
   return {
     decision,
+    records,
     running,
     event,
     livePrice: lastClose,
