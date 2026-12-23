@@ -23,6 +23,7 @@ export function StructureAudit() {
               <p className="text-[12.5px] font-black text-slate-800">{`${MARKET[sym].emoji} ${MARKET[sym].name} · ${f.moves} major moves`}</p>
               <p>{det("New engine", f.newEngine)}</p>
               <p>{det("Old radar", f.oldRadar)}</p>
+              <p>{`Move by move: early by both ${f.cross.both} · only the new engine ${f.cross.newOnly} · only the old radar ${f.cross.oldOnly} · neither ${f.cross.neither}${f.cross.medianDeltaMin === null ? "" : ` · when both were early the new engine was a median ${Math.abs(f.cross.medianDeltaMin)} min ${f.cross.medianDeltaMin > 0 ? "later" : "earlier"}`}.`}</p>
               <p className="font-bold text-rose-700">{`A random detector with the same number of readings: early ${f.random.early}%, right ${f.random.hit}%. Chance (every hourly close): right ${f.chance}%. WATCH readings: ${f.watchPerSession} a session, right ${f.watchHit}%.`}</p>
               <p>{`Why moves were not caught early (new engine): ${f.why.map(([k, v]) => `${k} ${v}`).join(" · ")}.`}</p>
               <p>{`As option trades (modelled premiums, every cost) — all CALL setups: ${f.calls}; all PUT setups: ${f.puts}.`}</p>
