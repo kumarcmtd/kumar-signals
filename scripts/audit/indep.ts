@@ -250,6 +250,8 @@ export interface Own {
   closeAt: number;
   e: number;
   j: number;
+  /** The candle where the exit rule fired (j, unless the fill moved to the next candle's open). */
+  jRule: number;
   F0: number;
   K: number;
   P0: number;
@@ -276,6 +278,10 @@ export interface ReplayOpt {
   slip?: number;
   entryDelay?: number;
   exitAtBell?: boolean;
+  /** Stress: price the exit at this multiple of the entry volatility (IV falling or rising during the trade). */
+  exitIvMult?: number;
+  /** Live-like fills: a stop, break-even or target exit fills at the NEXT candle's open (the live tracker acts on finished candles). */
+  exitNextOpen?: boolean;
 }
 
 /**
@@ -306,6 +312,7 @@ export function replay(bars: Bar[], cal: Calendar, iv: number[], sym: Sym, list:
     const K = Math.round(F0 / step) * step;
     const clock = sessionsClock(cal.closeAt[e], exp);
     const px = (F: number, at: number) => b76(F, K, clock(at), sigma, call);
+    const pxOut = (F: number, at: number) => b76(F, K, clock(at), sigma * (o.exitIvMult ?? 1), call);
     const P0 = px(F0, bars[e].t);
     if (P0 < 10 * tick || dir * (F0 - s.stop) <= 0 || dir * (F0 - s.target) >= 0) continue;
     const R = Math.abs(s.ref - s.stop);
@@ -320,12 +327,12 @@ export function replay(bars: Bar[], cal: Calendar, iv: number[], sym: Sym, list:
     for (; j <= dayEnd; j++) {
       const b = bars[j];
       if (!o.exitAtBell && b.t >= cal.closeAt[j] - 15 * MIN) {
-        exit = px(b.o, b.t);
+        exit = pxOut(b.o, b.t);
         break;
       }
       const stopNow = be ? F0 : s.stop;
       if (j > e && dir * (b.o - stopNow) <= 0) {
-        exit = px(b.o, b.t);
+        exit = pxOut(b.o, b.t);
         outcome = be ? "breakeven" : "stop";
         break;
       }
@@ -334,12 +341,12 @@ export function replay(bars: Bar[], cal: Calendar, iv: number[], sym: Sym, list:
       mfe = Math.max(mfe, dir * (best - F0));
       mae = Math.max(mae, -dir * (worst - F0));
       if (dir * (worst - stopNow) <= 0) {
-        exit = px(stopNow, b.t);
+        exit = pxOut(stopNow, b.t);
         outcome = be ? "breakeven" : "stop";
         break;
       }
       if (dir * (best - s.target) >= 0) {
-        exit = px(s.target, b.t);
+        exit = pxOut(s.target, b.t);
         outcome = "target";
         break;
       }
@@ -348,13 +355,19 @@ export function replay(bars: Bar[], cal: Calendar, iv: number[], sym: Sym, list:
     if (j > dayEnd) {
       // The day's data ran out before the exit time (or the bell): out at the last candle's close.
       j = dayEnd;
-      exit = px(bars[j].c, o.exitAtBell ? bars[j].t + 5 * MIN : bars[j].t);
+      exit = pxOut(bars[j].c, o.exitAtBell ? bars[j].t + 5 * MIN : bars[j].t);
+    }
+    const jRule = j;
+    if (o.exitNextOpen && outcome !== "eod" && j < dayEnd) {
+      // The rule fired inside candle j; a tracker that reads finished candles fills at the next candle's open.
+      j++;
+      exit = pxOut(bars[j].o, bars[j].t);
     }
     const buy = P0 + spread(P0) + slip;
     const sell = Math.max(tick, exit - spread(exit) - slip);
     const gross = (exit - P0) * lot;
     const net = (sell - buy) * lot - chargesOf(buy, sell, sym);
-    out.push({ side: s.side, at: s.at, openAt: bars[e].t, closeAt: bars[j].t + 5 * MIN, e, j, F0, K, P0, exit, sigma, exp, gross: Math.round(gross), costs: Math.round(gross - net), net: Math.round(net), outcome, R, mfeR: R > 0 ? r2(mfe / R) : 0, maeR: R > 0 ? r2(mae / R) : 0, exitF: bars[j].c, sig: s });
+    out.push({ side: s.side, at: s.at, openAt: bars[e].t, closeAt: bars[j].t + 5 * MIN, e, j, jRule, F0, K, P0, exit, sigma, exp, gross: Math.round(gross), costs: Math.round(gross - net), net: Math.round(net), outcome, R, mfeR: R > 0 ? r2(mfe / R) : 0, maeR: R > 0 ? r2(mae / R) : 0, exitF: bars[j].c, sig: s });
     free = bars[j].t + 5 * MIN;
   }
   return out;

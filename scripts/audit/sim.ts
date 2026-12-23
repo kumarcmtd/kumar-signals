@@ -95,6 +95,8 @@ export interface SimOpts {
   exitDelayBars?: number;
   /** Execution stress: pay this many ticks of slippage on the buy AND on the sell. */
   slipTicks?: number;
+  /** Robustness: another option-expiry rule (scripts/audit/expiry.ts). Default: the documented approximation. */
+  expiryFn?: (ms: number) => number;
 }
 
 function firstAtOrAfter(base: Bar[], t: number): number {
@@ -129,7 +131,7 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     if (e >= base.length || m.day[e] !== m.day[e0]) continue;
     if (base[e].t > m.closeAt[e] - lastEntry) continue;
     if (m.eventBlock[e]) continue;
-    const exp = expiryAfter(base[e].t, sym);
+    const exp = opts.expiryFn ? opts.expiryFn(base[e].t) : expiryAfter(base[e].t, sym);
     if (exp - base[e].t < 86_400_000) continue; // expiry day: no new trade
     const sigma = m.iv[e - 1];
     if (!Number.isFinite(sigma)) continue;

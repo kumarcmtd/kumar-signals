@@ -28,11 +28,22 @@ import { buildMarket, istDay } from "./market";
 import { configKey, configSignals, contexts, GRID, HIGHER, TFS, type Config } from "./candidates";
 import { synthBars } from "./synth";
 import { atmStrike, black76, chargesRs, expiryAfter, halfSpread, LOT, TICK, tradingClock, type Sym } from "./model";
+import { smoothFx } from "./fx";
+import { mcxOptionExpiryAfter } from "./expiry";
+import { maxT, selectionWalkForward, type DayCell } from "./selection";
 
 const SYM = (process.env.LAB_MARKET || "CRUDEOIL") as Sym;
 const FROM = process.env.LAB_FROM || "2017-01-01";
 const TO = process.env.LAB_TO || new Date().toISOString().slice(0, 10);
 const SYNTH = process.env.LAB_SYNTH === "1";
+// Forensic audit options (defaults = the recorded run): LAB_EXPIRY=exact (MCX expiry rule), LAB_FX=smooth (no
+// 1 January USDINR step, scripts/audit/fx.ts), LAB_FORENSIC=1 (search-size correction, selection walk-forward).
+const EXPIRY_EXACT = process.env.LAB_EXPIRY === "exact";
+const FX_SMOOTH = process.env.LAB_FX === "smooth";
+const FORENSIC = process.env.LAB_FORENSIC === "1";
+const BASE: SimOpts = EXPIRY_EXACT ? { expiryFn: (ms) => mcxOptionExpiryAfter(ms, SYM) } : {};
+const expOf = (ms: number) => (BASE.expiryFn ? BASE.expiryFn(ms) : expiryAfter(ms, SYM));
+const MODE = EXPIRY_EXACT || FX_SMOOTH ? ` — CORRECTED DATA (${[EXPIRY_EXACT && "exact MCX expiry", FX_SMOOTH && "smooth USDINR"].filter(Boolean).join(", ")})` : "";
 const IST_MS = 5.5 * 3600_000;
 const t0 = Date.now();
 const log = (s: string) => console.error(`[${Math.round((Date.now() - t0) / 1000)}s] ${s}`);
@@ -157,7 +168,7 @@ function clean(raw: Bar[]) {
 async function main() {
   log(`loading ${SYM} ${FROM}..${TO}${SYNTH ? " (SYNTHETIC)" : ""}`);
   const raw = SYNTH ? synthBars(SYM, FROM, Number(process.env.LAB_SYNTH_DAYS || 160)) : (await dukascopyStrict(SYM === "CRUDEOIL" ? "lightcmdusd" : "gascmdusd", FROM, TO, log)).map(toBar);
-  const { bars, bad, quality } = clean(raw);
+  const { bars, bad, quality } = clean(FX_SMOOTH ? smoothFx(raw) : raw);
   if (bars.length < 3000) throw new Error(`only ${bars.length} candles`);
   const releases = releaseTimes(SYM, bars[0].t, bars[bars.length - 1].t).sort((a, b) => a - b);
   const m = buildMarket(SYM, bars, releases);
@@ -181,9 +192,9 @@ async function main() {
     const past = ivDays.slice(Math.max(0, k - 120), k).map((q) => dayIv.get(q)!);
     ivRank.set(d, past.filter((v) => v < dayIv.get(d)!).length / past.length);
   });
-  const summary: Record<string, unknown> = { sym: SYM, synthetic: SYNTH, candles: bars.length, gate: GATE, split: SPLIT };
+  const summary: Record<string, unknown> = { sym: SYM, synthetic: SYNTH, candles: bars.length, gate: GATE, split: SPLIT, expiry: EXPIRY_EXACT ? "exact" : "approx", fx: FX_SMOOTH ? "smooth" : "yearly" };
 
-  say(`# Quant re-audit — ${SYM}${SYNTH ? " — ⚠️ SYNTHETIC PRICES (harness test, NOT a result)" : ""}`);
+  say(`# Quant re-audit — ${SYM}${MODE}${SYNTH ? " — ⚠️ SYNTHETIC PRICES (harness test, NOT a result)" : ""}`);
   say();
   say(`${bars.length.toLocaleString("en-IN")} five-minute candles (Dukascopy CFDs on the front NYMEX contract, cut to MCX hours, ₹ at each year's average USDINR). Entry at the next candle's open; Black-76 option prices with trading-hours decay (IV = recent realized volatility × 1.15); spread both ways and every MCX charge (₹20 an order, exchange 0.05%, CTT 0.05% sell, stamp 0.003% buy, SEBI, GST 18%); no overnight holds; no entry in the last hour, on expiry day or 30 min before to 15 min after an EIA report. CALL and PUT are simulated separately. A win = money made after costs.`);
   say();
@@ -210,7 +221,7 @@ async function main() {
       for (const p of GRID)
         for (const side of SIDES)
           for (const v of VARIANTS) {
-            const tr = simulate(m, signalsFor(id, tf, p, side, v));
+            const tr = simulate(m, signalsFor(id, tf, p, side, v), BASE);
             const a: Agg = new Map();
             for (const t of tr) {
               const y = istYear(t.openAt);
@@ -329,7 +340,7 @@ async function main() {
         const R = s.kR * x.atr[j];
         return { ...s, at: ends[j], ref, stop: ref - dir * R, target: ref + dir * s.tR * R };
       });
-      const tr = simulate(m, rs);
+      const tr = simulate(m, rs, BASE);
       const e = tr.length ? tr.reduce((a, t) => a + t.net, 0) / tr.length : -Infinity;
       if (e >= actualExp) beat++;
     }
@@ -348,7 +359,7 @@ async function main() {
             continue;
           }
           const sigs = signalsFor(id, tf, p, side, v);
-          const tr = simulate(m, sigs);
+          const tr = simulate(m, sigs, BASE);
           const train = metrics(inYears(tr, ...SPLIT.train));
           const val = metrics(inYears(tr, ...SPLIT.val));
           const oosT = inYears(tr, ...SPLIT.oos);
@@ -374,13 +385,13 @@ async function main() {
           let stress: [string, number][] = [];
           let lower5: number | null = null;
           if (Object.values(gates).every(Boolean)) {
-            stress = STRESS.map(([name, o]) => [name, metrics(inYears(simulate(m, sigs, o), ...SPLIT.oos)).net]);
+            stress = STRESS.map(([name, o]) => [name, metrics(inYears(simulate(m, sigs, { ...BASE, ...o }), ...SPLIT.oos)).net]);
             gates["costs & slippage"] = stress.every(([, net]) => net > 0);
             lower5 = bootstrapLow(oosT.map((t) => t.net), 7);
             gates.confidence = lower5 !== null && lower5 > 0;
           }
           const failed = Object.entries(gates).find(([, ok]) => !ok);
-          cells.push({ id, tf, side, v, p, train, val, oos, years, regimes, stress, wf, lower5, p_: null, pAdj: null, gates, verdict: failed ? `✗ ${failed[0]}` : "pending random test", trades: v === "base" ? tr : [] });
+          cells.push({ id, tf, side, v, p, train, val, oos, years, regimes, stress, wf, lower5, p_: null, pAdj: null, gates, verdict: failed ? `✗ ${failed[0]}` : "pending random test", trades: v === "base" || FORENSIC ? tr : [] });
         }
   log("cells evaluated");
   // The random-timing test, only for cells that passed everything else; Bonferroni across them.
@@ -442,7 +453,7 @@ async function main() {
     const c0: Config = { key: configKey(v0.id, v0.tf, p0), id: v0.id, tf: v0.tf, p: p0 };
     let sigs = configSignals(ctxs.get(v0.tf)!, c0, from).map((s) => ({ ...s, lockR: v0.lockR }));
     if (v0.skipShock) sigs = sigs.filter((s) => !shockBefore(s.at));
-    const both = simulate(m, sigs);
+    const both = simulate(m, sigs, BASE);
     const is = metrics(both.filter((t) => istYear(t.openAt) < 2022));
     const oos = metrics(both.filter((t) => istYear(t.openAt) >= 2022));
     const same = (a: Metrics, e: { calls: number; pf: number; netRs: number }) => a.n === e.calls && a.pf === e.pf && Math.abs(a.net - e.netRs) <= 2;
@@ -464,14 +475,14 @@ async function main() {
     const v0Sides: Record<string, unknown> = {};
     for (const side of SIDES) {
       const ss = sigs.filter((s) => s.side === side);
-      const tr = simulate(m, ss);
+      const tr = simulate(m, ss, BASE);
       const a = metrics(inYears(tr, ...SPLIT.train));
       const b = metrics(inYears(tr, ...SPLIT.val));
       const oT = inYears(tr, ...SPLIT.oos);
       const o = metrics(oT);
       const ys = [2023, 2024, 2025, 2026].map((y) => inYears(tr, y, y).reduce((q, x) => q + x.net, 0));
       const rg = regimeSplit(oT);
-      const st = STRESS.map(([nm, op]) => [nm, metrics(inYears(simulate(m, ss, op), ...SPLIT.oos)).net] as [string, number]);
+      const st = STRESS.map(([nm, op]) => [nm, metrics(inYears(simulate(m, ss, { ...BASE, ...op }), ...SPLIT.oos)).net] as [string, number]);
       const lo = bootstrapLow(oT.map((t) => t.net), 7);
       const pr = randomTiming(v0.tf, ss, o.expectancy ?? 0, 11);
       const yearsAll = [...new Set(tr.map((t) => istYear(t.openAt)))].sort().map((y) => [y, inYears(tr, y, y).length, inYears(tr, y, y).reduce((q, x) => q + x.net, 0)]);
@@ -486,7 +497,7 @@ async function main() {
     for (const t of both) {
       if (!t.R) continue;
       const e = firstAt(bars, t.openAt);
-      const exp = expiryAfter(t.openAt, SYM);
+      const exp = expOf(t.openAt);
       const clock = tradingClock(m.closeAt[e], exp);
       const call = t.side === "CE";
       const dir = call ? 1 : -1;
@@ -659,6 +670,68 @@ async function main() {
   say();
   summary.lookAhead = { checked, mismatches, indicatorMismatches };
 
+  // ---------- 6. forensic: search-size correction and selection walk-forward (LAB_FORENSIC=1) ----------
+  if (FORENSIC) {
+    const isLive = (c: Cell) => !!v0 && c.id === v0.id && c.tf === v0.tf && c.side === "CE" && c.v === "base";
+    const trained = cells.filter((c) => c.p);
+    say("## 6. Search-size correction and selection walk-forward");
+    say();
+    say("Max-t (White's reality check): the cells that passed training compete on daily net over the years they were judged on; a stationary bootstrap of de-meaned days (5-day blocks, 5,000 runs) gives the chance the best looks this good with no edge anywhere. Single p = the same test for one cell alone.");
+    say();
+    const mt: Record<string, unknown> = {};
+    for (const [y0, y1] of [[2021, 2026], [2023, 2026]] as const) {
+      const dayList = [...new Set(m.day.filter((_, i) => istYear(bars[i].t) >= y0 && istYear(bars[i].t) <= y1))].sort((a, b) => a - b);
+      const mk = (cs: Cell[]): DayCell[] =>
+        cs.map((c) => {
+          const byDay = new Map<number, number>();
+          for (const t of c.trades) {
+            const y = istYear(t.openAt);
+            if (y >= y0 && y <= y1) byDay.set(istDay(t.openAt), (byDay.get(istDay(t.openAt)) ?? 0) + t.net);
+          }
+          return { key: `${name(c.id)} ${tfl(c.tf)} ${c.side === "CE" ? "CALL" : "PUT"} ${c.v}`, approved: isLive(c) || c.verdict === "APPROVED", byDay };
+        });
+      const groups: [string, Cell[]][] = [["both sides", trained], ["CALL only", trained.filter((c) => c.side === "CE")], ["PUT only", trained.filter((c) => c.side === "PE")]];
+      for (const [label, cs] of groups) {
+        const rows = maxT(mk(cs), dayList);
+        if (!rows.length) continue;
+        const best = rows[0];
+        const mine = rows.filter((r) => r.approved);
+        say(`- ${y0}–${y1}, ${cs.length} cells (${label}): best ${best.key} t = ${best.t}, single p ${best.pSingle}, search-adjusted p **${best.pAdj}**.${mine.map((r) => ` Live / approved (${r.key}): t = ${r.t}, single p ${r.pSingle}, search-adjusted p **${r.pAdj}**.`).join("")} Cells with single p ≤ 0.05: ${rows.filter((r) => r.pSingle <= 0.05).length}.`);
+        mt[`${y0}-${y1}|${label}`] = rows.slice(0, 8);
+      }
+    }
+    say();
+    const settings = GRID.map((p) => `${p.stopAtr}|${p.targetR}`);
+    const sel: Record<string, unknown> = {};
+    for (const side of SIDES) {
+      const cellKeys: string[] = [];
+      for (const id of IDS) for (const tf of TFS) for (const v of VARIANTS) cellKeys.push(`${id}|${tf}|${side}|${v}`);
+      const agg = (cell: string, s: string, y: number) => {
+        const [id, tf, sd, v] = cell.split("|");
+        const [sa, tr] = s.split("|");
+        return aggs.get(`${id}|${tf}|${sa}|${tr}|${sd}|${v}`)?.get(y);
+      };
+      const ys = selectionWalkForward(cellKeys, settings, agg, SPLIT.train[0], WF_FIRST, lastYear);
+      const tot = (from: number) => {
+        const x = ys.filter((r) => r.year >= from);
+        const gp = x.reduce((a, r) => a + r.pickGp, 0);
+        const gl = x.reduce((a, r) => a + r.pickGl, 0);
+        return { n: x.reduce((a, r) => a + r.pickN, 0), net: x.reduce((a, r) => a + r.pickNet, 0), pf: gl > 0 ? Math.round((gp / gl) * 100) / 100 : null, all: x.reduce((a, r) => a + r.allNet, 0) };
+      };
+      say(`### Selection walk-forward — ${side === "CE" ? "CALL" : "PUT"} (chosen on earlier years only, traded the next year)`);
+      say();
+      say("| Year | Cells passing | Chosen (cell @ stop·target) | Its calls · net ₹ | All passing, net per cell ₹ |\n|---|---:|---|---|---:|");
+      for (const r of ys) say(`| ${r.year} | ${r.passing} | ${r.pick ?? "NO TRADE"} | ${r.pickN} · ${r.pickNet} | ${r.allNet} |`);
+      const a = tot(WF_FIRST);
+      const b = tot(SPLIT.oos[0]);
+      say(`| ${WF_FIRST}–${lastYear} | | | ${a.n} · ${a.net} (PF ${a.pf ?? "—"}) | ${a.all} |`);
+      say(`| ${SPLIT.oos[0]}–${lastYear} | | | ${b.n} · ${b.net} (PF ${b.pf ?? "—"}) | ${b.all} |`);
+      say();
+      sel[side] = { years: ys, total: a, oos: b };
+    }
+    summary.forensic = { maxT: mt, selection: sel };
+  }
+
   summary.cells = cells.map((c) => ({
     id: c.id,
     tf: c.tf,
@@ -695,7 +768,7 @@ async function main() {
       const e = firstAt(bars, s.at);
       if (e <= 0 || e >= bars.length || m.day[e] !== m.day[e - 1] || bars[e].t - s.at > 15 * 60_000) continue;
       if (bars[e].t > m.closeAt[e] - 3600_000 || m.eventBlock[e]) continue;
-      const exp = expiryAfter(bars[e].t, SYM);
+      const exp = expOf(bars[e].t);
       if (exp - bars[e].t < 86_400_000) continue;
       const vol = m.iv[e - 1];
       if (!Number.isFinite(vol)) continue;

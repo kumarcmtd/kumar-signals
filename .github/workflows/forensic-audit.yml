@@ -1,0 +1,80 @@
+name: Ai Happy forensic audit
+
+# Audit only -- nothing here changes or deploys the app. Per market:
+#   forensic:        scripts/audit/forensic.ts -- data construction (USDINR step, holidays, EIA weeks, roll gaps),
+#                    truncation look-ahead test, execution-reality grid, loss autopsy, walk-forward and regimes;
+#   quant-tested:    scripts/audit/quant.ts as recorded + search-size correction and selection walk-forward,
+#                    then reproCheck.ts (the recorded results must be unchanged);
+#   quant-corrected: the same grid and the same gate on corrected data (MCX expiry rule, no USDINR step).
+# Prints ONLY aggregates and loser rows without prices (these logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/forensic.ts"
+      - "scripts/audit/forensicLib.ts"
+      - "scripts/audit/selection.ts"
+      - "scripts/audit/fx.ts"
+      - "scripts/audit/quant.ts"
+      - "scripts/audit/sim.ts"
+      - "scripts/audit/indep.ts"
+      - ".github/workflows/forensic-audit.yml"
+
+concurrency:
+  group: forensic-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { market: CRUDEOIL, job: forensic }
+          - { market: NATURALGAS, job: forensic }
+          - { market: CRUDEOIL, job: quant-tested }
+          - { market: NATURALGAS, job: quant-tested }
+          - { market: CRUDEOIL, job: quant-corrected }
+          - { market: NATURALGAS, job: quant-corrected }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-${{ matrix.job }}
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 110
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          LAB_TO: "2026-12-23"
+          LAB_FORENSIC: "1"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          if [ "${{ matrix.job }}" = "forensic" ]; then
+            npx -y tsx scripts/audit/forensic.ts | tee out.md
+          elif [ "${{ matrix.job }}" = "quant-corrected" ]; then
+            LAB_EXPIRY=exact LAB_FX=smooth npx -y tsx scripts/audit/quant.ts | tee out.md
+          else
+            npx -y tsx scripts/audit/quant.ts | tee quant.md
+            npx -y tsx scripts/audit/reproCheck.ts quant.md | tee repro.md
+            cat quant.md repro.md > out.md
+          fi
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^(XJSON|QJSON|LROW)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true
