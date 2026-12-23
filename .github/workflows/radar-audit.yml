@@ -1,0 +1,57 @@
+name: Ai Happy radar audit
+
+# Audit only -- nothing here changes or deploys the app. The Opportunity Radar (frontend/src/utils/radar),
+# replayed on 2017-2026 history per market: detection quality (major moves seen early, late or missed, and
+# why), false alerts, and the trading result of its confirmed readings as modelled options after every cost.
+# Prints ONLY aggregates and dated rows without prices (these logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/radarAudit.ts"
+      - "frontend/src/utils/radar/**"
+      - ".github/workflows/radar-audit.yml"
+
+concurrency:
+  group: radar-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-radar
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 110
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          LAB_TO: "2026-12-23"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          npx -y tsx scripts/audit/radarAudit.ts | tee out.md
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^(RJSON|MROW)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true
