@@ -92,8 +92,9 @@ async function main() {
   const olds: Reading[] = [];
   for (const tf of TFS) {
     const s = series.get(tf)!;
-    news.push(...replayNew(s, mtfAt));
-    olds.push(...replayOld(s));
+    // Appended one by one: spreading hundreds of thousands of readings as arguments overflows the call stack.
+    for (const r of replayNew(s, mtfAt)) news.push(r);
+    for (const r of replayOld(s)) olds.push(r);
     log(`replayed ${tfName(tf)}: ${s.bars.length} candles`);
   }
   const sessions = new Set(bars5.map((b) => dayOf(b.t))).size;

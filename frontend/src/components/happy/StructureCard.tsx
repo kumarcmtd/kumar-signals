@@ -49,13 +49,13 @@ export function StructureCard({ x, compact, dec, options, optionsAt, now, price,
       <p className="text-[11.5px] font-semibold leading-snug">{x.note}</p>
       <div className="rounded-xl bg-white/70 p-2">
         <p className="text-[12px] font-black">{`Structure score ${x.score.total}/100`} <span className="text-[10px] font-bold text-slate-500">design weights — not a probability</span></p>
-        <div className="mt-1 grid grid-cols-7 gap-0.5">
+        <div className="mt-1 grid grid-cols-4 gap-x-1.5 gap-y-1">
           {(Object.keys(WEIGHTS) as ScorePart[]).map((k) => (
             <div key={k} title={`${PART_LABEL[k]} ${WEIGHTS[k]}%`}>
               <div className="h-1.5 rounded-full bg-slate-200">
                 <div className="h-1.5 rounded-full" style={{ width: `${Math.round((x.score.parts[k] ?? 0) * 100)}%`, background: look.chip }} />
               </div>
-              <p className="mt-0.5 truncate text-center text-[8.5px] font-bold text-slate-500">{x.score.parts[k] === null ? `${PART_LABEL[k]} n/a` : PART_LABEL[k]}</p>
+              <p className="mt-0.5 text-center text-[9px] font-bold leading-tight text-slate-500">{x.score.parts[k] === null ? `${PART_LABEL[k]} n/a` : PART_LABEL[k]}</p>
             </div>
           ))}
         </div>
