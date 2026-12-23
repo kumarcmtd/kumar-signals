@@ -1,21 +1,23 @@
-// Rings for Ai Happy's own calls while the page is open: a new call, T1 hit
-// (book half, stop to entry), and how it ended. Same alert list, sound and
-// phone-notification settings as every other alert (the Alerts page).
+// Rings for Ai Happy's own paper calls while the page is open: a new call, 1R
+// reached (stop to cost), and how it ended. Same alert list, sound and
+// phone-notification settings as every other alert (the Alerts page). Ai Happy
+// is a paper forward test, so nothing here reads as a real-money instruction.
 
 import { useEffect, useRef } from "react";
 import { useAppStore, type AlertEntry } from "../../store/appStore";
 import { DEFAULT_ALERT_SECONDS, DEFAULT_ALERT_TONE, DEFAULT_ALERT_VOLUME, fireBrowserNotification, playAlertSound } from "../../utils/notify";
 import type { TradeLogEntry } from "../../utils/tradeLogCore";
 import { exitPriceFor } from "../../utils/tradeLogPnl";
+import { isPricedExit } from "../../utils/strategy/liveMonitor";
 import { happyKey, type HappySym } from "./useValidatedMarket";
 
 const NAME: Record<HappySym, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
 const SYMS: HappySym[] = ["CRUDEOIL", "NATURALGAS"];
 const rs = (n: number) => `₹${n.toFixed(2)}`;
 const ENDED: Record<string, string> = {
-  target3_hit: "🏆 T3 hit — full target",
+  target3_hit: "🏆 Target hit",
   stopped_after_t1: "✅ Out at T1 after T2",
-  stopped_breakeven: "😐 Out at entry after T1 — no loss",
+  stopped_breakeven: "😐 Back to cost after 1R",
   sl_hit: "🛑 Stop hit",
   closed_eod: "🔔 Closed at day end",
   closed_manual: "Closed by hand",
@@ -34,10 +36,12 @@ export function happyAlertFor(sym: HappySym, prev: Seen | undefined, last: Trade
   if (!prev || prev.id !== last.id) {
     // A call that synced in late (or already closed) is nothing to act on now.
     if (last.closed || now - last.openedAt > 10 * 60_000) return null;
-    return { ...base, id: `happy-${last.id}-open`, title: `😄 Ai Happy: BUY ${leg}`, detail: `Buy near ${rs(last.entry)} · Stop ${rs(last.stop)} · T1 ${rs(last.targets[0])}` };
+    const g = last.manage === "futures" ? last.signal : undefined;
+    const levels = g ? `futures stop ${g.stopU} · 1R ${g.targetsU[0]} → stop to cost · target ${g.targetsU[2]}` : `stop ${rs(last.stop)} · T1 ${rs(last.targets[0])}`;
+    return { ...base, id: `happy-${last.id}-open`, title: `😄 Ai Happy paper test: ${leg}`, detail: `Paper entry ${rs(last.entry)} · ${levels}` };
   }
-  if (!prev.closed && last.closed) return { ...base, id: `happy-${last.id}-end`, title: `${ENDED[last.status] ?? "Closed"} — Ai Happy ${leg}`, detail: `Bought at ${rs(last.entry)} · out at ${rs(exitPriceFor(last))}` };
-  if (!prev.t1 && last.targetsHit[0] && !last.closed) return { ...base, id: `happy-${last.id}-t1`, title: `🎯 T1 hit — Ai Happy ${leg}`, detail: `Book half now. Stop moves to your entry ${rs(last.entry)}: a no-loss trade.` };
+  if (!prev.closed && last.closed) return { ...base, id: `happy-${last.id}-end`, title: `${ENDED[last.status] ?? "Closed"} — Ai Happy ${leg}`, detail: `Paper entry ${rs(last.entry)} · out at ${isPricedExit(last) ? rs(exitPriceFor(last)) : "no live price (not scored)"}` };
+  if (!prev.t1 && last.targetsHit[0] && !last.closed) return { ...base, id: `happy-${last.id}-t1`, title: `🎯 ${last.manage === "futures" ? "1R reached" : "T1 hit"} — Ai Happy ${leg}`, detail: "Paper call: the stop moves to cost." };
   return null;
 }
 

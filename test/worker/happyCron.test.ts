@@ -270,6 +270,6 @@ test("no call without enough daily history for the daily trend (never a differen
   daily = daily.slice(-61); // 60 finished days + today's (never used)
   const env = { COMMODITY_KV: makeKv() } as never;
   const r = await runHappyCallCheck(env, when);
-  expect(r.join(" ")).toMatch(/Daily trend needs 130 daily candles of history — only 60 available/);
+  expect(r.join(" ")).toMatch(/Daily trend needs 90 daily candles of history — only 60 available/);
   expect(stored["HAPPY-CRUDEOIL"]).toBeUndefined();
 });

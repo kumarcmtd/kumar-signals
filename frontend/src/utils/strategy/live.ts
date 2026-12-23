@@ -187,6 +187,8 @@ interface Fired {
   at: number;
   atr: number;
   htf: number;
+  /** Daily candles the daily trend was read from (null = the older 30-minute window). */
+  dailyN: number | null;
   /** The indicators on the signal candle, kept with the call for its autopsy. */
   snap: EntrySnapshot;
 }
@@ -241,7 +243,7 @@ function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; s
       const fin = (n: number) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : null);
       const dir = s.side === "CE" ? 1 : -1;
       const snap: EntrySnapshot = { rsi: fin(x.rsi[i]), adx: fin(x.adx[i]), atr: fin(x.atr[i]), ext: x.atr[i] > 0 ? fin((dir * (x.close[i] - x.ema20[i])) / x.atr[i]) : null, vwapSide: Math.sign(x.close[i] - x.vwap[i]) || 0, volRatio: x.volAvg[i] > 0 ? fin(bars[i].v / x.volAvg[i]) : null, htf: x.htf[i] };
-      fired.push({ c, s, at, atr: x.atr[i], htf: x.htf[i], snap });
+      fired.push({ c, s, at, atr: x.atr[i], htf: x.htf[i], dailyN: HIGHER_TF[c.tf] === 1440 && input.daily !== undefined ? higher.bars.length : null, snap });
     }
   }
   return { fired, short, offSide };
@@ -383,7 +385,7 @@ export function liveDecision(input: LiveInput): LiveDecision {
       rr: pick.c.targetR,
       option: { strike: input.chain!.strike, premium: P!, delta: r2(delta), stop: opt!.stop, t1: opt!.t1, t2: opt!.t3 },
       reasons: pick.s.reasons,
-      higher: `${HIGHER_TF[pick.c.tf] === 1440 ? "Daily" : `${HIGHER_TF[pick.c.tf]}m`} trend ${pick.htf > 0 ? "up — agrees" : pick.htf < 0 ? "down — agrees" : "flat — not against"}`,
+      higher: `${HIGHER_TF[pick.c.tf] === 1440 ? "Daily" : `${HIGHER_TF[pick.c.tf]}m`} trend ${pick.htf > 0 ? "up — agrees" : pick.htf < 0 ? "down — agrees" : "flat — not against"}${pick.dailyN ? ` (from ${pick.dailyN} daily candles)` : ""}`,
       risks,
       levels: { futures: [t1, r2(pick.s.ref + dir * mid * R), pick.s.target], premium: [opt!.t1, opt!.t2, opt!.t3], t2Locks: !!pick.c.lockR },
       reward,

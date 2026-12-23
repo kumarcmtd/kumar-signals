@@ -1,9 +1,10 @@
 // The daily candles the live daily trend is read from (reality audit, 23 Dec 2026, fix 2).
 // The tested rule reads the daily trend (close and EMA20 against EMA50) from long history. Live used to
 // build it from 90 days of 30-minute candles -- about 62 sessions -- so its EMA50 still leaned on its
-// starting average and the trend read differently on 9% of 4-hour closes (11 tested CALL signals missed,
-// 3 extra). Now it comes from the server's daily history (about 270 calendar days, one contract), and with
-// too few sessions there is no call rather than a different trend.
+// starting average and the trend read differently on 9% of 4-hour closes (11 tested CALL signals missed).
+// Now it comes from the server's daily history: up to 270 calendar days, but of ONE futures contract, and
+// MCX lists each contract about six months before it expires, so the nearest contract usually has some
+// 105-125 sessions. With too few sessions there is no call rather than a different trend.
 
 import type { Candle } from "../../types";
 import type { Bar } from "./series";
@@ -12,11 +13,12 @@ const IST_MS = 5.5 * 3600_000;
 const DAY = 86_400_000;
 
 /**
- * Finished daily candles needed before the daily trend is read. With 130 sessions the EMA50's starting
- * average weighs under 2% (0.96^80); the live-window replay (scripts/audit/reality.ts, section C) measures
- * how often a shorter or longer window still disagrees with full history.
+ * Finished daily candles needed before the daily trend is read. 90 is what the nearest contract can
+ * still provide right after a roll; the EMA50's starting average then weighs about 20%, falling as the
+ * contract ages (under 10% at 110 sessions). The live-window replay (scripts/audit/fixcheck.ts,
+ * section 2) measures how often a window of this length still disagrees with full history.
  */
-export const MIN_DAILY_FOR_TREND = 130;
+export const MIN_DAILY_FOR_TREND = 90;
 
 /** One bar per IST day before today, keyed at 09:00 IST like the backtest's daily bars; null when no history was given. */
 export function dailyBarsFrom(daily: Candle[] | undefined, now: number): Bar[] | null {

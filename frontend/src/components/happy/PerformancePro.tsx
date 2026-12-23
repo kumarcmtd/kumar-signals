@@ -118,7 +118,7 @@ export function PerformancePro({ calls, regimeOf, strategyOf, now }: { calls: Au
   const curve = useMemo(() => equityCurve(list), [list]);
   const hs = proStats(happy);
   return (
-    <Fold title="📈 Performance dashboard" hint={`Ai Happy ${hs.closed} closed · ${hs.winPct === null ? "—" : `${hs.winPct}%`} · PF ${hs.pf ?? "—"}`}>
+    <Fold title="📈 Performance dashboard" hint={`Ai Happy ${hs.closed} closed · ${hs.winPct === null ? "—" : `${hs.winPct}%`} · PF ${hs.pf ?? "—"}${hs.unknown ? ` · ${hs.unknown} not scored (no exit price)` : ""}`}>
       <div className="flex flex-wrap gap-1">
         {(["happy", "all"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setScope(k)} className={`rounded-full px-2.5 py-1 text-[11px] font-black ${scope === k ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600"}`}>

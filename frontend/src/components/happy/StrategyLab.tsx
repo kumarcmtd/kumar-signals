@@ -48,7 +48,7 @@ function Autopsy() {
       ))}
       <div className="rounded-2xl bg-violet-50 p-2.5 text-[11px] font-semibold leading-snug text-violet-900">
         <p className="font-black">What Ai Happy does about it</p>
-        <p>• Only the one strategy that passed the audit may call (wide 2-ATR stop on 4-hour candles, out of the noise); everything else is NO TRADE.</p>
+        <p>• Only the one strategy that passed the quant re-audit (EMA momentum on 4-hour candles, CALL side, stop 1 ATR) makes calls — as a paper forward test; everything else is NO TRADE.</p>
         <p>• An option far dearer than the backtest paid (IV over 1.6× tested) is refused — entries in high-volatility spells lost the most in all of A–D.</p>
         <p>• One call at a time and no new call after two stop-losses in a day — going the same way again right after a stop never helped (for Natural Gas CALLs, A, it did worse).</p>
         <p>• Late entries and sideways markets were not the cause in this data, so they are shown, not used to block.</p>
@@ -103,7 +103,7 @@ function AddOns() {
     <div className="space-y-2">
       {(["CRUDEOIL", "NATURALGAS"] as const).map((sym) => (
         <div key={sym} className="space-y-1">
-          <p className="text-[12px] font-black text-slate-800">{sym === "CRUDEOIL" ? "🛢️ Crude Oil — the validated EMA-momentum 4h strategy" : "🔥 The same strategy run on Natural Gas (not validated there)"}</p>
+          <p className="text-[12px] font-black text-slate-800">{sym === "CRUDEOIL" ? "🛢️ Crude Oil — the EMA-momentum 4h strategy (paper forward test)" : "🔥 The same strategy run on Natural Gas (it did not pass there)"}</p>
           {PRO_FACTS[sym].variants.map((v) => (
             <div key={v.name} className="rounded-2xl bg-slate-50 p-2 text-[10.5px] leading-snug text-slate-700">
               <p className="text-[11.5px] font-black text-slate-800">

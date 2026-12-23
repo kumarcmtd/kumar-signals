@@ -50,7 +50,9 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
   // The daily trend is read from the long daily history, exactly as the server does (no call until it is in).
   const needsDaily = VALIDATED.some((c) => c.sym === sym && HIGHER_TF[c.tf] === 1440);
   const dailyQ = useCandles(sym, "1D");
-  const daily = !needsDaily ? undefined : dailyQ.data && "candles" in dailyQ.data && Array.isArray(dailyQ.data.candles) ? dailyQ.data.candles : dailyQ.isLoading ? null : [];
+  const dailyData = dailyQ.data;
+  const dailyLoading = dailyQ.isLoading;
+  const daily = useMemo(() => (!needsDaily ? undefined : dailyData && "candles" in dailyData && Array.isArray(dailyData.candles) ? dailyData.candles : dailyLoading ? null : []), [needsDaily, dailyData, dailyLoading]);
   const optionsQ = useOptionsAnalytics(sym);
   const options = optionsQ.data && !optionsQ.data.error ? optionsQ.data : undefined;
   const c5 = c5Q.data?.candles;

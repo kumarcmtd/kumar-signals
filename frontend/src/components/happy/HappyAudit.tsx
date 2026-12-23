@@ -85,7 +85,7 @@ function Live({ calls, since, ledgerOk, now }: { calls: AuditCall[]; since: numb
       <Table title="Crude vs Natural Gas" rows={breakdown(list, (c) => MARKET[c.sym].name)} />
       <Table title="CE vs PE" rows={breakdown(list, (c) => c.side)} />
       <p className="text-[10px] leading-snug text-slate-400">
-        {`Live paper calls, 1 lot each. Win = made money after estimated charges (₹150 Crude, ₹200 NG a lot); day-end and at-cost exits count with what they made. Calls "8+2" = 8 closed + 2 still running. `}
+        {`Live paper calls, 1 lot each. Win = made money after estimated charges (₹150 Crude, ₹200 NG a lot); day-end and at-cost exits count with what they made; an Ai Happy call closed with no real exit price is not scored. Calls "8+2" = 8 closed + 2 still running. `}
         {ledgerOk ? `Every closed call is kept for good in the server ledger${since ? ` (since ${new Date(since).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })})` : ""}; older calls come from each page's last 200.` : "The permanent ledger could not be read (app key?) — showing each page's last 200 calls only."}
       </p>
     </div>
@@ -135,7 +135,7 @@ function Backtest() {
         ) : (
           <>
             {VALIDATED.map((c) => (
-              <p key={`${c.sym}${c.id}${c.tf}`} className="mt-1 font-bold">{`✓ ${MARKET[c.sym].name}: ${STRATEGIES[c.id].name} on ${c.tf / 60}-hour candles — won ${c.outOfSample.winPct}% of ${c.outOfSample.calls} calls, avg ${signedRs(c.outOfSample.avgRs)} a call, profit factor ${c.outOfSample.pf} (${c.oosLabel ?? "out of sample"})${c.sides ? ` — ${c.sides.map((x) => (x === "CE" ? "CALL" : "PUT")).join(" and ")} only` : ""}. Paper trade first.`}</p>
+              <p key={`${c.sym}${c.id}${c.tf}`} className="mt-1 font-bold">{`✓ ${MARKET[c.sym].name}: ${STRATEGIES[c.id].name} on ${c.tf / 60}-hour candles — won ${c.outOfSample.winPct}% of ${c.outOfSample.calls} calls, avg ${signedRs(c.outOfSample.avgRs)} a call, profit factor ${c.outOfSample.pf} (${c.oosLabel ?? "out of sample"})${c.sides ? ` — ${c.sides.map((x) => (x === "CE" ? "CALL" : "PUT")).join(" and ")} only` : ""}. A paper forward test, not a real-money signal.`}</p>
             ))}
             <p className="mt-1 text-[11px]">{`${VALIDATED.map((c) => c.note).filter(Boolean).join(" ")} Natural Gas: no strategy qualified. These lines are from the latest audit (${AUDITED_ON}); the tables above are the first audit's.`}</p>
           </>

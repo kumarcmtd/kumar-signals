@@ -1,6 +1,6 @@
-// One market's Ai Happy answer after the strategy audit: a validated call with
-// every detail -- or NO TRADE – CONDITIONS NOT FAVOURABLE with the conditions
-// that are not met. A running call shows its progress on the price scale.
+// One market's Ai Happy answer after the strategy audit: a paper forward-test
+// call with every detail -- or NO TRADE – CONDITIONS NOT FAVOURABLE with the
+// conditions that are not met. A running call shows its progress on the price scale.
 
 import { Link } from "react-router-dom";
 import type { ValidatedMarket } from "../../hooks/happy/useValidatedMarket";
@@ -8,6 +8,7 @@ import type { Check, LiveSignal } from "../../utils/strategy/live";
 import { PriceScale } from "../CallCardKit";
 import { inr, LOT, MARKET, signedRs, type HappySym } from "./happyStyle";
 import { RiskPlanBox } from "./RiskPlanBox";
+import { REALITY } from "../../utils/audit/realityFacts";
 
 const istTime = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const LOOK = {
@@ -52,7 +53,7 @@ function SignalBody({ sym, s }: { sym: HappySym; s: LiveSignal }) {
     <>
       <p className="text-[12.5px] font-bold">{`${s.strategy} · ${s.tf}-min candles · ${s.side === "CE" ? "Bullish" : "Bearish"} · ${istTime(s.at)} IST`}</p>
       <div className="grid grid-cols-4 gap-1.5">
-        <Cell k="Buy at" v={inr(o.premium)} soft={soft} />
+        <Cell k="Paper entry" v={inr(o.premium)} soft={soft} />
         <Cell k="Stop" v={inr(o.stop)} soft={soft} />
         <Cell k="T1" v={inr(o.t1)} soft={soft} />
         <Cell k="T2" v={inr(o.t2)} soft={soft} />
@@ -66,8 +67,9 @@ function SignalBody({ sym, s }: { sym: HappySym; s: LiveSignal }) {
         <p className="opacity-90">{`Option ${o.strike} ${s.side}; premium levels are estimates (delta ${o.delta}).`}</p>
       </div>
       <div className="rounded-2xl bg-white/90 p-2 text-slate-800">
-        <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Confidence — from tests it was never tuned on</p>
+        <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Backtest record — modelled option prices, not a forecast</p>
         <p className="text-[12.5px] font-black">{`Won ${ev.winPct}% of ${ev.calls} calls (${s.config.oosLabel ?? "out of sample"}) · avg ${signedRs(ev.avgRs)} a call after costs · profit factor ${ev.pf}`}</p>
+        <p className="text-[11px] font-semibold text-slate-600">{`Random-timing p = ${REALITY.randomTiming.p} — not significant once all ${REALITY.reproduced.versions[0]} versions tried are counted. With MCX's exact expiry dates: PF ${REALITY.exactExpiry.pf}.`}</p>
       </div>
       <ul className="space-y-0.5 text-[11.5px] font-semibold leading-snug">
         {[...s.reasons, s.higher].map((r) => (
@@ -119,15 +121,19 @@ export function ValidatedCard({ sym, m }: { sym: HappySym; m: ValidatedMarket })
           <div className="text-slate-800">
             <PriceScale entry={run} current={live} className="" />
           </div>
-          <p className="text-[11.5px] font-semibold">Close it 15 min before the MCX bell (the tested exit), or earlier at the stop. At T1 the stop moves to cost.</p>
+          {run.manage === "futures" && run.signal ? (
+            <p className="text-[11.5px] font-semibold">{`Paper-tracked with the tested exits on the futures: stop ${inr(run.signal.stopU, dec)} · 1R ${inr(run.signal.targetsU[0], dec)} → stop to cost${run.targetsHit[0] ? " (reached — stop now at cost)" : ""} · target ${inr(run.signal.targetsU[2], dec)} · closed 15 min before the MCX bell at the live premium.`}</p>
+          ) : (
+            <p className="text-[11.5px] font-semibold">Close it 15 min before the MCX bell (the tested exit), or earlier at the stop. At T1 the stop moves to cost.</p>
+          )}
         </>
       ) : signal ? (
         <>
           <h2 className="text-[29px] font-black leading-none tracking-tight">
-            {`BUY ${signal.option!.strike} ${signal.side}`}
-            <span className="ml-2 rounded-full bg-white px-2 py-0.5 align-middle text-[11px] font-black text-amber-700">PAPER</span>
+            {`${signal.option!.strike} ${signal.side}`}
+            <span className="ml-2 rounded-full bg-white px-2 py-0.5 align-middle text-[11px] font-black text-amber-700">PAPER TEST</span>
           </h2>
-          <p className="text-[11.5px] font-bold">Validated on 10 years of history, now proving itself live — paper-trade it first.</p>
+          <p className="text-[11.5px] font-bold">Paper forward test — not a real-money signal. It passed the 10-year backtest audit, but its edge is thin; only these live paper calls can show whether it is real.</p>
           <SignalBody sym={sym} s={signal} />
         </>
       ) : (

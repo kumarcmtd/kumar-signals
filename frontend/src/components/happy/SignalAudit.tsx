@@ -24,7 +24,7 @@ function Side({ k, s }: { k: string; s: SideScore }) {
     <div className="rounded-2xl bg-slate-50 px-2 py-1.5 text-center">
       <p className="text-[9.5px] font-black uppercase text-slate-500">{k}</p>
       <p className="text-[14px] font-black text-slate-800">{s.winPct === null ? "—" : `${s.winPct}%`}</p>
-      <p className="text-[10px] font-bold text-slate-500">{`${s.wins} won of ${s.closed} closed${s.signals > s.closed ? ` · ${s.signals - s.closed} running` : ""}`}</p>
+      <p className="text-[10px] font-bold text-slate-500">{`${s.wins} won of ${s.closed} closed${s.signals - s.closed - s.unknown > 0 ? ` · ${s.signals - s.closed - s.unknown} running` : ""}${s.unknown ? ` · ${s.unknown} no exit price (not scored)` : ""}`}</p>
       <p className={`text-[11px] font-black ${s.netRs >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{s.closed ? signedRs(s.netRs) : "—"}</p>
     </div>
   );

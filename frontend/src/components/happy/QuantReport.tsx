@@ -4,6 +4,7 @@
 // check, the loss autopsy and the data checks. Backtest facts only.
 
 import { QUANT, QUANT_RUN, type QCell, type QMarket } from "../../utils/audit/quantFacts";
+import { REALITY } from "../../utils/audit/realityFacts";
 import { STRATEGIES, type StrategyId } from "../../utils/strategy/strategies";
 import { MARKET, signedRs, type HappySym } from "./happyStyle";
 
@@ -71,8 +72,9 @@ function Market({ sym }: { sym: HappySym }) {
           <p>{`By year: ${a.years.map(([y, n, net]) => `${y} ${signedRs(net)} (${n})`).join(" · ")}`}</p>
           <p>{`Trend market: PF ${a.trend.pf} (${a.trend.n}) · sideways: PF ${a.sideways.pf} (${a.sideways.n})`}</p>
           <p>{`Costs & slippage (2023–26 net): ${a.stress.map(([k, v]) => `${k} ${signedRs(v)}`).join(" · ")}`}</p>
-          <p>{`Bootstrap 5th percentile of the mean call: ${signedRs(a.lower5 ?? 0)} · random-timing p = ${a.p_}`}</p>
-          <p className="font-bold text-amber-800">Weak spots: 2017–20 made only ₹70 a call; most later profit came in 2022 and 2026; the confidence bound is just above zero. A paper call until live results back it.</p>
+          <p>{`Bootstrap 5th percentile of the mean call: ${signedRs(a.lower5 ?? 0)} · random-timing p = ${REALITY.randomTiming.p} with ${REALITY.randomTiming.runs.toLocaleString("en-IN")} runs (this run's 200 could not go below ${a.p_}) — not significant once all ${m.cells.length} versions tried are counted (that needs p ≤ ${REALITY.randomTiming.bonferroni192})`}</p>
+          <p>{`Reality audit (${REALITY.date}): an independent re-implementation matched all ${REALITY.reproduced.crudeCall[0]} CALL trades; with MCX's exact expiry dates 2023–26 falls to ${REALITY.exactExpiry.calls} calls, PF ${REALITY.exactExpiry.pf}, ${signedRs(REALITY.exactExpiry.netRs)}; the best 10 calls made ${Math.round(REALITY.best10Share * 100)}% of the 10-year net.`}</p>
+          <p className="font-bold text-amber-800">Weak spots: 2017–20 made only ₹70 a call; most profit came in 2022 and 2026; the confidence bound is just above zero. A paper forward test — not a real-money signal.</p>
         </div>
       )}
       {m.validated && (

@@ -3,7 +3,8 @@ import { configTag, liveMonitor, liveNetRs } from "../utils/strategy/liveMonitor
 import { VALIDATED } from "../utils/strategy/validated";
 import type { TradeLogEntry } from "../utils/tradeLogCore";
 
-const c = VALIDATED[0];
+// The older rule (profit factor / drawdown), as used by a setting without calibrated bounds.
+const c = { ...VALIDATED[0], monitor: undefined };
 const tag = configTag(c);
 let n = 0;
 /** A closed CALL bought at 150 and sold at `exit` (live premiums), from this setting unless told otherwise. */

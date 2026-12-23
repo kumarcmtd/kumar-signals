@@ -11,6 +11,7 @@ import type { TradeLogEntry } from "../tradeLogCore";
 import { pageOfKey } from "../callMarks";
 import { rupeesFor, symbolForKey } from "../aiEdgeEngine";
 import { EST_COST_RS } from "../pageReport";
+import { isPricedExit } from "../strategy/liveMonitor";
 import { verifiedEntryIds } from "../dedupeTradeLog";
 
 export type AuditSym = "CRUDEOIL" | "NATURALGAS";
@@ -81,7 +82,9 @@ export function collectCalls(archived: ArchivedEntry[], logs: Record<string, Tra
         openedAt: e.openedAt,
         closedAt: e.closedAt,
         state,
-        netRs: state === "active" ? null : rupeesFor(e, sym) - EST_COST_RS[sym],
+        // Ai Happy calls closed with no real exit price are left out of the scores (reality audit fix 7);
+        // other pages keep their own booking.
+        netRs: state === "active" || (key.startsWith("HAPPY-") && !isPricedExit(e)) ? null : rupeesFor(e, sym) - EST_COST_RS[sym],
         archived: a,
       });
     }
@@ -96,6 +99,8 @@ export interface AuditStats {
   stop: number;
   other: number;
   closed: number;
+  /** Closed with no real exit price (Ai Happy only): not scored. */
+  unknown: number;
   wins: number;
   /** Wins out of closed calls, % (null with nothing closed). */
   winPct: number | null;
@@ -127,6 +132,7 @@ export function statsOf(calls: AuditCall[]): AuditStats {
     stop: calls.filter((c) => c.state === "stop").length,
     other: calls.filter((c) => c.state === "other").length,
     closed: closed.length,
+    unknown: calls.filter((c) => c.state !== "active" && c.netRs === null).length,
     wins: wins.length,
     winPct: closed.length ? Math.round((wins.length / closed.length) * 100) : null,
     netRs: Math.round(net),

@@ -161,7 +161,7 @@ async function main() {
     const dayT = dayC.map((c) => Date.parse(c.date));
     type V = { agree: number; missed: number; extra: number; flips: number; htfDiff: number; short: number; missedAt: string[] };
     const mk = (): V => ({ agree: 0, missed: 0, extra: 0, flips: 0, htfDiff: 0, short: 0, missedAt: [] });
-    const v: Record<"old" | "new" | "min", V> = { old: mk(), new: mk(), min: mk() };
+    const v: Record<"old" | "new" | "typ" | "min", V> = { old: mk(), new: mk(), typ: mk(), min: mk() };
     let checked = 0;
     for (let i = 0; i < x240.bars.length; i++) {
       const T = ends[i];
@@ -177,10 +177,13 @@ async function main() {
       checked++;
       const a = STRATEGIES.ema_momentum.fn(x240, i, P);
       const upto = lowerBound(dayT, now);
-      const variants: ["old" | "new" | "min", ReturnType<typeof higherBars>][] = [
+      // The server's daily history covers one contract: about 105-125 sessions (MCX lists a contract ~6 months ahead).
+      const last = (k: number) => dayC.slice(Math.max(0, upto - k - 1), upto);
+      const variants: ["old" | "new" | "typ" | "min", ReturnType<typeof higherBars>][] = [
         ["old", higherBars({ c5, c30, now }, 240)],
         ["new", higherBars({ c5, c30, daily: dayC.slice(lowerBound(dayT, now - 270 * DAY), upto), now }, 240)],
-        ["min", higherBars({ c5, c30, daily: dayC.slice(Math.max(0, upto - MIN_DAILY_FOR_TREND - 1), upto), now }, 240)],
+        ["typ", higherBars({ c5, c30, daily: last(110), now }, 240)],
+        ["min", higherBars({ c5, c30, daily: last(MIN_DAILY_FOR_TREND), now }, 240)],
       ];
       for (const [name, h] of variants) {
         const r = v[name];
@@ -203,8 +206,9 @@ async function main() {
     say();
     const row = (label: string, r: V) => say(`- ${label}: ${r.agree} of ${checked} agree; ${r.missed} signals missed, ${r.extra} extra, ${r.flips} side flips; daily trend different on ${r.htfDiff} (${pct(r.htfDiff, checked)}); no call for lack of history ${r.short}.${r.missedAt.length ? ` Missed CALLs: ${r.missedAt.slice(0, 15).join(", ")}` : ""}`);
     row("Before (90 days of 30-minute candles)", v.old);
-    row("Now (the server's 270-day daily history)", v.new);
-    row(`Shortest allowed (exactly ${MIN_DAILY_FOR_TREND} daily candles)`, v.min);
+    row("A full 270 days of daily candles (more than one contract can give)", v.new);
+    row("110 daily candles (a typical nearest contract)", v.typ);
+    row(`Shortest allowed (exactly ${MIN_DAILY_FOR_TREND} daily candles, right after a roll)`, v.min);
     say();
     out.dailyTrend = { checked, ...v };
     log("2 done");

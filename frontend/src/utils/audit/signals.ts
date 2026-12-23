@@ -10,6 +10,8 @@ import type { ArchivedEntry } from "./performance";
 import { rupeesFor } from "../aiEdgeEngine";
 import { EST_COST_RS } from "../pageReport";
 import { verifiedEntryIds } from "../dedupeTradeLog";
+import { isPricedExit } from "../strategy/liveMonitor";
+import { spreadPct } from "../strategy/quotes";
 
 export type Outcome = "ACTIVE" | "SL HIT" | "T1 → COST" | "T2 → T1 STOP" | "T3 HIT" | "DAY END" | "CLOSED BY HAND";
 type Sym = "CRUDEOIL" | "NATURALGAS";
@@ -36,9 +38,14 @@ export interface SignalRow {
   stopU: number | null;
   targetsU: [number, number, number] | null;
   outcome: Outcome;
-  /** One lot, after estimated charges; null while running. */
+  /** One lot, after estimated charges; null while running or when the exit had no real price. */
   netRs: number | null;
   exitPrice: number | null;
+  /** Closed with no real exit premium (a day-end close with no quote, an expired strike swept): left out of every score. */
+  unknownExit: boolean;
+  /** Quotes kept with the call: spread at entry (%), and the real entry premium against the backtest model's. */
+  spreadIn: number | null;
+  modelIn: number | null;
   paper: boolean;
   archived: boolean;
 }
@@ -80,8 +87,11 @@ function rowOf(key: string, sym: Sym, e: TradeLogEntry, archived: boolean): Sign
     stopU: s?.stopU ?? null,
     targetsU: s?.targetsU ?? null,
     outcome: OUTCOME[e.status] ?? "ACTIVE",
-    netRs: e.closed ? Math.round(rupeesFor(e, sym) - EST_COST_RS[sym]) : null,
+    netRs: e.closed && isPricedExit(e) ? Math.round(rupeesFor(e, sym) - EST_COST_RS[sym]) : null,
     exitPrice: e.exitPrice ?? null,
+    unknownExit: e.closed && !isPricedExit(e),
+    spreadIn: spreadPct(s?.quoteIn?.bid, s?.quoteIn?.ask),
+    modelIn: s?.quoteIn?.modelPremium ?? null,
     paper: e.practice !== false,
     archived,
   };
@@ -110,6 +120,8 @@ export function happySignals(archived: ArchivedEntry[], logs: Record<string, Tra
 export interface SideScore {
   signals: number;
   closed: number;
+  /** Closed with no real exit price: not scored. */
+  unknown: number;
   wins: number;
   winPct: number | null;
   netRs: number;
@@ -121,7 +133,7 @@ export function sideScores(rows: SignalRow[]): Record<"CALL" | "PUT", SideScore>
     const all = rows.filter((r) => r.kind === kind);
     const closed = all.filter((r) => r.netRs !== null);
     const wins = closed.filter((r) => r.netRs! > 0).length;
-    return { signals: all.length, closed: closed.length, wins, winPct: closed.length ? Math.round((wins / closed.length) * 100) : null, netRs: closed.reduce((a, r) => a + r.netRs!, 0) };
+    return { signals: all.length, closed: closed.length, unknown: all.filter((r) => r.unknownExit).length, wins, winPct: closed.length ? Math.round((wins / closed.length) * 100) : null, netRs: closed.reduce((a, r) => a + r.netRs!, 0) };
   };
   return { CALL: score("CALL"), PUT: score("PUT") };
 }
