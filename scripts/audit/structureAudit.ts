@@ -195,6 +195,24 @@ async function main() {
   say();
   say(`New engine: early ${sn.early} (entry available ${sn.entry}), late ${sn.late}, watched only ${sn.watch}, missed ${sn.missed}. Old: early ${so.early} (entry ${so.entry}), late ${so.late}, watched ${so.watch}, missed ${so.missed}.`);
   say();
+  // Move by move on the same events: which engine was early, and by how much when both were.
+  const cross = { both: 0, newOnly: 0, oldOnly: 0, neither: 0, medianDeltaMin: null as number | null };
+  const deltas: number[] = [];
+  rowsNew.forEach((a, i) => {
+    const b = rowsOld[i];
+    const ea = a.status === "early";
+    const eb = b.status === "early";
+    if (ea && eb) {
+      cross.both++;
+      deltas.push(Math.round((a.firstConf!.at - b.firstConf!.at) / MIN));
+    } else if (ea) cross.newOnly++;
+    else if (eb) cross.oldOnly++;
+    else cross.neither++;
+  });
+  deltas.sort((x, y) => x - y);
+  cross.medianDeltaMin = deltas.length ? deltas[Math.floor(deltas.length / 2)] : null;
+  say(`Move by move (same ${events.length} moves): early by both ${cross.both} · ONLY the new engine ${cross.newOnly} (newly caught early) · only the old radar ${cross.oldOnly} · neither ${cross.neither}. When both were early, the new engine confirmed a median ${cross.medianDeltaMin === null ? "—" : `${Math.abs(cross.medianDeltaMin)} min ${cross.medianDeltaMin > 0 ? "later" : cross.medianDeltaMin < 0 ? "earlier" : "(same time)"}`}.`);
+  say();
   const lag = (r: Reading | null, e: MoveEvent) => (r ? Math.round((r.at - e.startT) / MIN) : "");
   for (const x of rowsNew) say(`EROW|${x.ev.dir === 1 ? "rally" : "selloff"}|${istText(x.ev.startT)}|${x.firstConf?.tf ?? x.firstWatch?.tf ?? ""}|${x.mfeAtr}|${x.mfePct}|${lag(x.firstWatch, x.ev)}|${lag(x.firstConf, x.ev)}|${x.status}|${x.entry ? "yes" : "no"}|${x.why}`);
   log("autopsy done");
@@ -203,7 +221,7 @@ async function main() {
   const state = stateLookup(bars5);
   const regime = regimeByDay(dailyBars(bars5));
   const trade = tradeCells({ sym: SYM, m, news, periods: PERIODS, sealed: SEALED, bars5, releases: L.releases, state, regime, say, log, ev });
-  const blob = JSON.stringify({ sym: SYM, to: TO, sealed: SEALED, synthetic: SYNTH, sessions, events: events.length, detNew, detOld, rndNew, rndOld, chance: chance.rate, watchHit: hw.rate, watchPerSession: Math.round((watchNew.length / sessions) * 10) / 10, hitRows, whyNew: sn.why, whyOld: so.why, trade });
+  const blob = JSON.stringify({ sym: SYM, to: TO, sealed: SEALED, synthetic: SYNTH, sessions, events: events.length, detNew, detOld, rndNew, rndOld, chance: chance.rate, watchHit: hw.rate, watchPerSession: Math.round((watchNew.length / sessions) * 10) / 10, hitRows, whyNew: sn.why, whyOld: so.why, cross, trade });
   const parts = Math.ceil(blob.length / 16_000);
   for (let k = 0; k < parts; k++) say(`SJSON|${k + 1}|${parts}|${blob.slice(k * 16_000, (k + 1) * 16_000)}`);
   log("done");
