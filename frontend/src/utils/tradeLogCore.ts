@@ -1,5 +1,6 @@
 import type { OptionsAnalytics } from "../types";
 import type { Decision6 } from "./timeframeEngine";
+import type { QuoteSnap, QuoteStats } from "./strategy/quotes";
 import { dedupeOverlappingEntries } from "./dedupeTradeLog";
 import { isTradingWeekday, istParts, mcxCloseInstant } from "./mcxSession";
 
@@ -81,7 +82,10 @@ export interface TradeLogEntry {
   // "hold": a call whose rules keep the ORIGINAL stop and hold to the session
   // close (Ai20-20 v3's opening drive) -- targets are profit marks only, the
   // stop never moves and T3 does not close it. Absent = the usual steps.
-  manage?: "hold";
+  // "futures": an Ai Happy call tracked on the FUTURES with its tested exits
+  // (strategy/futuresExit.ts, run by the server); the premium steps below
+  // never move or close it.
+  manage?: "hold" | "futures";
   // A practice (paper) call: tracked and alerted like any other, but from a
   // setup that has not proven itself -- no real money is suggested for it.
   practice?: boolean;
@@ -115,6 +119,16 @@ export interface SignalMeta {
   entry?: { rsi: number | null; adx: number | null; atr: number | null; ext: number | null; vwapSide: number; volRatio: number | null; htf: number; iv: number | null; delta: number | null; gamma: number | null; thetaSession: number | null; vega: number | null };
   /** How the premium levels were worked out. */
   pricing?: string;
+  /** Futures price when the call was made: a futures-tracked call's stop moves here at 1R. */
+  entryU?: number;
+  /** Live quotes at entry and at exit, and the spread over the tracker's checks (strategy/quotes.ts). */
+  quoteIn?: QuoteSnap | null;
+  quoteOut?: QuoteSnap | null;
+  quotes?: QuoteStats;
+  /** When the futures exit rule fired (the close is at the first live premium after it). */
+  exitRuleAt?: number;
+  /** The write was confirmed after the signal's 15-minute life: recorded, never pushed as a fresh call. */
+  late?: boolean;
 }
 
 // Every page's own trade log is a rolling window capped at this many entries
@@ -180,7 +194,8 @@ export function openNewEntry(proj: ProjLike, now: number, meta?: TradeLogEntry["
 // stop are booked at the true fill, not flattered. Returns the SAME object
 // reference when nothing changed, so callers can skip a write.
 export function advanceOpenEntry(entry: TradeLogEntry, liveLtp: number | null, now: number): TradeLogEntry {
-  if (entry.closed || liveLtp === null) return entry;
+  // A futures-tracked Ai Happy call is moved only by its tested futures exits (server side).
+  if (entry.closed || liveLtp === null || entry.manage === "futures") return entry;
 
   const priorAbove = entry.targetAboveState ?? entry.targetsHit;
   const aboveNow: [boolean, boolean, boolean] = [liveLtp >= entry.targets[0], liveLtp >= entry.targets[1], liveLtp >= entry.targets[2]];

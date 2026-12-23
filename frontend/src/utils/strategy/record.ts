@@ -1,13 +1,15 @@
-// How a validated signal becomes Ai Happy's recorded call -- the same on the
+// How a tested signal becomes Ai Happy's recorded call -- the same on the
 // server (src/happyCron.ts, which records it) and in the app (which shows it).
-// Every call is a PAPER call for now: validated on history, proving itself
-// live before any real money is suggested.
+// Every call is a PAPER forward test: the strategy passed the backtest audit,
+// but its edge is thin, so it is not a real-money signal (reality audit).
+// New calls are tracked on the futures with their tested exits (futuresExit.ts).
 
 import type { OptionsAnalytics } from "../../types";
 import { openNewEntry, type TradeLogEntry } from "../tradeLogCore";
 import type { ChainLive, LiveSignal } from "./live";
 import { liveChain } from "./liveChain";
 import { configTag } from "./liveMonitor";
+import type { FuturesPlan } from "./futuresExit";
 
 export const happyKey = (sym: "CRUDEOIL" | "NATURALGAS") => `HAPPY-${sym}`;
 
@@ -70,6 +72,8 @@ export function happyEntry(s: LiveSignal, now: number): TradeLogEntry | null {
   return {
     ...e,
     practice: true,
+    // Tracked by its tested futures exits (needs the futures price at entry); the premium steps never move it.
+    ...(typeof s.entryU === "number" && s.entryU > 0 ? { manage: "futures" as const } : {}),
     signal: {
       strategy: s.strategy,
       tf: s.tf,
@@ -86,6 +90,15 @@ export function happyEntry(s: LiveSignal, now: number): TradeLogEntry | null {
       config: configTag(s.config),
       ...(s.snapshot ? { entry: s.snapshot } : {}),
       pricing: s.pricing?.method === "black76" ? `Black-76 · IV ${s.pricing.iv}% · ${s.pricing.sessionsLeft} sessions left` : "delta estimate",
+      ...(typeof s.entryU === "number" ? { entryU: s.entryU } : {}),
+      ...(s.quote ? { quoteIn: s.quote } : {}),
     },
   };
+}
+
+/** The futures plan of a futures-tracked call, from what it recorded; null for any other entry. */
+export function futuresPlanOf(e: TradeLogEntry): FuturesPlan | null {
+  const g = e.signal;
+  if (e.manage !== "futures" || !g || typeof g.entryU !== "number" || !g.targetsU) return null;
+  return { side: e.optSide, entryU: g.entryU, stopU: g.stopU, oneRU: g.targetsU[0], targetU: g.targetsU[2], openedAt: e.openedAt };
 }

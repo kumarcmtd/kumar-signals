@@ -3,9 +3,12 @@
 
 import { lastMcxClose, mcxSessionAt } from "../frontend/src/utils/mcxSession";
 import { advanceOpenEntry, closeRunningAtSessionEnd, runningBeforeClose, symbolOfTradeLogKey, TRADE_LOG_SYMBOLS, type TradeLogEntry } from "../frontend/src/utils/tradeLogCore";
-import { cachePut, type Env, type Symbol } from "./env";
+import { cachePut, type Candle, type Env, type Symbol } from "./env";
 import { computeOptionsAnalytics } from "./optionsAnalytics";
 import { loadOpenTrades, migrateTradeLogs, saveCronResult } from "./tradeLogStore";
+import { legQuote, trackFuturesCall } from "./happyTrack";
+import { getCandlesForTF } from "./signals";
+import { getNearestFuture } from "./upstox";
 
 // ---- Server-side trade-log advancement (Cron) ----
 // The browser only advances/closes trades while a tab is open (see
@@ -64,11 +67,35 @@ async function advanceOpenTradesForSymbol(
   }
 
   let changed = false;
+  // Futures candles for futures-tracked Ai Happy calls: fetched once per symbol, only when one is open.
+  let fut5: Candle[] | null | undefined;
+  const futures5 = async (): Promise<Candle[] | null> => {
+    if (fut5 !== undefined) return fut5;
+    try {
+      const fut = await getNearestFuture(token, symbol);
+      const c = fut ? await getCandlesForTF(env, token, fut, "5") : null;
+      fut5 = c && !("error" in c) ? c : null;
+    } catch {
+      fut5 = null;
+    }
+    return fut5;
+  };
   for (const [key, entries] of Object.entries(logs)) {
     if (symbolOfTradeLogKey(key) !== symbol) continue;
     const last = entries[entries.length - 1];
     if (!last || last.closed) continue;
     counts.opensChecked += 1;
+
+    if (last.manage === "futures") {
+      // Tested exits on the futures (stop, 1R -> cost, target, 15 min before the close), closed at the live premium.
+      const tracked = trackFuturesCall(last, await futures5(), legQuote(analytics, last.strike, last.optSide), analytics.expiry, now);
+      if (tracked !== last) {
+        logs[key] = [...entries.slice(0, -1), tracked];
+        counts.advanced += 1;
+        changed = true;
+      }
+      continue;
+    }
 
     const ltp = ltpByStrikeSide.get(`${last.strike}-${last.optSide}`) ?? null;
     if (ltp !== null) {

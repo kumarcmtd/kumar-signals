@@ -3,10 +3,10 @@
 // someone having the page open. It runs the SAME pure filter the page shows
 // (frontend/src/utils/strategy/live.ts) only in the 15 minutes after a
 // candle of a validated timeframe closes, records the call under
-// HAPPY-<symbol> (a paper call), and the trade-log cron then follows it to
-// target / stop / day end; the ledger keeps it for good.
+// HAPPY-<symbol> (a paper forward test), and the trade-log cron then follows
+// it with its tested futures exits (src/happyTrack.ts); the ledger keeps it.
 
-import { liveDecision, SIGNAL_LIFE_MIN } from "../frontend/src/utils/strategy/live";
+import { HIGHER_TF, liveDecision, SIGNAL_LIFE_MIN } from "../frontend/src/utils/strategy/live";
 import { VALIDATED } from "../frontend/src/utils/strategy/validated";
 import { configTag, liveMonitor } from "../frontend/src/utils/strategy/liveMonitor";
 import { atmLegs, daysToExpiryOf, happyEntry, happyKey, stopsToday } from "../frontend/src/utils/strategy/record";
@@ -47,7 +47,7 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
     try {
       // First, finish a call whose write or push did not go through on an earlier tick.
       const pending = await readPending(env, sym);
-      if (pending && needsWork(pending, now)) say(`retrying ${pending.entry.strike} ${pending.entry.optSide}: ${await settle(env, pending, (t, b) => sendTo(env, t, b), runId)}`);
+      if (pending && needsWork(pending, now)) say(`retrying ${pending.entry.strike} ${pending.entry.optSide}: ${await settle(env, pending, (t, b) => sendTo(env, t, b), runId, now)}`);
       const configs = VALIDATED.filter((c) => c.sym === sym);
       if (!configs.some((c) => justClosed(c.tf, now))) {
         say("no validated timeframe closed in the last 15 min.");
@@ -64,6 +64,9 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         continue;
       }
       const c30 = configs.some((c) => c.tf >= 30) ? await getHistorical30mCandles(env, token, fut.instrument_key, GAP_STUDY_DAYS) : undefined;
+      // The daily trend is read from the long daily history (cached per day); a failed fetch gives none -> no call.
+      const dailyRes = configs.some((c) => HIGHER_TF[c.tf] === 1440) ? await getCandlesForTF(env, token, fut, "1D").catch(() => ({ error: "daily history failed" })) : undefined;
+      const daily = dailyRes === undefined ? undefined : "error" in dailyRes ? [] : dailyRes;
       const optionsResult = await computeOptionsAnalytics(env, token, sym as Symbol);
       const options = "error" in optionsResult ? undefined : optionsResult;
       const key = happyKey(sym);
@@ -76,6 +79,7 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         now,
         c5,
         c30,
+        daily,
         marketOpen: true,
         minutesToClose: session.isOpen ? session.closeMin - session.minutes : null,
         event: ev ? { name: ev.name, minutesAway: ev.minutesAway, minutesSince: ev.minutesSince } : null,
@@ -114,7 +118,7 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         say("signal found, but another run holds it or the pending record could not be saved -- left alone so it cannot repeat.");
         continue;
       }
-      say(`${entry.strike} ${entry.optSide} @ Rs ${entry.entry} -- ${await settle(env, p, (t, b) => sendTo(env, t, b), runId)}`);
+      say(`${entry.strike} ${entry.optSide} @ Rs ${entry.entry} -- ${await settle(env, p, (t, b) => sendTo(env, t, b), runId, now)}`);
     } catch (e: any) {
       say(`check failed (${e?.message ?? "error"}).`);
     }
@@ -125,12 +129,12 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
 /** The push for a new call, built once and kept with the pending record (so a retry sends the same words). */
 function callMessage(sym: Sym, e: TradeLogEntry, s: Parameters<typeof happyEntry>[0]): { title: string; body: string } {
   const ev = s.config.outOfSample;
-  const title = `😊 Ai Happy (paper): BUY ${sym === "CRUDEOIL" ? "Crude" : "NG"} ${e.strike} ${e.optSide} @ Rs ${e.entry}`;
+  const title = `😊 Ai Happy paper test: ${sym === "CRUDEOIL" ? "Crude" : "NG"} ${e.strike} ${e.optSide} @ Rs ${e.entry}`;
   const body = [
     `${s.strategy} on ${s.tf}-minute candles · ${s.higher}.`,
-    `${s.config.exitNote} Stop Rs ${e.stop} (futures ${s.stop}). T1 Rs ${e.targets[0]} -> stop to cost.`,
-    `Tested ${s.config.oosLabel ?? "out of sample"}: won ${ev.winPct}% of ${ev.calls} calls, avg Rs ${ev.avgRs} a call after costs. Option prices in the test were modelled.`,
-    "PAPER TRADE: validated on history, now proving itself live. Not a promise.",
+    `${s.config.exitNote} Futures stop ${s.stop}, 1R ${s.t1} -> stop to cost, target ${s.t2}.`,
+    `Backtest ${s.config.oosLabel ?? "out of sample"}: won ${ev.winPct}% of ${ev.calls} calls, avg Rs ${ev.avgRs} a call after costs, with modelled option prices.`,
+    "PAPER FORWARD TEST, not a real-money signal: the backtest edge is thin and not significant once every version tried is counted.",
   ].join("\n");
   return { title, body };
 }

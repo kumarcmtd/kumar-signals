@@ -22,12 +22,15 @@ vi.mock("../../src/tradeLogStore", () => ({
 }));
 let c5: Candle[] = [];
 let c30: Candle[] = [];
-vi.mock("../../src/signals", () => ({ getCandlesForTF: async () => c5 }));
+let daily: Candle[] = [];
+vi.mock("../../src/signals", () => ({ getCandlesForTF: async (_e: unknown, _t: unknown, _f: unknown, tf: string) => (tf === "1D" ? daily : c5) }));
 vi.mock("../../src/gapStudy", () => ({ getHistorical30mCandles: async () => c30, GAP_STUDY_DAYS: 90 }));
 vi.mock("../../src/upstox", () => ({ getNearestFuture: async () => ({ instrument_key: "MCX_FO|1", trading_symbol: "CRUDEOIL FUT" }) }));
 const chain = (px: number) => {
   const atm = Math.round(px / 50) * 50;
-  return { symbol: "CRUDEOIL", atmStrike: atm, spot: px, expiry: "2027-03-16", rows: [{ strike: atm, call: { ltp: 180, delta: 0.5, oi: 4000, volume: 900, iv: 0.35 }, put: { ltp: 175, delta: -0.5, oi: 4000, volume: 900, iv: 0.35 } }] };
+  // Expiry a month after the latest candle, so the walk's later dates are never on expiry day.
+  const expiry = c5.length ? new Date(Date.parse(c5[c5.length - 1].date) + 30 * 86_400_000).toISOString().slice(0, 10) : "2027-03-16";
+  return { symbol: "CRUDEOIL", atmStrike: atm, spot: px, expiry, rows: [{ strike: atm, call: { ltp: 180, delta: 0.5, oi: 4000, volume: 900, iv: 0.35 }, put: { ltp: 175, delta: -0.5, oi: 4000, volume: 900, iv: 0.35 } }] };
 };
 vi.mock("../../src/optionsAnalytics", () => ({ computeOptionsAnalytics: async () => chain(c5[c5.length - 1].close) }));
 const pushes: string[] = [];
@@ -68,14 +71,33 @@ function walk(days: number, seed: number): Candle[] {
   return out;
 }
 
-// Seed 11: a walk on which the live strategy (EMA momentum 4h, CALL side only) fires.
-const ALL = walk(110, 11);
-/** What the server would have at `now`: 30-minute history up to 20 days back, 5-minute candles since. */
+// A walk long enough for the daily trend's 130 daily candles, on which the live strategy (EMA momentum 4h,
+// CALL side only) fires.
+const ALL = walk(260, 11);
+const IST_MS = 5.5 * 3600_000;
+/** One candle per IST day (dated at IST midnight, like Upstox's daily history). */
+const DAYS: Candle[] = (() => {
+  const out: Candle[] = [];
+  for (const c of ALL) {
+    const d = Math.floor((Date.parse(c.date) + IST_MS) / 86_400_000);
+    const last = out[out.length - 1];
+    if (last && Math.floor((Date.parse(last.date) + IST_MS) / 86_400_000) === d) {
+      last.high = Math.max(last.high, c.high);
+      last.low = Math.min(last.low, c.low);
+      last.close = c.close;
+    } else out.push({ date: new Date(d * 86_400_000 - IST_MS).toISOString(), open: c.open, high: c.high, low: c.low, close: c.close, volume: 1000 });
+  }
+  return out;
+})();
+/** What the server would have at `now`: 30-minute history up to 20 days back, 5-minute candles since, daily history. */
 function feedAt(now: number) {
   const cut = now - 20 * 86_400_000;
   c30 = resampleCandles(ALL.filter((c) => Date.parse(c.date) < cut), 30);
   c5 = ALL.filter((c) => Date.parse(c.date) >= cut && Date.parse(c.date) < now);
+  daily = DAYS.filter((c) => Date.parse(c.date) < now && Date.parse(c.date) >= now - 270 * 86_400_000);
 }
+/** The first scanned moment: enough daily history behind it. */
+const SCAN_FROM = Date.parse(ALL[0].date) + 200 * 86_400_000;
 function makeKv() {
   const m = new Map<string, string>([["access_token", "t"], ["ntfy", "topic"]]);
   return { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => void m.set(k, v), delete: async (k: string) => void m.delete(k) };
@@ -93,13 +115,13 @@ beforeEach(() => {
 function findSignal(): number {
   for (const c of ALL) {
     const t = Date.parse(c.date);
-    if (t < Date.parse(ALL[0].date) + 70 * 86_400_000) continue;
+    if (t < SCAN_FROM) continue;
     const ist = new Date(t + 5.5 * 3600_000);
     const hm = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     if (hm !== 13 * 60 && hm !== 17 * 60) continue;
     const now = t + 2 * 60_000;
     feedAt(now);
-    const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
+    const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, daily, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
     if (d.kind === "SIGNAL") return now;
   }
   throw new Error("no signal on this walk");
@@ -120,13 +142,13 @@ test("a validated signal is recorded once, as a paper call, and pushed once", as
   let when: number | null = null;
   for (const c of ALL) {
     const t = Date.parse(c.date);
-    if (t < Date.parse(ALL[0].date) + 70 * 86_400_000) continue;
+    if (t < SCAN_FROM) continue;
     const ist = new Date(t + 5.5 * 3600_000);
     const hm = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     if (hm !== 13 * 60 && hm !== 17 * 60) continue;
     const now = t + 2 * 60_000;
     feedAt(now);
-    const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
+    const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, daily, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
     if (d.kind === "SIGNAL") {
       when = now;
       break;
@@ -143,7 +165,11 @@ test("a validated signal is recorded once, as a paper call, and pushed once", as
   const e = stored["HAPPY-CRUDEOIL"][0];
   expect(e).toMatchObject({ practice: true, status: "running" });
   expect(e.meta?.label).toBe("Ai Happy · EMA momentum 240m");
-  expect(pushes[0]).toMatch(/^😊 Ai Happy \(paper\): BUY Crude \d+ (CE|PE) @ Rs/);
+  expect(pushes[0]).toMatch(/^😊 Ai Happy paper test: Crude \d+ (CE|PE) @ Rs/);
+  // Tracked on the futures with its tested exits, with the futures price and the option quote at entry kept.
+  expect(e.manage).toBe("futures");
+  expect(e.signal?.entryU).toBeGreaterThan(0);
+  expect(e.signal?.quoteIn?.ltp).toBe(e.entry);
 
   // Five minutes later: the same signal is not taken again.
   const r2 = await runHappyCallCheck(env, when! + 5 * 60_000);
@@ -208,4 +234,42 @@ test("a failed push is retried, and never sent twice once it went through", asyn
   await runHappyCallCheck(env, when + 10 * 60_000);
   expect(pushes).toHaveLength(1);
   expect(stored["HAPPY-CRUDEOIL"]).toHaveLength(1);
+});
+
+test("a call confirmed after the signal's 15-minute life is recorded as late and never pushed as a fresh call", async () => {
+  const when = findSignal();
+  vi.useFakeTimers();
+  const env = { COMMODITY_KV: makeKv() } as never;
+  failWrites = 3;
+  for (const dt of [0, 5, 10]) {
+    vi.setSystemTime(when + dt * 60_000);
+    feedAt(when + dt * 60_000);
+    await runHappyCallCheck(env, when + dt * 60_000);
+  }
+  expect(stored["HAPPY-CRUDEOIL"]).toBeUndefined();
+  // The fourth try lands 17 minutes after the 4-hour candle closed: recorded, marked late, not pushed.
+  vi.setSystemTime(when + 15 * 60_000);
+  feedAt(when + 15 * 60_000);
+  const r = await runHappyCallCheck(env, when + 15 * 60_000);
+  expect(r.join(" ")).toMatch(/recorded late .* not pushed as a fresh call/);
+  expect(stored["HAPPY-CRUDEOIL"]).toHaveLength(1);
+  expect(stored["HAPPY-CRUDEOIL"][0].signal?.late).toBe(true);
+  expect(pushes).toHaveLength(0);
+  // And it stays unpushed on later ticks.
+  vi.setSystemTime(when + 20 * 60_000);
+  feedAt(when + 20 * 60_000);
+  await runHappyCallCheck(env, when + 20 * 60_000);
+  expect(pushes).toHaveLength(0);
+});
+
+test("no call without enough daily history for the daily trend (never a different trend)", async () => {
+  const when = findSignal();
+  vi.useFakeTimers();
+  vi.setSystemTime(when);
+  feedAt(when);
+  daily = daily.slice(-61); // 60 finished days + today's (never used)
+  const env = { COMMODITY_KV: makeKv() } as never;
+  const r = await runHappyCallCheck(env, when);
+  expect(r.join(" ")).toMatch(/Daily trend needs 130 daily candles of history — only 60 available/);
+  expect(stored["HAPPY-CRUDEOIL"]).toBeUndefined();
 });

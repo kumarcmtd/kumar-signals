@@ -86,6 +86,9 @@ export interface OptionLeg extends Greeks {
   volume: number | null;
   change: number | null;
   changePercent: number | null;
+  /** Best bid and ask from the exchange's order book (absent on older data or when the book is empty). */
+  bid?: number | null;
+  ask?: number | null;
 }
 
 export interface OptionRowAnalytics {

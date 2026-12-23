@@ -5,7 +5,9 @@ name: Ai Happy reality audit
 #            re-implementation), live-window replay, live gates, live tracker, sensitivity, suspension
 #            rules, random-timing test;
 #   repro:   scripts/audit/quant.ts re-run, then reproCheck.ts compares all 192 versions with the
-#            committed results the app shows (quantFacts.ts).
+#            committed results the app shows (quantFacts.ts);
+#   fixes:   scripts/audit/fixcheck.ts -- evidence for the fixes (tracker parity, daily trend, calibrated
+#            suspension bounds, real expiry rule).
 # Prints ONLY aggregates and per-trade rows without prices (these logs are public).
 on:
   workflow_dispatch:
@@ -15,6 +17,11 @@ on:
       - "scripts/audit/reality.ts"
       - "scripts/audit/indep.ts"
       - "scripts/audit/reproCheck.ts"
+      - "scripts/audit/fixcheck.ts"
+      - "scripts/audit/expiry.ts"
+      - "scripts/audit/load.ts"
+      - "frontend/src/utils/strategy/futuresExit.ts"
+      - "frontend/src/utils/strategy/dailyTrend.ts"
       - ".github/workflows/reality-audit.yml"
 
 concurrency:
@@ -33,6 +40,7 @@ jobs:
           - { market: NATURALGAS, job: reality }
           - { market: CRUDEOIL, job: repro }
           - { market: NATURALGAS, job: repro }
+          - { market: CRUDEOIL, job: fixes }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,10 +69,12 @@ jobs:
           set -o pipefail
           if [ "${{ matrix.job }}" = "reality" ]; then
             npx -y tsx scripts/audit/reality.ts | tee out.md
+          elif [ "${{ matrix.job }}" = "fixes" ]; then
+            npx -y tsx scripts/audit/fixcheck.ts | tee out.md
           else
             npx -y tsx scripts/audit/quant.ts | tee quant.md
             npx -y tsx scripts/audit/reproCheck.ts quant.md | tee out.md
           fi
       - name: Summary
         if: always()
-        run: test -f out.md && grep -v '^RJSON|' out.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: test -f out.md && grep -v -E '^(RJSON|FJSON)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true

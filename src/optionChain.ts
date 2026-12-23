@@ -197,8 +197,10 @@ async function buildChainFromContracts(token: string, allContracts: any[], spot:
     if (!rowsByStrike.has(c.strike_price)) rowsByStrike.set(c.strike_price, { strike_price: c.strike_price, call_options: null, put_options: null });
     const row = rowsByStrike.get(c.strike_price);
     const quote = quotesByToken.get(c.instrument_key);
+    // Best bid / ask from the same quote's order book (Ai Happy keeps them with its paper calls); 0 = an empty side.
+    const top = (side: any) => (typeof side?.[0]?.price === "number" && side[0].price > 0 ? side[0].price : null);
     const marketData = quote
-      ? { ltp: quote.last_price ?? null, oi: quote.oi ?? null, volume: quote.volume ?? null, close_price: quote.ohlc?.close ?? null }
+      ? { ltp: quote.last_price ?? null, oi: quote.oi ?? null, volume: quote.volume ?? null, close_price: quote.ohlc?.close ?? null, bid_price: top(quote.depth?.buy), ask_price: top(quote.depth?.sell) }
       : {};
     if (c.instrument_type === "CE") row.call_options = { market_data: marketData };
     else if (c.instrument_type === "PE") row.put_options = { market_data: marketData };

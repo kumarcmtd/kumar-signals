@@ -22,6 +22,8 @@ import { netReward, type NetReward } from "./costs";
 import { regimeAt } from "./regime";
 import { optionLevels, type OptionLevels } from "./optionLevels";
 import { configTag } from "./liveMonitor";
+import { dailyBarsFrom, MIN_DAILY_FOR_TREND } from "./dailyTrend";
+import { quoteSnap, type QuoteSnap } from "./quotes";
 
 export type Sym = "CRUDEOIL" | "NATURALGAS";
 export const HIGHER_TF: Record<number, number> = { 5: 30, 10: 60, 15: 60, 30: 240, 60: 240, 240: 1440 };
@@ -61,6 +63,8 @@ export interface LiveInput {
   c5: Candle[];
   /** Older 30-minute candles for the slow timeframes (optional). */
   c30?: Candle[];
+  /** The server's long daily history (one candle a session): the daily trend is read from it. Absent = the older 30-minute window. */
+  daily?: Candle[];
   marketOpen: boolean;
   minutesToClose: number | null;
   event: { name: string; minutesAway: number | null; minutesSince: number | null } | null;
@@ -108,6 +112,10 @@ export interface LiveSignal {
   dataAt?: number | null;
   /** The indicators on the signal candle and the option's Greeks at entry (for the strategy autopsy). */
   snapshot?: EntrySnapshot & { iv: number | null; delta: number | null; gamma: number | null; thetaSession: number | null; vega: number | null };
+  /** Futures price when the call was made (the stop moves here at 1R). */
+  entryU?: number;
+  /** The option's live quote and the backtest model's premium at entry. */
+  quote?: QuoteSnap | null;
 }
 
 /** Ai Happy's live re-reading of the chain (liveChain.ts): IV and delta worked out at the live price. */
@@ -161,6 +169,18 @@ export function finishedBars(c5: Candle[], c30: Candle[] | undefined, tf: number
   return src.map(toBar).filter((b) => b.t + tf * 60_000 <= now);
 }
 
+/**
+ * The candles a timeframe's trend filter reads: for the daily filter, the long daily history when it was
+ * given (null bars + a reason when it is too short to read the tested trend); otherwise finished candles
+ * from the 5- and 30-minute feeds.
+ */
+export function higherBars(input: Pick<LiveInput, "c5" | "c30" | "daily" | "now">, tf: number): { bars: Bar[] | null; short: string | null } {
+  const htf = HIGHER_TF[tf];
+  if (htf !== 1440 || input.daily === undefined) return { bars: finishedBars(input.c5, input.c30, htf, input.now), short: null };
+  const days = dailyBarsFrom(input.daily, input.now) ?? [];
+  return days.length >= MIN_DAILY_FOR_TREND ? { bars: days, short: null } : { bars: null, short: `Daily trend needs ${MIN_DAILY_FOR_TREND} daily candles of history — only ${days.length} available` };
+}
+
 interface Fired {
   c: ValidatedConfig;
   s: Signal;
@@ -190,18 +210,30 @@ function fire(input: LiveInput, configs: ValidatedConfig[]): { fired: Fired[]; s
   const fired: Fired[] = [];
   const short: string[] = [];
   const offSide: string[] = [];
+  let have5: Set<number> | null = null;
   for (const c of configs) {
     const bars = finishedBars(input.c5, input.c30, c.tf, input.now);
-    const higher = finishedBars(input.c5, input.c30, HIGHER_TF[c.tf], input.now);
     if (bars.length < 80) {
       short.push(`${STRATEGIES[c.id].name} ${c.tf}m needs more history (${bars.length} candles)`);
       continue;
     }
-    const x = buildCtx(bars, c.tf, { bars: higher, tf: HIGHER_TF[c.tf] });
     const i = bars.length - 1;
     const at = bars[i].t + c.tf * 60_000;
     // Read a candle only once it has been closed a minute (the feed's last minute can lag), and act on it for SIGNAL_LIFE_MIN.
     if (input.now - at < 60_000 || input.now - at > SIGNAL_LIFE_MIN * 60_000) continue;
+    // A candle is finished by the clock, but read only once its LAST 5-minute candle has arrived (a late feed
+    // would otherwise close it early, at an older price).
+    have5 ??= new Set(input.c5.map((k) => Date.parse(k.date)));
+    if (c.tf > 5 && !have5.has(bars[i].t + (c.tf - 5) * 60_000)) {
+      short.push(`${STRATEGIES[c.id].name} ${c.tf}m: the candle's last 5 minutes have not arrived yet — waiting`);
+      continue;
+    }
+    const higher = higherBars(input, c.tf);
+    if (!higher.bars) {
+      short.push(higher.short!);
+      continue;
+    }
+    const x = buildCtx(bars, c.tf, { bars: higher.bars, tf: HIGHER_TF[c.tf] });
     const s = STRATEGIES[c.id].fn(x, i, { stopAtr: c.stopAtr, targetR: c.targetR });
     // CALL and PUT are approved separately: a setup on a side that did not pass is not a call.
     if (s && c.sides && !c.sides.includes(s.side)) offSide.push(`${STRATEGIES[c.id].name} ${c.tf}m → ${s.side === "CE" ? "CALL" : "PUT"} setup, but only ${c.sides.map((x) => (x === "CE" ? "CALL" : "PUT")).join(" and ")} passed the audit`);
@@ -223,7 +255,7 @@ export function liveDecision(input: LiveInput): LiveDecision {
   const checks: Check[] = [];
   const add = (key: Check["key"], label: string, ok: boolean, text: string) => checks.push({ key, label, ok, text });
 
-  add("strategy", "Validated strategy", all.length > 0, all.length ? `${all.length} passed the audit for this market` : "No strategy is currently qualified for live trading");
+  add("strategy", "Tested strategy", all.length > 0, all.length ? `${all.length} passed the audit for this market — a paper forward test` : "No strategy is currently qualified for live trading");
   if (all.length) {
     const recs = all.map((c) => input.records?.[configTag(c)]).filter((r): r is NonNullable<typeof r> => !!r);
     add("live", "Live paper record", configs.length > 0, suspended.length ? `SUSPENDED — ${input.records![configTag(suspended[0])].reason}` : recs.length ? recs.map((r) => r.reason).join("; ") : "—");
@@ -248,12 +280,12 @@ export function liveDecision(input: LiveInput): LiveDecision {
   const expiryOk = input.daysToExpiry !== null && input.daysToExpiry >= 1;
   add("expiry", "Expiry", expiryOk, input.daysToExpiry === null ? "Expiry unknown (no option chain)" : expiryOk ? `${Math.floor(input.daysToExpiry)} day${Math.floor(input.daysToExpiry) === 1 ? "" : "s"} to expiry` : "Expiry day — premiums melt, no new calls");
 
-  add("running", "One call at a time", !input.running, input.running ? "A validated call is already running" : "Nothing running");
+  add("running", "One call at a time", !input.running, input.running ? "An Ai Happy call is already running" : "Nothing running");
 
   const { fired, short, offSide } = configs.length ? fire(input, configs) : { fired: [], short: [], offSide: [] };
   const sides = new Set(fired.map((f) => f.s.side));
-  add("setup", "Entry setup", fired.length > 0, fired.length ? fired.map((f) => `${STRATEGIES[f.c.id].name} ${f.c.tf}m → ${f.s.side}`).join("; ") : offSide[0] ?? short[0] ?? (configs.length ? "No validated setup on the latest finished candle" : "—"));
-  add("conflict", "No conflict", sides.size <= 1, sides.size > 1 ? "Validated strategies disagree (CE and PE) — stay out" : "No disagreement");
+  add("setup", "Entry setup", fired.length > 0, fired.length ? fired.map((f) => `${STRATEGIES[f.c.id].name} ${f.c.tf}m → ${f.s.side}`).join("; ") : offSide[0] ?? short[0] ?? (configs.length ? "No tested setup on the latest finished candle" : "—"));
+  add("conflict", "No conflict", sides.size <= 1, sides.size > 1 ? "Tested strategies disagree (CE and PE) — stay out" : "No disagreement");
 
   // The best-evidenced call when several agree.
   const pick = [...fired].sort((a, b) => b.c.outOfSample.pf - a.c.outOfSample.pf)[0];
@@ -326,7 +358,7 @@ export function liveDecision(input: LiveInput): LiveDecision {
   const ev2 = input.event;
   const risks = [
     "Backtest option prices were modelled (no MCX option history exists) — real fills can be worse",
-    `Even this strategy lost on ${100 - pick.c.outOfSample.winPct}% of its out-of-sample calls — use a size you can lose`,
+    `Even this strategy lost on ${100 - pick.c.outOfSample.winPct}% of its ${pick.c.oosLabel ?? "out-of-sample"} backtest calls — a paper forward test, not a real-money signal`,
     ...(input.daysToExpiry !== null && input.daysToExpiry < 4 ? [`${Math.floor(input.daysToExpiry)} days to expiry — time decay is fast`] : []),
     ...(ev2 && ev2.minutesAway !== null && ev2.minutesAway < 180 ? [`${ev2.name} in ${ev2.minutesAway} min — exit or tighten before it`] : []),
     ...(leg!.iv != null && leg!.iv > 0 ? [`Option IV ${Math.round(leg!.iv > 3 ? leg!.iv : leg!.iv * 100)}% — a fall in IV can cut the premium even if price moves your way`] : []),
@@ -360,6 +392,8 @@ export function liveDecision(input: LiveInput): LiveDecision {
       regime1h,
       dataAt: health?.lastAt ?? null,
       snapshot: { ...pick.snap, iv: leg!.iv ?? null, delta: leg!.delta ?? null, gamma: leg!.gamma ?? null, thetaSession: leg!.theta ?? null, vega: leg!.vega ?? null },
+      entryU: price!,
+      quote: quoteSnap({ at: input.now, ltp: P, bid: leg!.bid, ask: leg!.ask, ivPct: leg!.iv, F: input.chain?.live?.F ?? price, K: input.chain!.strike, T: input.chain?.live?.T ?? null, modelIv: pc?.tested ?? null, call: pick.s.side === "CE" }),
     },
   };
 }

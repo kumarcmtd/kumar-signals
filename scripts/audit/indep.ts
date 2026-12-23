@@ -267,6 +267,8 @@ export interface Own {
   sig: OwnSig;
 }
 export interface ReplayOpt {
+  /** Replace the approximate expiry with another rule (scripts/audit/expiry.ts). */
+  expiryFn?: (ms: number) => number;
   expShift?: number;
   ivMult?: number;
   ivFlat?: number;
@@ -294,7 +296,7 @@ export function replay(bars: Bar[], cal: Calendar, iv: number[], sym: Sym, list:
     if (e0 <= 0 || e0 >= bars.length || cal.day[e0] !== cal.day[e0 - 1] || bars[e0].t - s.at > 15 * MIN) continue;
     const e = e0 + (o.entryDelay ?? 0);
     if (e >= bars.length || cal.day[e] !== cal.day[e0] || bars[e].t > cal.closeAt[e] - 60 * MIN || cal.eventBlock[e]) continue;
-    const exp = expiryOf(bars[e].t, sym, o.expShift ?? 0);
+    const exp = o.expiryFn ? o.expiryFn(bars[e].t) : expiryOf(bars[e].t, sym, o.expShift ?? 0);
     if (exp - bars[e].t < DAY) continue;
     const sigma = (o.ivFlat ?? iv[e - 1]) * (o.ivMult ?? 1);
     if (!Number.isFinite(sigma)) continue;

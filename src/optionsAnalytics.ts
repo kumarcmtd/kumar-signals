@@ -13,6 +13,9 @@ interface OptionLegAnalytics {
   volume: number | null;
   change: number | null;
   changePercent: number | null;
+  /** Best bid and ask from the order book (null = empty side). */
+  bid: number | null;
+  ask: number | null;
 }
 
 interface OptionRowAnalytics {
@@ -98,6 +101,8 @@ async function computeOptionsAnalyticsUncached(env: Env, token: string, symbol: 
         volume: r.call_options?.market_data?.volume ?? null,
         change: callLtp && callClose ? r2(callLtp - callClose) : null,
         changePercent: callLtp && callClose ? r2(((callLtp - callClose) / callClose) * 100) : null,
+        bid: r.call_options?.market_data?.bid_price ?? null,
+        ask: r.call_options?.market_data?.ask_price ?? null,
         ...(callGreeks ?? {}),
       },
       put: {
@@ -107,6 +112,8 @@ async function computeOptionsAnalyticsUncached(env: Env, token: string, symbol: 
         volume: r.put_options?.market_data?.volume ?? null,
         change: putLtp && putClose ? r2(putLtp - putClose) : null,
         changePercent: putLtp && putClose ? r2(((putLtp - putClose) / putClose) * 100) : null,
+        bid: r.put_options?.market_data?.bid_price ?? null,
+        ask: r.put_options?.market_data?.ask_price ?? null,
         ...(putGreeks ?? {}),
       },
     };

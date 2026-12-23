@@ -11,7 +11,7 @@ import { useAppStore } from "../../store/appStore";
 import { advanceTradeLog, liveLtpFor, type TradeLogEntry } from "../../utils/tradeLogCore";
 import { atmLegs, daysToExpiryOf, happyKey } from "../../utils/strategy/record";
 import { scheduledEvents } from "../../utils/timeProfileEngine";
-import { liveDecision, SIGNAL_LIFE_MIN, type LiveDecision } from "../../utils/strategy/live";
+import { HIGHER_TF, liveDecision, SIGNAL_LIFE_MIN, type LiveDecision } from "../../utils/strategy/live";
 import { VALIDATED } from "../../utils/strategy/validated";
 import { configTag, liveMonitor, type LiveRecord } from "../../utils/strategy/liveMonitor";
 import type { OptionsAnalytics } from "../../types";
@@ -47,6 +47,10 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
   const c5Q = useCandles(sym, "5");
   const needs30 = VALIDATED.some((c) => c.sym === sym && c.tf >= 60);
   const h30Q = useHistory30m(sym, needs30);
+  // The daily trend is read from the long daily history, exactly as the server does (no call until it is in).
+  const needsDaily = VALIDATED.some((c) => c.sym === sym && HIGHER_TF[c.tf] === 1440);
+  const dailyQ = useCandles(sym, "1D");
+  const daily = !needsDaily ? undefined : dailyQ.data && "candles" in dailyQ.data && Array.isArray(dailyQ.data.candles) ? dailyQ.data.candles : dailyQ.isLoading ? null : [];
   const optionsQ = useOptionsAnalytics(sym);
   const options = optionsQ.data && !optionsQ.data.error ? optionsQ.data : undefined;
   const c5 = c5Q.data?.candles;
@@ -69,12 +73,13 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
   }, [sym, log]);
 
   const decision = useMemo<LiveDecision | null>(() => {
-    if (!c5?.length) return null;
+    if (!c5?.length || daily === null) return null;
     const d = liveDecision({
       sym,
       now,
       c5,
       c30: h30Q.data?.candles,
+      daily,
       marketOpen: shared.marketOpen,
       minutesToClose: shared.minutesToClose,
       event: event ? { name: event.name, minutesAway: event.minutesAway, minutesSince: event.minutesSince } : null,
@@ -88,7 +93,7 @@ export function useValidatedMarket(sym: HappySym, shared: HappyShared) {
     // Capital protection on top of the tested rules: two stop-losses today and the day is over.
     const checks = [...d.checks, { key: "running" as const, label: "Daily loss limit", ok: false, text: `${shared.stopsToday} stop-losses today — no new call until tomorrow` }];
     return { kind: "NO_TRADE", checks, qualified: d.kind === "NO_TRADE" ? d.qualified : 1 };
-  }, [c5, sym, now, h30Q.data, shared.marketOpen, shared.minutesToClose, shared.stopsToday, event, options, running, justTaken, records]);
+  }, [c5, sym, now, h30Q.data, daily, shared.marketOpen, shared.minutesToClose, shared.stopsToday, event, options, running, justTaken, records]);
   useHappyLog(sym, options, log);
 
   const lastClose = c5?.length ? c5[c5.length - 1].close : null;
