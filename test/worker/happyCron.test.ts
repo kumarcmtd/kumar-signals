@@ -111,8 +111,10 @@ beforeEach(() => {
   pushTradeLogs.mockClear();
 });
 
-/** The first moment the real validated strategy fires on this walk (13:00 or 17:00 IST, two minutes after). */
+/** The first moment the real validated strategy fires on this walk (13:00 or 17:00 IST, two minutes after); found once. */
+let found: number | null = null;
 function findSignal(): number {
+  if (found !== null) return found;
   for (const c of ALL) {
     const t = Date.parse(c.date);
     if (t < SCAN_FROM) continue;
@@ -122,10 +124,12 @@ function findSignal(): number {
     const now = t + 2 * 60_000;
     feedAt(now);
     const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, daily, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
-    if (d.kind === "SIGNAL") return now;
+    if (d.kind === "SIGNAL") return (found = now);
   }
   throw new Error("no signal on this walk");
 }
+// The scan over a long walk is slow on shared CI machines.
+vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => vi.useRealTimers());
 
 test("works only in the 15 minutes after a 4-hour candle closes (13:00, 17:00, 21:00 IST)", () => {
@@ -138,22 +142,7 @@ test("works only in the 15 minutes after a 4-hour candle closes (13:00, 17:00, 2
 });
 
 test("a validated signal is recorded once, as a paper call, and pushed once", async () => {
-  // Find a moment the real validated strategy fires on this walk.
-  let when: number | null = null;
-  for (const c of ALL) {
-    const t = Date.parse(c.date);
-    if (t < SCAN_FROM) continue;
-    const ist = new Date(t + 5.5 * 3600_000);
-    const hm = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    if (hm !== 13 * 60 && hm !== 17 * 60) continue;
-    const now = t + 2 * 60_000;
-    feedAt(now);
-    const d = liveDecision({ sym: "CRUDEOIL", now, c5, c30, daily, marketOpen: true, minutesToClose: 300, event: null, daysToExpiry: 30, chain: { strike: 6000, ce: chain(6000).rows[0].call as never, pe: chain(6000).rows[0].put as never }, running: false });
-    if (d.kind === "SIGNAL") {
-      when = now;
-      break;
-    }
-  }
+  const when: number | null = findSignal();
   expect(when).not.toBeNull();
   vi.useFakeTimers();
   vi.setSystemTime(when!);

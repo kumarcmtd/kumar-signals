@@ -15,8 +15,10 @@ const DAY = 86_400_000;
 /**
  * Finished daily candles needed before the daily trend is read. 90 is what the nearest contract can
  * still provide right after a roll; the EMA50's starting average then weighs about 20%, falling as the
- * contract ages (under 10% at 110 sessions). The live-window replay (scripts/audit/fixcheck.ts,
- * section 2) measures how often a window of this length still disagrees with full history.
+ * contract ages. Measured by the live-window replay on 2017-2026 (scripts/audit/fixcheck.ts, section
+ * 2, run 51223704632; 7,014 four-hour closes): the old 62-session window changed 25 signals; 90 daily
+ * candles change 14, a typical 110 change 5, and 270 days (more than one contract has) none. Asking
+ * for 110 would mean about a week of NO TRADE after every monthly roll.
  */
 export const MIN_DAILY_FOR_TREND = 90;
 

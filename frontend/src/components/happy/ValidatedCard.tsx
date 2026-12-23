@@ -114,7 +114,7 @@ export function ValidatedCard({ sym, m }: { sym: HappySym; m: ValidatedMarket })
         <>
           <h2 className="text-[27px] font-black leading-none">
             {`${run.strike} ${run.optSide} ▶ running`}
-            {run.practice && <span className="ml-2 rounded-full bg-white px-2 py-0.5 align-middle text-[11px] font-black text-amber-700">PAPER</span>}
+            {run.practice && <span className="ml-2 rounded-full bg-white px-2 py-0.5 align-middle text-[11px] font-black text-amber-700">PAPER TEST</span>}
           </h2>
           <p className="text-[12.5px] font-bold">{run.meta?.label ?? "Ai Happy call"}</p>
           {live !== null && <p className="text-[22px] font-black leading-none">{`${signedRs((live - run.entry) * lot)} a lot now`}</p>}

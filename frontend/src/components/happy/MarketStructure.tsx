@@ -99,7 +99,7 @@ export function MarketStructure({ now }: { now: number }) {
       <MarketBody sym="CRUDEOIL" m={crude} />
       <MarketBody sym="NATURALGAS" m={gas} />
       <p className="text-[10px] leading-snug text-slate-400">
-        Regime = EMA 20/50/200 stack, ADX, RSI, ATR rank, VWAP, volume and higher-highs/lower-lows read together — never one indicator. Strong trend needs ADX ≥ 25 with the EMAs stacked; sideways is ADX below 18. Support/resistance = the last 20 candles' low/high. Finished candles only — nothing repaints. A reading, not a signal: only the validated strategy makes a call.
+        Regime = EMA 20/50/200 stack, ADX, RSI, ATR rank, VWAP, volume and higher-highs/lower-lows read together — never one indicator. Strong trend needs ADX ≥ 25 with the EMAs stacked; sideways is ADX below 18. Support/resistance = the last 20 candles' low/high. Finished candles only — nothing repaints. A reading, not a signal: only the tested strategy makes a (paper) call.
       </p>
     </Fold>
   );

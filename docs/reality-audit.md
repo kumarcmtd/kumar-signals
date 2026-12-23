@@ -234,3 +234,26 @@ Section 2, and all 96 rows in [reality-audit-losing-calls.md](reality-audit-losi
 ### H. Waiting for your approval
 
 Nothing will be implemented until you choose which of fixes 1–13 to apply. Please also say whether to keep the four audit-only files on the development branch (they never reach the live app) or remove them.
+
+---
+
+## Fixes applied (approved 23 Dec 2026: all High and Medium fixes; Low fixes 10–13 not applied)
+
+Evidence comes from the "Ai Happy reality audit" workflow, job `fixes` (`scripts/audit/fixcheck.ts`), runs 51222261303 and 51223704632.
+
+| # | Fix | Evidence |
+|---|---|---|
+| 1 | **New paper calls follow the tested exits on the futures**: stop, stop to cost at 1R, target 1.5R, out 15 min before the close. The server replays the finished 5-minute futures candles from entry (`strategy/futuresExit.ts`, `src/happyTrack.ts`) and closes at the first live premium after the rule fires. Calls already recorded keep their old rules, and other pages are untouched. | Same entries replayed with the live function end the same way, on the same candle, as the backtest for **186 of 186** CALLs. Live-equivalent 2023–26 is now PF 1.95 / ₹70,836 (old tracker: PF 1.72). |
+| 2 | **Daily trend from the server's daily history** (`strategy/dailyTrend.ts`), with NO TRADE under 90 daily candles. One MCX contract carries about 105–125 sessions, because contracts are listed about 6 months ahead. | Of 7,014 four-hour closes, the signals that differ from full history: before **25**; with 90 candles **14**; with a typical 110 **5**; with 270 days **0** (not available from one contract). |
+| 3 | **Calibrated suspension rule** (`validated.ts` `monitor`, `liveMonitor.ts`), from bootstrap bounds on net and drawdown at each call count. | A strategy as good as its test is wrongly suspended within 200 calls **4.4%** of the time (old rule: 53% within 100). A no-edge strategy is caught 35% by 50 calls and 59% by 100. |
+| 4 | **"Paper forward test" wording** everywhere Ai Happy calls appear (card, push, alerts, panels), random-timing p = 0.008 (10,000 runs) with the search-size context, and the exact-expiry result shown. | Screenshots at 400 px; frontend tests. |
+| 5 | **A candle is read only once its last 5-minute candle has arrived.** | Frontend test. |
+| 6 | **A call confirmed after its 15-minute life is recorded as late and never pushed** as a fresh call. | Worker test. |
+| 7 | **Exits with no real price are left out of Ai Happy's statistics** and counted as unknown. | Frontend tests. |
+| 8 | **Best bid and ask** are carried from the existing quote call (no extra API calls). Each call keeps the quote and the backtest model's premium at entry and exit, plus spread statistics. | Worker and frontend tests. This allows the section 4 comparison once live calls accumulate. |
+| 9 | **Backtest with MCX's expiry rule** (`scripts/audit/expiry.ts`, audit only). The rule matches 10 of 11 published dates. | 2023–26 falls from PF 1.91 / ₹67,575 to **PF 1.45 / ₹38,630** (54 calls). 2017–20: PF 1.12. 2021–22: PF 1.46. Nothing was re-chosen; the strategy stays a paper forward test. |
+
+**Still open:**
+- **Daily trend:** the single-contract daily history leaves a small mismatch (above).
+- **Premium model:** real premiums, spread and slippage remain unverified until paper calls with saved quotes accumulate.
+- **Expiry result:** the exact-expiry figure shows the backtest's headline depends on its expiry approximation.
