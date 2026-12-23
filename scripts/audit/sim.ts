@@ -97,6 +97,8 @@ export interface SimOpts {
   slipTicks?: number;
   /** Robustness: another option-expiry rule (scripts/audit/expiry.ts). Default: the documented approximation. */
   expiryFn?: (ms: number) => number;
+  /** Stress: option volatility at the EXIT times this (0.9 = IV 10% lower when selling). Default 1 (unchanged). */
+  exitIvMult?: number;
 }
 
 function firstAtOrAfter(base: Bar[], t: number): number {
@@ -140,6 +142,9 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     const K = atmStrike(F0, sym);
     const clock = opts.calendarTime ? (t: number) => yearsTo(t, exp) : tradingClock(m.closeAt[e], exp);
     const P = (F: number, j: number) => black76(F, K, clock(base[j].t), sigma, call);
+    // Exit prices (futures-level exits): the same model, with the exit-volatility stress when asked.
+    const sx = sigma * (opts.exitIvMult ?? 1);
+    const Px = (F: number, j: number) => black76(F, K, clock(base[j].t), sx, call);
     const P0 = P(F0, e);
     if (P0 < 10 * TICK[sym]) continue;
     const slip = (opts.slipTicks ?? 0) * TICK[sym];
@@ -169,13 +174,13 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
       const sameDay = m.day[j] === m.day[e];
       if (!sameDay || b.t >= m.closeAt[j] - eodExit) {
         const k = sameDay ? j : j - 1;
-        exitMid = P(sameDay ? b.o : base[k].c, k);
+        exitMid = Px(sameDay ? b.o : base[k].c, k);
         outcome = "eod";
         if (!sameDay) j = k;
         break;
       }
       if (s.maxHoldMin && b.t - base[e].t >= s.maxHoldMin * 60_000) {
-        exitMid = P(b.o, j);
+        exitMid = Px(b.o, j);
         outcome = "time";
         break;
       }
@@ -207,17 +212,17 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
       } else {
         const stopNow = locked ? F0 + dir * R : movedToEntry ? F0 : stopU;
         if (j > e && adv(b.o, stopNow)) {
-          exitMid = P(b.o, j);
+          exitMid = Px(b.o, j);
           outcome = locked ? "after_t1" : movedToEntry ? "breakeven" : "stop";
           break;
         }
         if (adv(worst, stopNow)) {
-          exitMid = P(stopNow, j);
+          exitMid = Px(stopNow, j);
           outcome = locked ? "after_t1" : movedToEntry ? "breakeven" : "stop";
           break;
         }
         if (fav(best, s.target!)) {
-          exitMid = P(s.target!, j);
+          exitMid = Px(s.target!, j);
           outcome = "target";
           break;
         }
@@ -227,7 +232,7 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     }
     if (j >= base.length) {
       j = base.length - 1;
-      exitMid = P(base[j].c, j);
+      exitMid = Px(base[j].c, j);
     }
     let dayEnd = e;
     while (dayEnd + 1 < base.length && m.day[dayEnd + 1] === m.day[e]) dayEnd++;
@@ -235,7 +240,7 @@ export function simulate(m: Market, signals: LabSignal[], opts: SimOpts = {}): L
     const late = opts.exitDelayBars ?? 0;
     if (late > 0 && j < dayEnd) {
       const jj = Math.min(j + late, dayEnd);
-      exitMid = P(base[jj].c, jj);
+      exitMid = Px(base[jj].c, jj);
       j = jj;
     }
     const sell = Math.max(TICK[sym], exitMid - halfSpread(exitMid, sym, mult) - slip);
