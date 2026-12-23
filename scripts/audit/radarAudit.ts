@@ -12,7 +12,7 @@
 
 import type { Bar } from "../../frontend/src/utils/strategy/series";
 import { makeSeries, type Series } from "../../frontend/src/utils/radar/series";
-import { scanSeries } from "../../frontend/src/utils/radar/opportunityRadar";
+import { mtfFor, qualityOf, scanSeries } from "../../frontend/src/utils/radar/opportunityRadar";
 import { zonesAt } from "../../frontend/src/utils/radar/zones";
 import { DETECT } from "../../frontend/src/utils/radar/detectors";
 import { EVENTS, eventStats, majorMoves, matchEvents, precisionOf, PRECISION, type Detection, type MoveEvent } from "../../frontend/src/utils/radar/eventAudit";
@@ -49,7 +49,30 @@ const line = (t: { net: number }[]) => {
   return !s.n ? "0" : `${s.n} · ${s.wr}% · PF ${s.pf ?? (s.net > 0 ? "∞" : "—")} · ${rs(s.avg)} · ${rs(s.net)} · DD ${rs(s.dd)}`;
 };
 
+/** Market structure (up / down / range) at every candle of a series, from swing points known by then. */
+function trendSeries(s: Series): string[] {
+  const out: string[] = [];
+  const highs: number[] = [];
+  const lows: number[] = [];
+  let k = 0;
+  for (let t = 0; t < s.bars.length; t++) {
+    while (k < s.piv.length && s.piv[k].known <= t) {
+      (s.piv[k].kind === "high" ? highs : lows).push(s.piv[k].price);
+      k++;
+    }
+    if (highs.length < 2 || lows.length < 2) out.push("unknown");
+    else {
+      const hh = highs[highs.length - 1] > highs[highs.length - 2];
+      const hl = lows[lows.length - 1] > lows[lows.length - 2];
+      out.push(hh && hl ? "up" : !hh && !hl ? "down" : "range");
+    }
+  }
+  return out;
+}
+
 interface Det extends Detection {
+  quality: string;
+  mtf: string;
   trigger: number | null;
   invalidation: number | null;
   targets: [number, number, number] | null;
@@ -71,6 +94,19 @@ async function main() {
   say();
 
   // ---------- replay: every candle of every timeframe ----------
+  const trends = new Map<number, { ends: number[]; tr: string[] }>();
+  for (const tf of TFS) trends.set(tf, { ends: series.get(tf)!.bars.map((b) => b.t + tf * MIN), tr: trendSeries(series.get(tf)!) });
+  const trendAtTime = (tf: number, at: number) => {
+    const x = trends.get(tf)!;
+    let lo = 0;
+    let hi = x.ends.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (x.ends[mid] <= at) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 ? x.tr[lo - 1] : "unknown";
+  };
   const dets: Det[] = [];
   for (const tf of TFS) {
     const s = series.get(tf)!;
@@ -84,7 +120,10 @@ async function main() {
         const key = `${o.family}|${o.zone?.id ?? o.bias}`;
         now.set(key, o.stage);
         if (lastStage.get(key) === o.stage) continue;
-        dets.push({ at, dir: o.bias === "CE" ? 1 : -1, family: o.family, state: o.state, stage: o.stage, tf, trigger: o.trigger, invalidation: o.invalidation, targets: o.targets, price: s.bars[t].c });
+        const tmap: Record<number, string> = {};
+        for (const h of [30, 60, 240]) if (h > tf) tmap[h] = trendAtTime(h, at);
+        const mtf = mtfFor(o.bias === "CE" ? 1 : -1, tf, tmap);
+        dets.push({ at, dir: o.bias === "CE" ? 1 : -1, family: o.family, state: o.state, stage: o.stage, tf, trigger: o.trigger, invalidation: o.invalidation, targets: o.targets, price: s.bars[t].c, quality: qualityOf(o.evidence, mtf), mtf });
       }
       lastStage.clear();
       for (const [k, v] of now) lastStage.set(k, v);
@@ -161,6 +200,13 @@ async function main() {
   const every: Detection[] = ev.bars.slice(40).flatMap((b) => [1, -1].map((dir) => ({ at: b.t + EVENT_TF * MIN, dir: dir as 1 | -1, family: "any", state: "any", stage: "confirmed" as const, tf: EVENT_TF })));
   const base = precisionOf(every, ev.bars, ev.atr);
   say(`| Chance baseline (every hourly close, both directions) | ${base.n} | ${base.good} | ${base.precision ?? "—"}% |`);
+  for (const [label, key] of [["Setup quality", "quality"], ["Higher timeframes", "mtf"]] as const) {
+    for (const v of [...new Set(conf.map((d) => d[key]))].sort()) {
+      const p = precisionOf(conf.filter((d) => d[key] === v), ev.bars, ev.atr);
+      say(`| ${label}: ${v} | ${p.n} | ${p.good} | ${p.precision ?? "—"}% |`);
+      prec.push([`${key}:${v}`, 0, p]);
+    }
+  }
   const sessions = new Set(bars5.map((b) => dayOf(b.t))).size;
   say();
   say(`Confirmed readings per session: ${(conf.length / Math.max(1, sessions)).toFixed(1)} (all timeframes together; the page shows at most 4 per market).`);
