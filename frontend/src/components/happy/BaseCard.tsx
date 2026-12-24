@@ -66,7 +66,7 @@ export function BaseCard({ x, dec, now, defaultOpen = false }: { x: BaseItem; de
             ))}
           </div>
           <p className="rounded-xl bg-slate-800 px-2 py-1 text-[11px] font-bold text-white">
-            {h ? `${BASE_AUDIT.verdict} — on untouched years this detector on ${tfLabel(x.tf)} gave ${h.n} readings; ${h.hit ?? "—"}% went 1.5 ATR its way before 1 ATR against (chance ${h.chance ?? "—"}%). Average move after: +${h.mfe ?? "—"} / −${h.mae ?? "—"} ATR.` : `${BASE_AUDIT.verdict} — ${BASE_AUDIT.run ? "too few readings on untouched years to judge this one." : "historical audit not run yet."}`}
+            {h && h.n >= 30 ? `${BASE_AUDIT.verdict} — on untouched 2023–26 this detector on ${tfLabel(x.tf)} gave ${h.n} readings; ${h.hit ?? "—"}% went 1.5 ATR its way before 1 ATR against (chance ${h.chance ?? "—"}%). Average move after: +${h.mfe ?? "—"} / −${h.mae ?? "—"} ATR.` : `${BASE_AUDIT.verdict} — ${BASE_AUDIT.run ? `only ${h?.n ?? 0} readings on untouched 2023–26 for this detector on ${tfLabel(x.tf)}: too few to judge.` : "historical audit not run yet."}`}
           </p>
           <p className="text-[10.5px] font-bold opacity-80">{`${when} · finished candles only`}</p>
         </div>
