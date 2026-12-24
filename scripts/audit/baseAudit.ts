@@ -136,6 +136,8 @@ async function main() {
   const everyHour = ev.bars.slice(40).flatMap((b) => [1, -1].map((dir) => ({ at: b.t + EVENT_TF * MIN, dir: dir as 1 | -1 })));
   const chanceOf = (y0: number, y1: number) => hitRate(everyHour.filter((x) => yearOf(x.at) >= y0 && yearOf(x.at) <= y1), bars5, ev).rate;
   const chance = hitRate(everyHour, bars5, ev).rate;
+  // One-sided chance: in a trending stretch, readings on one side win more often by luck alone.
+  const chanceSide = (dir: 1 | -1, y0 = 0, y1 = 9999) => hitRate(everyHour.filter((x) => x.dir === dir && yearOf(x.at) >= y0 && yearOf(x.at) <= y1), bars5, ev).rate;
 
   // One line of detection numbers for a set of readings on a set of moves.
   const det = (rs: Reading[], evs: MoveEvent[], idx: number[]) => {
@@ -208,15 +210,16 @@ async function main() {
   // By timeframe and by detector (base engine, EARLY or CONFIRMED).
   say("### Base engine by timeframe and by detector (EARLY or CONFIRMED readings of that group alone)");
   say();
-  say("| Group | Readings / session | Before 25% | Before 50% | Random same count: 25% · 50% | Hit rate | MFE | MAE |\n|---|---:|---:|---:|---:|---:|---:|---:|");
-  const groups: [string, Reading[]][] = [...TFS.map((tf) => [`Timeframe ${tfName(tf)}`, baseE.filter((r) => r.tf === tf)] as [string, Reading[]]), ...FAMS.map((f) => [`${BASE_LABEL[f]} (${DIR_OF[f] === 1 ? "bullish" : "bearish"})`, baseE.filter((r) => r.family === f)] as [string, Reading[]])];
+  say("| Group | Readings / session | Before 25% | Before 50% | Random same count: 25% · 50% | Hit rate | Chance (its side) | MFE | MAE |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+  const groups: [string, Reading[], number | null][] = [...TFS.map((tf) => [`Timeframe ${tfName(tf)}`, baseE.filter((r) => r.tf === tf), chance] as [string, Reading[], number | null]), ...FAMS.map((f) => [`${BASE_LABEL[f]} (${DIR_OF[f] === 1 ? "bullish" : "bearish"})`, baseE.filter((r) => r.family === f), chanceSide(DIR_OF[f])] as [string, Reading[], number | null])];
   const groupOut: unknown[] = [];
-  for (const [g, rs] of groups) {
+  for (const [g, rs, ch] of groups) {
     const d = det(rs, events, allIdx);
     const rr = rnd(rs, events, allIdx);
-    groupOut.push([g, d.n, d.q25, d.q50, rr.q25, rr.q50, d.hit, d.mfe, d.mae]);
-    say(`| ${g} | ${(d.n / sessions).toFixed(2)} | ${pc(d.q25)} | ${pc(d.q50)} | ${pc(rr.q25)} · ${pc(rr.q50)} | ${pc(d.hit)} | ${d.mfe ?? "—"} | ${d.mae ?? "—"} |`);
+    groupOut.push([g, d.n, d.q25, d.q50, rr.q25, rr.q50, d.hit, ch, d.mfe, d.mae]);
+    say(`| ${g} | ${(d.n / sessions).toFixed(2)} | ${pc(d.q25)} | ${pc(d.q50)} | ${pc(rr.q25)} · ${pc(rr.q50)} | ${pc(d.hit)} (${d.ci?.join("–") ?? "—"}) | ${pc(ch)} | ${d.mfe ?? "—"} | ${d.mae ?? "—"} |`);
   }
+  say(`One-sided chance over all years: bullish ${pc(chanceSide(1))}, bearish ${pc(chanceSide(-1))} (two-sided ${pc(chance)}).`);
   say();
 
   // Market conditions: hit rate of confirmations by the state when they were made.
@@ -294,11 +297,13 @@ async function main() {
   say(SEALED ? "SEALED RUN: no verdict — 2023–26 not loaded." : `**${detOk ? (checks[3][1] ? "DETECTION IMPROVED and a cell passed the trading gate — still OBSERVATION ONLY until the trader decides." : "DETECTION IMPROVED, but no options cell passed the trading gate — detection is not profit; it stays OBSERVATION ONLY.") : "NOT VALIDATED — it stays an observation tool and its failures are shown on the page."}**`);
   say();
   const cells: Record<string, unknown> = {};
+  const y0c = SEALED ? 2021 : 2023;
+  const sideChance = { 1: chanceSide(1, y0c), [-1]: chanceSide(-1, y0c) } as Record<1 | -1, number | null>;
   for (const f of FAMS)
     for (const tf of TFS) {
-      const sel = early.filter((r) => r.family === f && r.tf === tf && yearOf(r.at) >= (SEALED ? 2021 : 2023));
+      const sel = early.filter((r) => r.family === f && r.tf === tf && yearOf(r.at) >= y0c);
       const o = outcomes(sel, bars5, ev).filter((x) => x !== null);
-      if (o.length) cells[`${f}|${SYM}|${tf}`] = { n: o.length, hit: r1((100 * o.filter((x) => x!.hit).length) / o.length), mfe: Math.round((o.reduce((a, x) => a + x!.mfe, 0) / o.length) * 100) / 100, mae: Math.round((o.reduce((a, x) => a + x!.mae, 0) / o.length) * 100) / 100 };
+      if (o.length) cells[`${f}|${SYM}|${tf}`] = { n: o.length, hit: r1((100 * o.filter((x) => x!.hit).length) / o.length), chance: sideChance[DIR_OF[f]], mfe: Math.round((o.reduce((a, x) => a + x!.mfe, 0) / o.length) * 100) / 100, mae: Math.round((o.reduce((a, x) => a + x!.mae, 0) / o.length) * 100) / 100 };
     }
   const blob = JSON.stringify({ sym: SYM, to: TO, sealed: SEALED, synthetic: SYNTH, sessions, events: events.length, chance, det: Object.fromEntries(Object.entries(detAll).map(([k, { rows: _r, ...x }]) => [k, x])), random: rndAll, perPeriod, groups: groupOut, conditions: condOut, shifted, score: { model: score.model, ok: score.ok, note: score.note }, cross: { vsStruct, vsRadar }, autopsy: aut, checks, detOk, cells, trade: { cells: trade.cells.map((c) => ({ key: c.key, n: c.all.n, wr: c.all.wr, pf: c.all.pf, avg: c.all.avg, dd: c.all.dd, verdict: c.verdict, why: c.why })), maxT: trade.maxT.slice(0, 3), pooled: trade.pooled } });
   const parts = Math.ceil(blob.length / 16_000);
