@@ -32,6 +32,7 @@ import { runTwentyV3CallCheck, runTwentyV3StepCheck } from "./twentyV3Cron";
 import { runLiteCallCheck, runLiteStepCheck } from "./liteCron";
 import { runHappyCallCheck } from "./happyCron";
 import { runRadarScan } from "./radarCron";
+import { runMissedMoveScan, type MissedFeed } from "./missedMoveCron";
 import { ENGINE_FAST } from "../frontend/src/utils/twentyV3/engines";
 import { warmTimeProfiles } from "./profiles";
 import { runTradeLogAdvanceCheck } from "./tradeLogCron";
@@ -98,7 +99,12 @@ export async function runScheduled(env: Env, ctx: ExecutionContext, cron: string
       .then(() => runHappyCallCheck(env))
       .catch(() => undefined)
       // Opportunity Radar: market-structure observations recorded with the app closed (never a call or a push).
-      .then(() => runRadarScan(env))
+      // Then the missed-move engine on the very same candles (no extra Upstox call): paper records only.
+      .then(async () => {
+        const feed: MissedFeed = {};
+        await runRadarScan(env, Date.now(), (sym, x) => (feed[sym] = x));
+        await runMissedMoveScan(env, Date.now(), feed);
+      })
       .catch(() => undefined)
   );
   // EIA release in ~30 min; live data failing at the open.

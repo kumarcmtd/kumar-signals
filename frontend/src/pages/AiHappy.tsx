@@ -39,6 +39,7 @@ import { ModuleGuard } from "../components/happy/ModuleGuard";
 import { StructureBox } from "../components/happy/StructureBox";
 import { StructureAudit } from "../components/happy/StructureAudit";
 import { BaseBox } from "../components/happy/BaseBox";
+import { MissedMoveBox } from "../components/happy/MissedMoveBox";
 import { NewsEvents } from "../components/happy/NewsEvents";
 import { Fold } from "../components/happy/Fold";
 import { MyPlanPanel } from "../components/twentyV3/MyPlanPanel";
@@ -135,6 +136,9 @@ export function AiHappy() {
       </ModuleGuard>
       <ModuleGuard name="Base accumulation & early rally intelligence">
         <BaseBox crude={radarCrude} gas={radarGas} now={now} marketOpen={marketOpen} />
+      </ModuleGuard>
+      <ModuleGuard name="Missed move intelligence">
+        <MissedMoveBox crude={radarCrude} gas={radarGas} now={now} marketOpen={marketOpen} />
       </ModuleGuard>
       <RadarMissed crude={radarCrude} gas={radarGas} now={now} />
       <ModuleGuard name="Structure engine audit">

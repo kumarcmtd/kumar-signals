@@ -8,6 +8,7 @@
 import { opportunityRadar } from "../frontend/src/utils/radar/opportunityRadar";
 import { mergeRadar, type RadarRecord } from "../frontend/src/utils/radar/lifecycle";
 import type { Bar } from "../frontend/src/utils/strategy/series";
+import type { Candle } from "../frontend/src/types";
 import { getMarketStatus, type Env, type Symbol } from "./env";
 import { getCandlesForTF } from "./signals";
 import { getHistorical30mCandles, GAP_STUDY_DAYS } from "./gapStudy";
@@ -34,7 +35,8 @@ async function readStore(env: Env, sym: string): Promise<RadarStore | null> {
   }
 }
 
-export async function runRadarScan(env: Env, now: number = Date.now()): Promise<string[]> {
+/** `onCandles` (optional): receives the candles fetched for each market, so the missed-move scan reuses them (no extra call). */
+export async function runRadarScan(env: Env, now: number = Date.now(), onCandles?: (sym: (typeof RADAR_SYMS)[number], x: { c5: Candle[]; c30?: Candle[]; contract: string | null }) => void): Promise<string[]> {
   const open = getMarketStatus().isOpen;
   const report: string[] = [];
   const token = open ? await env.COMMODITY_KV.get("access_token") : null;
@@ -64,6 +66,7 @@ export async function runRadarScan(env: Env, now: number = Date.now()): Promise<
         continue;
       }
       const c30 = await getHistorical30mCandles(env, token, fut.instrument_key, GAP_STUDY_DAYS).catch(() => undefined);
+      onCandles?.(sym, { c5, c30, contract: fut.trading_symbol ?? null });
       const view = opportunityRadar({ sym, now, c5, c30, contract: fut.trading_symbol ?? null, marketOpen: true });
       const bars5: Bar[] = c5.filter((c) => Date.parse(c.date) + 5 * 60_000 <= now).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 }));
       const res = mergeRadar(prev?.records ?? [], view, bars5, now, true);

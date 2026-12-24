@@ -1,4 +1,5 @@
 import type { RadarRecord } from "../utils/radar/lifecycle";
+import type { MissedStore } from "../utils/missedMove/lifecycle";
 import type { CardCall } from "../utils/tradeCardLog";
 import type { MarketStatus, PriceCard, SignalCard, InstrumentSymbol, Candle, OptionsAnalytics, MarketDepthSnapshot, GlobalQuote, OvernightTrackerResponse, PortfolioTrade, KumarAiAnalyzeRequest, KumarAiAnalyzeResult, NewsTradeApiResponse, NewsFetchResponse, ExpiryAlert } from "../types";
 import type { OiBuildupResponse } from "../utils/oiBuildup";
@@ -172,6 +173,8 @@ export const api = {
   ledger: (months = 4) => getJSON<LedgerResponse>(`/ledger?months=${months}`),
   /** Opportunity Radar: each market's recorded setups with their state changes (observations, not calls). */
   radar: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", RadarStoreJson | null>>("/radar"),
+  /** Missed-move engine: each market's paper records (observations recorded by the server, never calls). */
+  missedMove: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", MissedStore | null>>("/missed-move"),
   scanNewsNow: () => sendJSON<NewsFeedResponse>("/news/refresh", "POST"),
   globalMarkets: () => getJSON<GlobalQuote[]>("/global-markets"),
   overnightTracker: () => getJSON<OvernightTrackerResponse>("/overnight-tracker"),

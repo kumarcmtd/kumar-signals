@@ -43,6 +43,15 @@ export interface MissedRecord {
   reason: string | null;
 }
 
+/** One market's records as the server stores them (KV missed:v1:<SYM>) and GET /api/missed-move returns them. */
+export interface MissedStore {
+  sym: MissedSym;
+  contract: string | null;
+  updatedAt: number;
+  asOf: number | null;
+  records: MissedRecord[];
+}
+
 /** Closed records kept per market (newest first); open ones are always kept. */
 export const KEEP_CLOSED = 300;
 export const OUTCOME = { target: 1.5, stop: 1, bars: 144 } as const;
