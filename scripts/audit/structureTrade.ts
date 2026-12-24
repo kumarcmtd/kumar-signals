@@ -26,10 +26,20 @@ const fmt = (s: Stats) => (!s.n ? "0" : `${s.n} · ${s.wr}% · PF ${s.pf ?? (s.n
 const nets = (t: LabTrade[]) => t.map((x) => x.net);
 const pfOk = (s: Stats, min: number) => s.n > 0 && s.net > 0 && (s.pf === null || s.pf >= min);
 
+/** A detector to trade: its family key, its label and the option side its readings are bought as. */
+export interface TradeFamily {
+  key: string;
+  label: string;
+  side: "CE" | "PE";
+}
+
 interface Input {
   sym: Sym;
   m: Market;
   news: Reading[];
+  /** Defaults: the structure engine's six detectors, entered at CANDIDATE (the base-engine audit passes its own). */
+  families?: TradeFamily[];
+  entryRaw?: string;
   periods: Period[];
   sealed: boolean;
   bars5: Bar[];
@@ -43,15 +53,18 @@ interface Input {
 
 export function tradeCells(x: Input) {
   const { sym, m, news, periods, sealed, say, log } = x;
+  const fams: TradeFamily[] = x.families ?? (Object.keys(FAMILY_LABEL) as SetupFamily[]).map((f) => ({ key: f, label: FAMILY_LABEL[f], side: SIDE[f] }));
+  const entryRaw = x.entryRaw ?? "CANDIDATE";
   const opts = { expiryFn: (ms: number) => mcxOptionExpiryAfter(ms, sym), entryDelayBars: 1, slipTicks: 1 };
   const inYears = (t: LabTrade[], y0: number, y1: number) => t.filter((q) => yearOf(q.openAt) >= y0 && yearOf(q.openAt) <= y1);
-  const cells = (Object.keys(FAMILY_LABEL) as SetupFamily[]).flatMap((fam) =>
+  const cells = fams.flatMap((F) =>
     TFS.map((tf) => {
+      const fam = F.key;
       const sigs: LabSignal[] = news
-        .filter((r) => r.family === fam && r.tf === tf && r.raw === "CANDIDATE" && r.stop !== null && r.targets)
-        .map((r) => ({ at: r.at, side: SIDE[fam], tag: `${fam}|${tf}`, tf, ref: r.price, stop: r.stop!, target: r.targets![1], breakevenR: 1 }));
+        .filter((r) => r.family === fam && r.tf === tf && r.raw === entryRaw && r.stop !== null && r.targets)
+        .map((r) => ({ at: r.at, side: F.side, tag: `${fam}|${tf}`, tf, ref: r.price, stop: r.stop!, target: r.targets![1], breakevenR: 1 }));
       const base = simulate(m, sigs, opts);
-      return { fam, tf, side: SIDE[fam], key: `${fam}|${sym}|${tf}`, label: `${FAMILY_LABEL[fam]} ${tfName(tf)} ${SIDE[fam] === "CE" ? "CALL" : "PUT"}`, sigs: sigs.length, base, delay: simulate(m, sigs, { ...opts, entryDelayBars: 3 }), iv: simulate(m, sigs, { ...opts, exitIvMult: 0.9 }), spread: simulate(m, sigs, { ...opts, spreadMult: 2 }) };
+      return { fam, tf, side: F.side, key: `${fam}|${sym}|${tf}`, label: `${F.label} ${tfName(tf)} ${F.side === "CE" ? "CALL" : "PUT"}`, sigs: sigs.length, base, delay: simulate(m, sigs, { ...opts, entryDelayBars: 3 }), iv: simulate(m, sigs, { ...opts, exitIvMult: 0.9 }), spread: simulate(m, sigs, { ...opts, spreadMult: 2 }) };
     }),
   );
   log("cells simulated");
@@ -94,7 +107,7 @@ export function tradeCells(x: Input) {
 
   say("## B. Trading — each detector × timeframe as at-the-money options (MODELLED premiums, after every cost)");
   say();
-  say(`Entry 5 min after the CANDIDATE candle closes, stop at the setup's stop, target T2, stop to cost at 1R, out 15 min before the close; spread both ways, 1 tick slippage each way, every MCX charge; MCX expiry rule; EIA-report windows and expiry days take no entry. Cells: trades · won % · PF · ₹/trade.${sealed ? " SEALED: 2023–26 not loaded." : ""}`);
+  say(`Entry 5 min after the ${entryRaw} candle closes, stop at the setup's stop, target T2, stop to cost at 1R, out 15 min before the close; spread both ways, 1 tick slippage each way, every MCX charge; MCX expiry rule; EIA-report windows and expiry days take no entry. Cells: trades · won % · PF · ₹/trade.${sealed ? " SEALED: 2023–26 not loaded." : ""}`);
   say();
   say(`| Cell | Signals | ${periods.map(([n]) => n).join(" | ")} | All | Tests passed | Verdict |\n|---|---:|${periods.map(() => "---").join("|")}|---|---:|---|`);
   for (const c of out) say(`| ${c.label} | ${c.sigs} | ${c.per.map(fmt).join(" | ")} | ${fmt(c.all)} | ${c.passed}/${c.checks} | ${c.verdict} — ${c.why} |`);
@@ -119,7 +132,7 @@ export function tradeCells(x: Input) {
   row("All CALL setups", pool((c) => c.side === "CE"));
   row("All PUT setups", pool((c) => c.side === "PE"));
   for (const tf of TFS) row(`Timeframe ${tfName(tf)}`, pool((c) => c.tf === tf));
-  for (const fam of Object.keys(FAMILY_LABEL) as SetupFamily[]) row(FAMILY_LABEL[fam], pool((c) => c.fam === fam));
+  for (const F of fams) row(F.label, pool((c) => c.fam === F.key));
   say();
 
   // Walk-forward selection: each year, cells profitable on the past (enough trades), checked on the year before.

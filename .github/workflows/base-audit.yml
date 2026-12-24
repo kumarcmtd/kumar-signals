@@ -1,0 +1,66 @@
+name: Ai Happy base-engine audit
+
+# Audit only -- nothing here changes or deploys the app, and the base engine stays OBSERVATION ONLY whatever it
+# finds. The base engine (frontend/src/utils/base), the live Structure Engine and the live Opportunity Radar,
+# replayed candle by candle on the same history per market: detection quality (before 25 / 50 / 75% of each
+# major move, hit rate against chance, movement after detection, a random detector with the same readings per
+# year), the evidence score, the missed-rally autopsy, and every detector x timeframe as modelled options after
+# every cost through the predeclared gate.
+# HOLDOUT: the last date loaded comes from scripts/audit/base-holdout.txt -- 2022-12-31 keeps 2023-26 sealed
+# (never loaded); it is changed only once the rules are frozen, once.
+# Prints ONLY aggregates and dated rows without prices (these logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/baseAudit.ts"
+      - "scripts/audit/baseLib.ts"
+      - "scripts/audit/baseMore.ts"
+      - "scripts/audit/base-holdout.txt"
+      - "frontend/src/utils/base/**"
+      - "!frontend/src/utils/base/baseFacts.ts"
+      - ".github/workflows/base-audit.yml"
+
+concurrency:
+  group: base-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-base
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 160
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          export LAB_TO="$(tr -d '[:space:]' < scripts/audit/base-holdout.txt)"
+          npx -y tsx scripts/audit/baseAudit.ts | tee out.md
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^(BJSON|MROW)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true
