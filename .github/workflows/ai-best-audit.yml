@@ -1,0 +1,60 @@
+name: AI-BEST backtest
+
+# Audit only -- nothing here changes or deploys the app. Replays the AI-BEST page's own code (frontend/src/utils/aiBest)
+# minute by minute on Dukascopy 1-minute history, with modelled option prices and every MCX charge, and applies the
+# gate PREDECLARED in scripts/aibest/report.ts (validation 2025, test 2026 to the date in scripts/aibest/holdout.txt).
+# Prints ONLY aggregates (these logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/aibest/**"
+      - "frontend/src/utils/aiBest/**"
+      - "!frontend/src/utils/aiBest/facts.ts"
+      - "!frontend/src/utils/aiBest/history.ts"
+      - ".github/workflows/ai-best-audit.yml"
+
+concurrency:
+  group: ai-best-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-m1
+          key: duka-m1-${{ matrix.market }}-${{ github.run_id }}
+          restore-keys: duka-m1-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 110
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-m1
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2022-09-01"
+          LAB_TRADE_FROM: "2023-01-01"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          export LAB_TO="$(tr -d '[:space:]' < scripts/aibest/holdout.txt)"
+          npx -y tsx scripts/aibest/audit.ts | tee out.md
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^BJSON[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true
