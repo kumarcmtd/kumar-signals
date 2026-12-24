@@ -5,12 +5,16 @@
 import { useMemo } from "react";
 import { useCandles, useHistory30m, useOptionsAnalytics } from "../../api/hooks";
 import { opportunityRadar, type RadarView } from "../../utils/radar/opportunityRadar";
+import { useFinished } from "./useFinished";
 
 export function useRadarMarket(sym: "CRUDEOIL" | "NATURALGAS", now: number, marketOpen: boolean) {
   const c5Q = useCandles(sym, "5");
   const h30Q = useHistory30m(sym, true);
   const optQ = useOptionsAnalytics(sym);
-  const c5 = c5Q.data && "candles" in c5Q.data && Array.isArray(c5Q.data.candles) ? c5Q.data.candles : undefined;
+  // Finished candles only, kept as the same array until one more finishes: everything fed from here (the radar and
+  // the structure, base and missed-move panels) reads finished candles only, so the forming candle's 15-second
+  // updates no longer make them all recompute. Same results, a fraction of the work.
+  const c5 = useFinished(c5Q.data && "candles" in c5Q.data && Array.isArray(c5Q.data.candles) ? c5Q.data.candles : undefined, now);
   const contract = c5Q.data?.tradingSymbol ?? null;
   const c30 = h30Q.data?.candles;
   const view = useMemo<RadarView | null>(() => (c5 ? opportunityRadar({ sym, now, c5, c30, contract, marketOpen }) : null), [sym, now, c5, c30, contract, marketOpen]);

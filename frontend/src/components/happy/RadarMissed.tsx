@@ -6,6 +6,8 @@ import { useMemo } from "react";
 import type { RadarMarket } from "../../hooks/happy/useRadar";
 import { RADAR_AUDIT } from "../../utils/radar/radarFacts";
 import { recentMisses } from "../../utils/radar/recent";
+import { halfHourOf } from "../../utils/finishedCandles";
+import { useFinished } from "../../hooks/happy/useFinished";
 import { Fold } from "./Fold";
 import { MARKET } from "./happyStyle";
 import { istTime } from "./radarLook";
@@ -13,7 +15,11 @@ import { istTime } from "./radarLook";
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
 function Recent({ m, now }: { m: RadarMarket; now: number }) {
-  const r = useMemo(() => (m.c5 ? recentMisses(m.c5, m.c30, now) : null), [m.c5, m.c30, now]);
+  // Its moves and detections use 30-minute and 1-hour candles only, which finish on half-hour boundaries: replayed
+  // once per half hour instead of on every refresh (the same answer either way).
+  const at = halfHourOf(now);
+  const c5 = useFinished(m.c5, at);
+  const r = useMemo(() => (c5 ? recentMisses(c5, m.c30, at) : null), [c5, m.c30, at]);
   if (!r) return <p className="text-[11px] text-slate-500">Recent MCX history too short to judge — DATA UNAVAILABLE.</p>;
   const row = (x: typeof r.biggestRally, label: string) => (x ? <p>{`Biggest ${label} missed: ${day(x.ev.startT)} ${istTime(x.ev.startT)} IST, ${x.ev.size} ATR — ${x.reason}.`}</p> : <p>{`No ${label} of 3+ ATR was missed.`}</p>);
   return (
