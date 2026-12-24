@@ -1,0 +1,65 @@
+name: Ai Happy missed-move audit
+
+# Audit only -- nothing here changes or deploys the app. First the missed-move forensics: every major move put
+# in one category (A-J) and the three live engines scored per category. Then (once it exists) the new
+# missed-move engine's validation against the live engines and a random detector, with the options gate.
+# HOLDOUT: the last date loaded comes from scripts/audit/missed-holdout.txt -- 2022-12-31 keeps 2023-26 out
+# of the design work; it is changed only once the new engine's rules are frozen.
+# Prints ONLY aggregates and dated rows without prices (these logs are public).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/audit/missedForensic.ts"
+      - "scripts/audit/missedLib.ts"
+      - "scripts/audit/missedAudit.ts"
+      - "scripts/audit/missedMore.ts"
+      - "scripts/audit/missed-holdout.txt"
+      - "frontend/src/utils/missedMove/**"
+      - "!frontend/src/utils/missedMove/facts.ts"
+      - ".github/workflows/missed-audit.yml"
+
+concurrency:
+  group: missed-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-cache
+          key: duka2-m5-${{ matrix.market }}-${{ github.run_id }}-missed
+          restore-keys: duka2-m5-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 160
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-cache
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2017-01-01"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          export LAB_TO="$(tr -d '[:space:]' < scripts/audit/missed-holdout.txt)"
+          npx -y tsx scripts/audit/missedForensic.ts | tee out.md
+          if [ -f scripts/audit/missedAudit.ts ]; then npx -y tsx scripts/audit/missedAudit.ts | tee -a out.md; fi
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^(FROW|FJSON|MJSON|NROW)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true
