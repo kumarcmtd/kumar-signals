@@ -64,7 +64,10 @@ export const V2 = {
   reclaimBars: 6,
   rejectWick: 0.5,
   breakAtr5: 0.15,
-  zoneMinStrength: 40,
+  /** Round 2 (training data only): Engine B uses only STRONG zones (60+), the nearest one each way, on 3m and 5m.
+   *  Round 1 used every 40+ zone within 3 ATR5 on 1m too and was "on" in about half of all session minutes. */
+  zoneMinStrength: 60,
+  bFrames: [3, 5] as readonly number[],
   /** Engine A. */
   orMinutes: 15,
   orValidMin: 120,
@@ -87,11 +90,12 @@ export const V2 = {
   /** Engine C: the market must react 0.5 ATR5 its way within 30 minutes of the catalyst. */
   reactionAtr5: 0.5,
   catalystMin: 30,
-  /** Plan: T1 1 ATR5, final at most 2 ATR5 (or the rupee target if nearer); stop at most 1.5 ATR5 away. */
+  /** Plan: T1 1 ATR5, final at most 2 ATR5 (or the rupee target if nearer); stop 0.5-1.5 ATR5 away. */
   t1Atr5: 1.0,
   t2Atr5: 2.0,
   maxStopAtr5: 1.5,
-  minStopAtr5: 0.25,
+  /** Round 2: a stop closer than half a five-minute ATR sits inside ordinary noise (round 1 used 0.25). */
+  minStopAtr5: 0.5,
   minRr: 1.0,
   timeExitMin: 30,
 } as const;

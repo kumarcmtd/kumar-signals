@@ -5,7 +5,7 @@
 //   squeeze     a close out of 8 quiet candles inside 1.2 ATR5
 //   ignition    two strong candles the same way, 1 ATR5 together, on volume, starting from balance
 //   flag        a 1.5 ATR5 impulse, a shallow pause (<= 38% back), then a close beyond the pause
-// Breaks need volume (1.2x normal) or range expansion -- a low-volume break stays a WATCH. Distances are in
+// Breaks need volume (1.2x normal) and range expansion -- otherwise they stay a WATCH. Distances are in
 // five-minute ATRs; nothing is CONFIRMED more than 1 ATR5 past its trigger (or 2 ATR5 past where the move began).
 
 import { candle, closeTime, type FastFrame, type Side } from "../aiBest/kit";
@@ -26,7 +26,9 @@ const confirmable = (f: FastFrame, k: number) => {
   const rv = f.s.relVol[k];
   const a = f.s.atr[k - 1];
   const c = f.s.bars[k];
-  return { volume: rv === null ? null : rv >= V2.relVol, expansion: a > 0 && c.h - c.l >= a, ok: (rv !== null && rv >= V2.relVol) || (a > 0 && c.h - c.l >= a) };
+  const expansion = a > 0 && c.h - c.l >= a;
+  // Round 2: a break needs range expansion AND volume (when volume is known); round 1 accepted either.
+  return { volume: rv === null ? null : rv >= V2.relVol, expansion, ok: expansion && (rv === null || rv >= V2.relVol) };
 };
 
 /** A fresh, strong close beyond `level` within the last two candles: the first such candle index, or -1. */

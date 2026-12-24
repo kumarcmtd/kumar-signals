@@ -14,7 +14,7 @@ import { engineA, type CtxA } from "./engineA";
 import { engineB, type CtxB } from "./engineB";
 import { engineC, type CtxC } from "./engineC";
 import { executeV2, type ExecV2 } from "./execute";
-import type { EngineId, Opp } from "./kit";
+import { V2, type EngineId, type Opp } from "./kit";
 import { planV2, type PlanV2 } from "./planV2";
 import type { RelRow } from "./reliability";
 import { scoreV2, type ScoreV2 } from "./scoreV2";
@@ -35,7 +35,8 @@ export function scanV2(frames: FastFrame[], ctx: V2Ctx): Opp[] {
   const out: Opp[] = [];
   for (const f of frames)
     for (const side of ["CE", "PE"] as Side[]) {
-      out.push(...engineA(f, side, ctx.a), ...engineB(f, side, ctx.b));
+      out.push(...engineA(f, side, ctx.a));
+      if (V2.bFrames.includes(f.tf)) out.push(...engineB(f, side, ctx.b));
       if (f.tf === 1) out.push(...engineC(f, side, ctx.c));
     }
   // One reading per setup, side, timeframe and candle: the strongest level wins.

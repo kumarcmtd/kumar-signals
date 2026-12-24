@@ -1,5 +1,5 @@
 // AI-BEST V2 trade plan -- volatility-adjusted, never forced to Rs 2,000. On the FUTURE: the stop at the setup's
-// invalidation (at least 0.25 ATR5, at most 1.5 ATR5 away -- wider is refused), T1 at 1 ATR5 (the stop then moves
+// invalidation (at least 0.5 ATR5, at most 1.5 ATR5 away -- wider is refused), T1 at 1 ATR5 (the stop then moves
 // to the entry), and the final target at 2 ATR5, or earlier at a strong opposing zone, or earlier still where the
 // option makes the trader's rupee target (Rs 2,000 net by default). On the OPTION (when the chain allows): the
 // Black-76 premium at each level at today's implied volatility, sold at the bid, every charge and the slippage
@@ -72,7 +72,7 @@ export function planV2(x: PlanInputV2): PlanV2 {
   else if (stopDist < V2.minStopAtr5 * a) {
     stop = entry - d * V2.minStopAtr5 * a;
     stopDist = V2.minStopAtr5 * a;
-    notes.push("Stop widened to the 0.25 ATR5 noise floor.");
+    notes.push(`Stop widened to the ${V2.minStopAtr5} ATR5 noise floor.`);
   } else if (stopDist > V2.maxStopAtr5 * a) problems.push(`Stop too wide: ${(stopDist / a).toFixed(2)} ATR5 (limit ${V2.maxStopAtr5}).`);
   const t1 = entry + d * V2.t1Atr5 * a;
   let target = entry + d * V2.t2Atr5 * a;

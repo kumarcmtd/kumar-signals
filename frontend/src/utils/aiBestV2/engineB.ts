@@ -1,10 +1,12 @@
-// AI-BEST V2 Engine B -- STRONG SUPPORT / RESISTANCE, on one fast frame, both sides independently. Zones come from
-// zones.ts (strength 40+); distances are in five-minute ATRs on every frame. No 1-hour or 4-hour confirmation.
+// AI-BEST V2 Engine B -- STRONG SUPPORT / RESISTANCE, on the 3m and 5m frames, both sides independently. Only
+// strong zones (zones.ts, strength 60+) and only the nearest one each way: the support under price for a CE
+// reversal, the resistance above it for a CE break (mirrored for PE). Distances are in five-minute ATRs. No 1-hour
+// or 4-hour confirmation.
 //   sweep      price pierces the zone by 0.1 ATR5 (a liquidity sweep / failed breakdown) and closes back inside
 //              within 6 candles: WATCH; CONFIRMED when a strong candle closes above the sweep candle and the zone.
 //   rejection  price touches the zone (within 0.25 ATR5, no deep sweep), a rejection candle (wick >= 50% or an
 //              engulfing body): WATCH; CONFIRMED on a strong close above the previous two candles' highs.
-//   zoneBreak  an established zone gives way: a strong close 0.15 ATR5 through it on volume or range expansion:
+//   zoneBreak  an established zone gives way: a strong close 0.15 ATR5 through it on volume and range expansion:
 //              CONFIRMED (support breaks -> PE, resistance breaks -> CE); WATCH while it is being pressed.
 // The PE versions are exact mirrors.
 
@@ -28,9 +30,11 @@ export function engineB(f: FastFrame, side: Side, ctx: CtxB): Opp[] {
   const out: Opp[] = [];
   const price = b[t].c;
   const near = (x: number) => Math.abs(x - price) <= 3 * a5;
-  // The zone's edge facing price for a reversal (support: its lower edge is the line a sweep pierces).
-  for (const z of ctx.zones) {
-    if (z.strength < V2.zoneMinStrength || !(near(z.lower) || near(z.upper))) continue;
+  const strong = ctx.zones.filter((z) => z.strength >= V2.zoneMinStrength);
+  // Reversal: the nearest strong zone on the side price bounces from (support for CE: its lower edge is the line a
+  // sweep pierces and price is back above it).
+  const facing = strong.filter((z) => d * (price - (d === 1 ? z.lower : z.upper)) > 0 && (near(z.lower) || near(z.upper))).sort((p, q) => d * ((d === 1 ? q.lower : q.upper) - (d === 1 ? p.lower : p.upper)));
+  for (const z of facing.slice(0, 1)) {
     const edgeIn = d === 1 ? z.lower : z.upper; // pierced by a sweep
     const edgeOut = d === 1 ? z.upper : z.lower; // the far edge a reversal closes beyond
     const ext = (k: number) => (d === 1 ? b[k].l : b[k].h);
@@ -111,17 +115,17 @@ export function engineB(f: FastFrame, side: Side, ctx: CtxB): Opp[] {
       }
     }
   }
-  // --- zone break: support gives way -> PE; resistance gives way -> CE (the side's own direction).
-  for (const z of ctx.zones) {
-    if (z.strength < V2.zoneMinStrength) continue;
+  // --- zone break: support gives way -> PE; resistance gives way -> CE (the side's own direction). The nearest
+  //     strong zone whose far edge is within 2 ATR5 of price (just broken, or still ahead).
+  const breakable = strong.filter((z) => Math.abs((d === 1 ? z.upper : z.lower) - price) <= 2 * a5).sort((p, q) => Math.abs((d === 1 ? p.upper : p.lower) - price) - Math.abs((d === 1 ? q.upper : q.lower) - price));
+  for (const z of breakable.slice(0, 1)) {
     const edge = d === 1 ? z.upper : z.lower;
-    if (!near(edge)) continue;
     let brk = -1;
     for (let k = Math.max(1, t - V2.validBars + 1); k <= t; k++) {
       const c = candle(f, k, d);
       const before = d * (b[k - 1].c - edge) <= 0;
       const strong = c.body >= 0.5 && c.loc >= 0.6;
-      const expand = (s.relVol[k] !== null && (s.relVol[k] as number) >= V2.relVol) || c.range >= (s.atr[k - 1] > 0 ? s.atr[k - 1] : Infinity);
+      const expand = (s.relVol[k] === null || (s.relVol[k] as number) >= V2.relVol) && c.range >= (s.atr[k - 1] > 0 ? s.atr[k - 1] : Infinity);
       if (before && d * (b[k].c - edge) >= V2.breakAtr5 * a5 && strong && expand) {
         brk = k;
         break;

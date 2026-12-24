@@ -19,6 +19,8 @@ const TRAIN_END = Date.parse("2025-01-01T00:00:00+05:30");
 const log = (s: string) => console.error(s);
 const ENG: EngineId[] = ["A", "B", "C"];
 const hm = (ms: number) => new Date(ms + IST).toISOString().slice(11, 16);
+/** Every change made after looking at a training result is listed here (training data only, never 2025-26). */
+const ROUNDS = "Training round 2. Round 1 (run 51542530019, rules 4462ad2) lost in every book and Engine B was 'confirmed' in about half of all session minutes. Round 2 noise fixes: Engine B uses only strong zones (60+), the nearest one each way, on 3m / 5m only; Engine A breaks need range expansion AND volume; stops at least 0.5 ATR5. No other change.";
 const KINDS: [string, string][] = [
   ["old:raw", "Existing engine: any TRIGGERED setup (before its checks)"],
   ["old:pass", "Existing engine: passed every check (its real signals)"],
@@ -62,10 +64,14 @@ async function main() {
     const th: Partial<Record<EngineId, number>> = {};
     for (const e of ENG) if (frozen[e] !== null) th[e] = frozen[e] as number;
     if (Object.keys(th).length) books.unshift(newBook("V2 combined", th, 3000));
+    // No threshold passed training: the engines are DETECTION ONLY. Their unfiltered books are still replayed on
+    // 2025-26 FOR INFORMATION (never for the gate, never for choosing anything).
+    if (!Object.keys(th).length) books.push(newBook("INFO V2 all engines, no threshold", { A: 0, B: 0, C: 0 }, 4000), ...ENG.map((e, i) => newBook(`INFO V2 ${e}, no threshold`, { [e]: 0 }, 4100 + i)));
     return books;
   };
   const run = replayV2(sym, bars, from, to, mk, log);
   const out: string[] = [`## AI-BEST V2 audit — ${sym} — stage ${STAGE}${synth ? " (SYNTHETIC harness check — not a result)" : ""}`, ""];
+  out.push(ROUNDS, "");
   out.push(`Rules: frontend/src/utils/aiBestV2 at commit ${(process.env.GITHUB_SHA ?? "local").slice(0, 7)}. ${run.sessions} sessions, ${run.minutes} minutes from ${new Date(from + IST).toISOString().slice(0, 10)} to ${new Date(to + IST).toISOString().slice(0, 10)}. Options MODELLED (Black-76, tested spread, liquidity assumed) — not MCX option quotes. Engine C: EIA reports only (no news / weather history).`, "");
   if (STAGE === "train") {
     out.push("### Training books (2023-24): every engine × score threshold", "", ...STAT_HEAD);
@@ -80,6 +86,14 @@ async function main() {
     }
     out.push("", "### Predeclared selection (to be frozen in thresholds.ts)", "", ...why, "");
     out.push("| Existing engine (training) | | | | | | | | |", "|---|---|---|---|---|---|---|---|---|", statRow("Existing engine (75+)", run.oldBook), "");
+    out.push("### Timing edge: each engine (no threshold) vs a matched random-timing twin", "", "Same day, side, strike offset, stop / target distances in ATR5 and exits; only the entry minute is random.", "", "| Engine | Trades | Engine avg Rs | Random avg Rs | Engine PF | Random PF |", "|---|---|---|---|---|---|");
+    for (const e of ENG) {
+      const ts = run.books.find((b) => b.name === `${e}≥0`)!.trades.filter((t) => t.random);
+      const se = statsV2(ts.map((t) => t.base));
+      const sr = statsV2(ts.map((t) => t.random!));
+      out.push(`| ${e} | ${ts.length} | ${se.avg} | ${sr.avg} | ${pfs(se.pf)} | ${pfs(sr.pf)} |`);
+    }
+    out.push("");
     for (const e of ENG) out.push(...tableV2(`Engine ${e} by setup, training, no threshold`, groupV2(run.books.find((b) => b.name === `${e}≥0`)!.trades, (t) => OPP_LABEL[t.id as OppId])));
     out.push(...captureTable(run, run.legs, "Big-move capture, training 2023-24", (run.minutesByYear.get(2023) ?? 0) + (run.minutesByYear.get(2024) ?? 0)), `Runtime ${Math.round((Date.now() - t0) / 1000)} s.`);
     console.log(out.join("\n"));
