@@ -294,8 +294,16 @@ Before the tests: random-walk property probes (about 5,800 readings on 5m, 1h an
 - Panel and recorder: `55fe2c2`.
 - Rules frozen at `a24b10f` (design run 51509478848).
 - 2023–26 opened in `0347806` (validation run 51511608781).
-- Facts and this report: the deploy commit given in the final message.
+- Facts and this report: `18d5e6c` (the deployed commit). This deployment note is on the branch only, so a docs change does not redeploy.
 
 ## P. Deployment status
 
-Filled in after the deploy: see the final message. Nothing here claims the live page works until it has been checked there.
+- **Deployed and verified on GitHub (24 Dec 2026):**
+  - `main` was fast-forwarded `348d2ee` → `18d5e6c`.
+  - **Deploy Worker** run 51516183110 succeeded. The worker version is `1c30317d`, the new Ai Happy chunk was uploaded, and the cron schedules are unchanged (`*/5`, `1-59/5`, `2-59/5`).
+  - The **Tests** runs passed on `main` (51516183144) and on the branch (51515945480).
+- **Not verified:** the live page, `GET /api/missed-move` and the first paper records. The production site and its KV are not reachable from this session. The first records appear after the first market-hours scan with an Upstox login.
+- **To check on the phone:**
+  - the 🔎 MISSED MOVE INTELLIGENCE panel under the Base panel on Ai Happy;
+  - its "Live paper record" line, after a market-hours tick.
+- **Rollback, if anything looks wrong:** push `348d2ee` to `main`.
