@@ -99,4 +99,14 @@ describe("base engine", () => {
     const files = [...dirs.flatMap((d) => readdirSync(d).map((f) => join(d, f))), ...["happyCron.ts", "cron.ts", "routes.ts", "radarCron.ts"].map((f) => join(__dirname, "../../../src", f))];
     for (const f of files) expect(readFileSync(f, "utf8")).not.toMatch(/utils\/base\//);
   });
+  test("the panel is labelled NOT VALIDATED – OBSERVATION ONLY and never shows a CALL or PUT signal or an option strike", () => {
+    for (const f of ["BaseBox.tsx", "BaseCard.tsx", "baseLook.ts"]) {
+      const src = readFileSync(join(__dirname, "../components/happy", f), "utf8");
+      expect(src).not.toMatch(/(CALL|PUT) (setup|signal)"|VALIDATED PAPER SIGNAL|optionIntel|\bCE\b|\bPE\b|Stop \$|Reward\/risk|[Bb]uy now|[Ss]ell now/);
+    }
+    expect(readFileSync(join(__dirname, "../components/happy/BaseBox.tsx"), "utf8")).toMatch(/NOT_VALIDATED/);
+    const page = readFileSync(join(__dirname, "../pages/AiHappy.tsx"), "utf8");
+    expect(page.indexOf("<BaseBox")).toBeGreaterThan(page.indexOf("<StructureBox"));
+    expect(page).toMatch(/<ModuleGuard name="Base accumulation & early rally intelligence">\s*<BaseBox/);
+  });
 });
