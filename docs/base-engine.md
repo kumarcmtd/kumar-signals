@@ -1,5 +1,7 @@
 # Ai Happy — base accumulation & early rally engine: build, audit and validation
 
+**Live on Ai Happy since 24 Dec 2026 as an observation-only panel: NOT VALIDATED – OBSERVATION ONLY.** No strategy, panel, server file or validation rule changed.
+
 **Verdict: NOT VALIDATED — OBSERVATION ONLY.** The engine was built as a separate module and tested on 10 years of history, judged only on 2023–26, which it had never seen. It finds rallies and sell-offs earlier than the live Structure Engine, but **no earlier than a detector that picks random moments** with the same number of readings, and its readings go the right way **no more often than chance**. It is **not connected to any CALL/PUT signal**, and it never will be because of this result: detection and profitable options trading are different tests, and it passed neither.
 
 - **Earlier than the live Structure Engine.** Before half of each major move, on untouched 2023–26:
@@ -350,7 +352,12 @@ That last group is the hard limit: about a third of these big moves start from n
   - Crude Oil and Natural Gas are shown apart: bullish and bearish lists, timeframe, stage, zone, "confirms above/below", "fails below/above", reference levels, evidence, detection time in IST (with the date when it is an earlier session), data freshness and data warnings, each detector's untouched-years record beside chance, and a six-timeframe grid.
 - **What it never does:** make a CALL or PUT signal, price an option, pass the approval gate, override NO TRADE or record a trade. Tests guard this.
 - **Cost.** It uses the radar's candles, so there are no new requests. It takes about 50–80 ms per market and recomputes at most once a minute.
-- **Rollback.** Production before this deploy was `4d602a8`. If anything fails, `main` goes straight back to it.
+- **Deployed 24 Dec 2026.**
+  - `main` moved from `4d602a8` to `348d2ee`.
+  - Deploy Worker (run 51492860981) and main Tests (run 51492861007) passed. The worker version is `3ec1fd1b`.
+  - The three crons are unchanged: `*/5`, `1-59/5` and `2-59/5`.
+- **Live check.** The production page cannot be opened from the build session. The page check was therefore done on the identical production build served locally (section J.5).
+- **Rollback.** Production before this deploy was `4d602a8`. If anything fails, `main` goes straight back to it; nothing has needed it.
 
 ## M. Limitations
 
