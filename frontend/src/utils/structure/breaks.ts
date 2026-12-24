@@ -77,14 +77,14 @@ function one(s: Series, t: number, z: Zone, g: ZoneGrade, zones: Zone[], d: 1 | 
     }
     // The earliest confirmation wins, so its levels never change on later candles.
     const done = { checks: [...checks, { label: "break held", ok: true }, { label: "continuation or retest", ok: true }], zone: z, grade: g, zones, family, dir: d };
-    if (fc >= 0 && (fr < 0 || fc <= fr)) return make(s, t, { ...done, stage: "CANDIDATE", idx: fc, trigger: best(s, k, fc - 1, d), invalidation: far - d * 0.25 * a, note: `${d === 1 ? "Breakout" : "Breakdown"} held ${SETUP.holdBars} candles without a reclaim and continued past the break candle. Trade-ready on the chart — not a validated call.` });
+    if (fc >= 0 && (fr < 0 || fc <= fr)) return make(s, t, { ...done, stage: "CANDIDATE", idx: fc, trigger: best(s, k, fc - 1, d), invalidation: far - d * 0.25 * a, note: `${d === 1 ? "Breakout" : "Breakdown"} held ${SETUP.holdBars} candles without a reclaim and continued past the break candle. Confirmed structure — an observation, not a signal.` });
     if (fr >= 0) {
       const inval = worst(s, q0, fr, d);
       if (d * (c - inval) <= 0) return null;
       const prev = d === 1 ? b[fr - 1].h : b[fr - 1].l;
-      return make(s, t, { ...done, stage: "CANDIDATE", idx: fr, trigger: d * (b[fr].c - prev) > 0 ? prev : b[fr].c, invalidation: inval, note: `Retest of the broken ${word} held and a candle turned ${d === 1 ? "up" : "down"} from it. Trade-ready on the chart — not a validated call.` });
+      return make(s, t, { ...done, stage: "CANDIDATE", idx: fr, trigger: d * (b[fr].c - prev) > 0 ? prev : b[fr].c, invalidation: inval, note: `Retest of the broken ${word} held and a candle turned ${d === 1 ? "up" : "down"} from it. Confirmed structure — an observation, not a signal.` });
     }
-    return make(s, t, { family, dir: d, stage: "EARLY", idx: conf, zone: z, grade: g, trigger: best(s, k, t, d), invalidation: far - d * 0.25 * a, zones, checks: [...checks, { label: "break held", ok: held ? true : null }, { label: "continuation or retest", ok: false }], note: `${strong ? "Decisive close" : "Two closes"} ${d === 1 ? "above" : "below"} a ${word} tested ${z.tests}× — EARLY. Trade-ready after it holds ${SETUP.holdBars} candles and continues, or retests and turns.` });
+    return make(s, t, { family, dir: d, stage: "EARLY", idx: conf, zone: z, grade: g, trigger: best(s, k, t, d), invalidation: far - d * 0.25 * a, zones, checks: [...checks, { label: "break held", ok: held ? true : null }, { label: "continuation or retest", ok: false }], note: `${strong ? "Decisive close" : "Two closes"} ${d === 1 ? "above" : "below"} a ${word} tested ${z.tests}× — EARLY. It confirms if it holds ${SETUP.holdBars} candles and continues, or retests and turns.` });
   }
   // No break yet: pressure on the zone (not on one that only just flipped into this role).
   if (z.role !== from || (z.brokenIdx !== null && t - z.brokenIdx <= SETUP.recentBreak)) return null;
@@ -100,7 +100,7 @@ function one(s: Series, t: number, z: Zone, g: ZoneGrade, zones: Zone[], d: 1 | 
   const signs = [squeeze, quiet, lean >= 4, weaker].filter(Boolean).length;
   if (signs < 2) return null;
   const why = [squeeze ? (d === 1 ? "higher lows" : "lower highs") : "", quiet ? "range compressing" : "", lean >= 4 ? `closes leaning ${d === 1 ? "up" : "down"}` : "", weaker ? "weaker reactions from the zone" : ""].filter(Boolean).join(", ");
-  return make(s, t, { family, dir: d, stage: "WATCH", idx: t, zone: z, grade: g, trigger: far + d * SETUP.breakAtr * a, invalidation: worst(s, t - 5, t, d), zones, checks: [{ label: `${word} tested ${z.tests}×`, ok: z.tests >= 3 }, { label: `${g.grade.toLowerCase()} zone`, ok: g.grade === "STRONG" }, { label: d === 1 ? "higher lows" : "lower highs", ok: squeeze }, { label: "compression", ok: quiet }, { label: "closes leaning its way", ok: lean >= 4 }, { label: "weaker reactions", ok: weaker }], note: `Pressing a ${word} tested ${z.tests}× — ${why}. Not broken: no entry.` });
+  return make(s, t, { family, dir: d, stage: "WATCH", idx: t, zone: z, grade: g, trigger: far + d * SETUP.breakAtr * a, invalidation: worst(s, t - 5, t, d), zones, checks: [{ label: `${word} tested ${z.tests}×`, ok: z.tests >= 3 }, { label: `${g.grade.toLowerCase()} zone`, ok: g.grade === "STRONG" }, { label: d === 1 ? "higher lows" : "lower highs", ok: squeeze }, { label: "compression", ok: quiet }, { label: "closes leaning its way", ok: lean >= 4 }, { label: "weaker reactions", ok: weaker }], note: `Pressing a ${word} tested ${z.tests}× — ${why}. Not broken yet.` });
 }
 
 export function breakSetup(s: Series, t: number, zones: Zone[], grades: Map<string, ZoneGrade>, d: 1 | -1): Setup | null {

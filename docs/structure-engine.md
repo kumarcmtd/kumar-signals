@@ -1,6 +1,6 @@
 # Ai Happy — market structure & early reversal engine: audit, build and validation
 
-**23 Dec 2026 · development branch only — NOT deployed.**
+**Live on Ai Happy since 24 Dec 2026 as an observation-only panel: NOT VALIDATED – OBSERVATION ONLY.** No strategy, panel or validation rule changed. The audit below is from 23 Dec 2026; the live version is described in the next section.
 
 **Verdict: NOT VALIDATED · NO TRADE.**
 - I built the six new structure detectors and wired them into Ai Happy as a separate, guarded panel. It shows observations only.
@@ -8,7 +8,32 @@
 - The new engine does **not** catch moves earlier than the old radar.
 - Neither the new engine nor the old radar catches moves more often than a random detector that gives the same number of readings.
 - Their trade-ready readings are right as often as chance (about 39%), and the 0–100 structure score does not predict anything.
-- Nothing can make a paper call: `approved.ts` is empty, and the withdrawn EMA-momentum strategy stays withdrawn.
+- Nothing can make a paper call or a CALL/PUT signal: the live version has no approval path and no option pricing at all, and the withdrawn EMA-momentum strategy stays withdrawn.
+
+## Live version (24 Dec 2026): how each deployment condition is met
+
+1. **Labelled NOT VALIDATED – OBSERVATION ONLY.** The label is a dark badge under the panel title and repeats on every opened card. The audit fold's hint also says NOT VALIDATED.
+2. **Identifies strong support, strong resistance, breakouts, breakdowns, failed breakouts and failed breakdowns.**
+   - Each market gets a key-levels line: the nearest STRONG support below the latest price, the nearest STRONG resistance above it, and any strong zone the price is inside, each with its timeframe, tests and distance.
+   - Detectors A–F name each structure.
+3. **Shows bullish and bearish structure early.**
+   - Each structure moves through Watch → Early confirmation → Structure confirmed.
+   - Early-warning chips sit above the lists.
+   - There is a 🟢 Bullish list and a 🔴 Bearish list, up to 3 each, one card per structure. Rallies from support and reversals from resistance are listed first at the same stage, as asked.
+4. **Never a CALL or PUT signal, no influence on the validated engine.**
+   - Titles say "bullish/bearish structure".
+   - The option-strike block (`optionIntel.ts`, `StructureOption.tsx`) and the approval path (`approved.ts`) were removed.
+   - Levels are named "confirms above/below", "fails below/above" and "next levels"; there is no stop loss and no reward/risk.
+   - Tests check that the panel has no CALL/PUT-signal, option-strike or paper-signal text, that the structure code never imports the validated engine, records, pushes or fetches, and that the validated engine and server (`utils/strategy/*`, `happyCron.ts`, `cron.ts`, `routes.ts`) never import the structure code.
+5. **Nothing existing disturbed.**
+   - The live build (`aaccf2e`) and the new build were loaded with identical test data and a fixed clock.
+   - All **20** existing panels appear in the same order, and their full text is **identical, word for word**. Only the two new panels were added.
+   - Both show the same 4 NO TRADE readings, with no page errors and no sideways scroll at phone width.
+   - No server file changed.
+6. **Detection logic kept separate.** It lives in `frontend/src/utils/structure/`: grade, early, kit, reversal, breaks, failed, score and engine, each tested on its own (35 tests).
+7. **Rollback.** Production before this deploy was `aaccf2e`. If any check fails after deploying, `main` goes straight back to it.
+
+**Cost.** The engine takes about 32–38 ms per market per run on page-sized data, against 29–32 ms for the existing radar. It reruns once a minute.
 
 ## 0. How this was done
 
@@ -69,16 +94,15 @@
 - `failed.ts`: detectors E and F.
 - `score.ts`: the 0–100 structure score.
 - `engine.ts`: six timeframes, conflicts, de-duplication, categories.
-- `approved.ts`: empty.
-- `optionIntel.ts`: the option check.
+- `approved.ts` and `optionIntel.ts` were built for the audit round, then **removed for the live version**: there is no approval path and no option pricing. Both are kept in the git history at `14412e3`.
 - `structureFacts.ts`: the audit's facts, generated from the run output.
 
 **New: screen**
-- In `components/happy/`: `StructureBox.tsx`, `StructureCard.tsx`, `StructureOption.tsx`, `StructureAudit.tsx`, `structureLook.ts`, `ModuleGuard.tsx`.
+- In `components/happy/`: `StructureBox.tsx`, `StructureCard.tsx`, `StructureAudit.tsx`, `structureLook.ts`, `ModuleGuard.tsx`.
 - `hooks/happy/useStructure.ts`.
 
 **New: tests**
-- In `frontend/src/__tests__/`: `structureDetect.test.ts`, `structureEngine.test.ts`, `structureOption.test.ts` (36 tests).
+- In `frontend/src/__tests__/`: `structureDetect.test.ts` and `structureEngine.test.ts` (35 tests, including the isolation checks described in the live-version section).
 
 **New: audit (GitHub only)**
 - In `scripts/audit/`: `structureAudit.ts`, `structureLib.ts`, `structureTrade.ts`, `structure-holdout.txt`.
@@ -148,21 +172,15 @@ Each pair below is **one detector written for both directions**: the PUT version
 - **Every card shows:**
   - direction, detection timeframe and higher-timeframe trends;
   - nearest support and resistance;
-  - trigger, invalidation, stop (0.1 ATR beyond the invalidation), T1–T3 and reward/risk;
+  - the level that confirms it, the level where it fails, and the next three levels in its direction. The live version shows no stop loss and no reward/risk, because it is not a trade plan;
   - stage, a 0–100 score broken into its seven parts, and the evidence ticks;
   - the historical record, or NOT VALIDATED.
 - **Score weights.** Your weights are used exactly (structure 20, zone 20, price action 20, momentum 15, volume 10, timeframes 10, entry 5), and the card labels them "design weights — not a probability". Missing volume scores 0 and is shown as "n/a".
-- **Categories:**
-  - WATCH covers the WATCH and EARLY stages.
-  - CANDIDATE is trade-ready on the chart.
-  - VALIDATED PAPER SIGNAL needs an approved configuration *and* a passing live option check. None is approved, so it never appears.
-- **Option intelligence (CANDIDATE only):**
-  - the at-the-money strike plus one in-the-money strike (delta 0.55–0.75);
-  - LTP, bid/ask and spread, volume, open interest;
-  - Δ, Γ, Θ, ν and IV (Black-76 from the live premium);
-  - Black-76 premium estimates at the stop, T1 and T2, the expected move to T1, and the round-trip cost per lot;
-  - net reward/risk to T1 and T2.
-  Stale quotes (over 3 minutes), entries more than 0.5 ATR late, spreads over 4%, a missing bid/ask, or expiry day give **NOT VERIFIED** with the reasons. A WATCH is never priced.
+- **Categories (live version):**
+  - WATCH covers the Watch and Early confirmation stages.
+  - CONFIRMED is a confirmed structure on the chart, still only an observation.
+  - There is no third category: the live version cannot produce a paper signal.
+- **Option intelligence.** I built and tested this for the audit round (at-the-money and in-the-money strikes, Greeks, costs, NOT VERIFIED rules). It was **removed from the live version**, because pricing CE/PE strikes under a structure reads as a CALL/PUT signal. It is kept in the git history at `14412e3`.
 
 ## D. Historical opportunities newly detected
 
@@ -286,7 +304,7 @@ Each configuration's own drawdown is in the appendix. For example, Crude support
 9. PF ≥ 1 with exit IV 10% lower;
 10. PF ≥ 1 with the spread doubled.
 
-`approved.ts` stays empty and nothing was switched on. Even a passing cell would have needed your explicit approval first.
+Nothing was switched on. The live panel has no approval path at all, so any future strategy would have to pass the existing validated engine's own rules.
 
 ## N. Strategies rejected, and why
 
@@ -304,24 +322,21 @@ Each configuration's own drawdown is in the appendix. For example, Crude support
 2. **No MCX option history.** Every option result is a Black-76 model with modelled IV and spread. Option liquidity cannot be tested historically.
 3. **News is only the scheduled EIA reports.** Entries are blocked around them and EIA days are reported separately. There is no historical headline feed.
 4. **Volume in the study is CFD tick volume.** The live page uses MCX volume, and when volume is missing the score's volume part is 0, never invented.
-5. **WATCH readings are frequent** (about 96 a session over six timeframes). The page shows only the top 4 per market after de-duplication, with no alerts or pushes. It is still a lot of watching for something that predicts nothing.
+5. **WATCH readings are frequent** (about 96 a session over six timeframes). The page shows at most 3 bullish and 3 bearish structures per market, one card per structure, with only the first card in each list open and no alerts or pushes. It is still a lot of watching for something that predicts nothing.
 6. **Page only.** The engine runs on the page only. Unlike the old radar, it has no server-side record of its setups.
 7. **The 0–100 score is a design, not a model.** It does not predict, and the card says so.
 
-## P. Deployment instructions
+## P. Deployment
 
-**Nothing has been deployed. Production is still `aaccf2e`.**
-
-If you choose to put the panel live, it is the same flow as before:
-1. Fast-forward `main` to the reviewed dev-branch commit.
-2. Wait for "Deploy Worker" and "Tests".
-3. Check Ai Happy on a phone: the 🎯 panel sits under the radar box, and the 🧭 audit fold under the missed-opportunity panel.
-
-**Rollback:** fast-forward or revert `main` back to `aaccf2e`.
-
-**Switch it off without a deploy:** remove the two `<ModuleGuard>` blocks in `AiHappy.tsx` (6 lines). Nothing else depends on them.
-
-**My recommendation.** Deploy only if you want the panel as a labelled structure viewer. It says on its face that nothing is validated and that its score is not a probability. Otherwise keep it on the development branch. It must never feed trade calls.
+**Deployed on 24 Dec 2026, observation-only version.**
+- Production before was `aaccf2e`; that is the rollback point.
+- Steps followed:
+  1. The branch "Tests" run passed.
+  2. `main` was fast-forwarded to the reviewed dev-branch commit.
+  3. "Deploy Worker" and the main "Tests" run were watched to completion.
+- **Rollback, if anything fails:** revert `main` back to `aaccf2e`. Run `git revert` over the deploy range and push to `main`; that redeploys automatically.
+- **Switch the panel off later without touching anything else:** remove the two `<ModuleGuard>` blocks in `AiHappy.tsx` (6 lines). Nothing else depends on them.
+- **The panel must never feed trade calls.** Any future strategy goes through the existing validated engine and its rules.
 
 ---
 

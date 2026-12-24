@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Candle } from "../types";
 import { structureEngine, conflictOf } from "../utils/structure/engine";
-import { STRUCTURE_APPROVED } from "../utils/structure/approved";
 import { WEIGHTS } from "../utils/structure/score";
 
 // The structure engine end to end on hand-made 5-minute candles (made-up prices, never results).
@@ -44,17 +43,41 @@ describe("structure engine", () => {
     expect(v.note).toMatch(/DATA UNAVAILABLE/);
     expect(v.items).toEqual([]);
   });
-  test("every reading is WATCH or CANDIDATE -- never a validated paper signal -- and NOT VALIDATED", () => {
+  test("every reading is an observation (WATCH or CONFIRMED structure), NOT VALIDATED, with no approval or signal field", () => {
     const v = run(C5);
     expect(v.all.length).toBeGreaterThan(0);
-    expect(STRUCTURE_APPROVED).toHaveLength(0);
     for (const x of v.all) {
-      expect(x.category).toBe(x.stage === "CANDIDATE" ? "CANDIDATE" : "WATCH");
-      expect(x.approved).toBe(false);
+      expect(x.category).toBe(x.stage === "CANDIDATE" ? "CONFIRMED" : "WATCH");
       expect(x.evidence.status).toBe("NOT VALIDATED");
+      expect("approved" in x).toBe(false);
       expect(x.score.total).toBeGreaterThanOrEqual(0);
       expect(x.score.total).toBeLessThanOrEqual(100);
     }
+  });
+  test("bullish and bearish lists keep their own direction, one per structure, support rallies / resistance reversals first", () => {
+    const v = run(C5);
+    const rank = { CANDIDATE: 4, EARLY: 3, WATCH: 2, EXTENDED: 1 } as const;
+    for (const [list, d, lead] of [[v.bullish, 1, "supportReversal"], [v.bearish, -1, "resistanceReversal"]] as const) {
+      expect(list.length).toBeLessThanOrEqual(3);
+      for (const x of list) expect(x.dir).toBe(d);
+      for (let i = 1; i < list.length; i++) {
+        const p = list[i - 1];
+        const q = list[i];
+        expect(rank[p.stage]).toBeGreaterThanOrEqual(rank[q.stage]);
+        if (rank[p.stage] === rank[q.stage] && q.family === lead) expect(p.family).toBe(lead);
+      }
+    }
+    expect(v.bullish.length + v.bearish.length).toBeGreaterThan(0);
+  });
+  test("key levels against the LATEST price: strong supports below, resistances above, zones it is inside apart", () => {
+    const v = run(C5);
+    const price = v.price!;
+    for (const z of v.levels.supports) expect(z.upper).toBeLessThan(price);
+    for (const z of v.levels.resistances) expect(z.lower).toBeGreaterThan(price);
+    for (const z of v.levels.inside) expect(z.lower <= price && z.upper >= price).toBe(true);
+    const s = v.levels.supports;
+    if (s.length === 2) expect(s[0].upper).toBeGreaterThanOrEqual(s[1].upper);
+    expect(v.levels.supports.length + v.levels.resistances.length + v.levels.inside.length).toBeGreaterThan(0);
   });
   test("one card per structure: no two shown cards point the same way from overlapping zones", () => {
     const { items } = run(C5);
@@ -77,12 +100,24 @@ describe("structure engine", () => {
     expect(conflictOf(-1, [{ tf: 240, trend: "up" }])).toMatch(/^Counter-trend/);
     expect(conflictOf(1, [{ tf: 240, trend: "up" }])).toBeNull();
   });
-  test("independent of the validated engine: no structure file reads validated.ts or makes calls", () => {
+  test("independent of the validated engine: no structure file reads validated.ts, records, pushes or fetches", () => {
     const dir = join(__dirname, "../utils/structure");
     for (const f of readdirSync(dir)) {
       const src = readFileSync(join(dir, f), "utf8");
-      expect(src).not.toMatch(/from\s+"[^"]*(strategy\/validated|happyRecord|push)[^"]*"/);
+      expect(src).not.toMatch(/from\s+"[^"]*(strategy\/validated|happyRecord|push|optionIntel|approved)[^"]*"/);
       expect(src).not.toMatch(/\b(sendPush|notify|fetch)\s*\(/);
     }
+  });
+  test("the validated strategy engine and the server never read the structure engine", () => {
+    const strat = join(__dirname, "../utils/strategy");
+    const files = [...readdirSync(strat).map((f) => join(strat, f)), join(__dirname, "../../../src/happyCron.ts"), join(__dirname, "../../../src/cron.ts"), join(__dirname, "../../../src/routes.ts")];
+    for (const f of files) expect(readFileSync(f, "utf8")).not.toMatch(/utils\/structure/);
+  });
+  test("the panel never shows a CALL or PUT signal, an option strike or a paper signal", () => {
+    for (const f of ["StructureBox.tsx", "StructureCard.tsx", "structureLook.ts", "StructureAudit.tsx"]) {
+      const src = readFileSync(join(__dirname, "../components/happy", f), "utf8");
+      expect(src).not.toMatch(/(CALL|PUT) (setup|signal)"|VALIDATED PAPER SIGNAL|optionIntel|\bCE\b|\bPE\b|Stop \$|Reward\/risk/);
+    }
+    expect(readFileSync(join(__dirname, "../components/happy/structureLook.ts"), "utf8")).toMatch(/NOT VALIDATED – OBSERVATION ONLY/);
   });
 });

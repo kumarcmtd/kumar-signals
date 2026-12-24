@@ -1,9 +1,9 @@
 // Structure engine: the shared pieces of the six setup detectors (reversal.ts, breaks.ts, failed.ts). Every
-// detector is written ONCE for both directions: d = 1 is the bullish (CALL) setup, d = -1 its bearish (PUT)
-// mirror, so a resistance rejection is its own detector, not a by-product of the support-breakdown one.
-// Stages: WATCH -> EARLY (first price-action confirmation) -> CANDIDATE (trade-ready on the chart, still not
-// a trade: only an independently approved configuration may ever make a paper call), then EXTENDED (too far
-// past the trigger to chase). Finished candles only; sizes in ATRs; constants fixed before any test.
+// detector is written ONCE for both directions: d = 1 is the bullish structure, d = -1 its bearish mirror, so a
+// resistance rejection is its own detector, not a by-product of the support-breakdown one.
+// Stages: WATCH -> EARLY (first price-action confirmation) -> CANDIDATE (the structure is confirmed on the chart --
+// an OBSERVATION, never a CALL or PUT signal: this module has no approval path), then EXTENDED (too far past the
+// confirmation level to chase). Finished candles only; sizes in ATRs; constants fixed before any test.
 
 import type { Series } from "../radar/series";
 import type { Zone } from "../radar/zones";
@@ -121,7 +121,7 @@ export function make(s: Series, t: number, x: { family: SetupFamily; dir: 1 | -1
   let note = x.note;
   if (NEEDS_STRONG[x.family] && x.grade.grade !== "STRONG" && (stage === "EARLY" || stage === "CANDIDATE")) {
     stage = "WATCH";
-    note = `The pattern formed at a ${x.grade.grade.toLowerCase()} zone — WATCH only: this setup is trade-ready only at a STRONG level.`;
+    note = `The pattern formed at a ${x.grade.grade.toLowerCase()} zone — WATCH only: this structure confirms only at a STRONG level.`;
   }
   let targets: [number, number, number] | null = null;
   let rr: number | null = null;

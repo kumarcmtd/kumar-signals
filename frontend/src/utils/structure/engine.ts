@@ -1,10 +1,10 @@
-// STRUCTURE ENGINE -- institutional market structure & early reversals, a separate module beside the Opportunity
-// Radar (which it does not change). Six detectors (reversal.ts, breaks.ts, failed.ts) on graded zones
-// (grade.ts) with early warnings (early.ts), on all six timeframes, scored 0-100 (score.ts). Three categories,
-// never mixed: WATCH (structure, no entry confirmation -- stages WATCH and EARLY), CANDIDATE (trade-ready on the
-// chart, awaiting validation and execution checks), VALIDATED PAPER SIGNAL (only an approved configuration
-// whose live option check passes -- approved.ts is empty, so none today). It never reads strategy/validated.ts
-// and never makes a call or a push. Finished candles only; a stale feed pauses it. The page and the audit
+// STRUCTURE ENGINE -- market structure & early reversals, OBSERVATION ONLY. A separate module beside the
+// Opportunity Radar (which it does not change). Six detectors (reversal.ts, breaks.ts, failed.ts) on graded zones
+// (grade.ts) with early warnings (early.ts), on all six timeframes, scored 0-100 (score.ts). It shows bullish
+// and bearish structure as it forms -- WATCH, then CONFIRMED structure -- plus the strong support and
+// resistance levels. It NEVER makes a CALL or PUT signal: there is no approval path and no option pricing here,
+// it never reads strategy/validated.ts, and it never records, pushes or calls. Its 10-year audit found it NOT
+// VALIDATED (structureFacts.ts). Finished candles only; a stale feed pauses it. The page and the audit
 // (scripts/audit/structureAudit.ts) use this same code.
 
 import type { Candle } from "../../types";
@@ -19,18 +19,16 @@ import { breakSetup } from "./breaks";
 import { failedBreak } from "./failed";
 import { scoreOf, type Score } from "./score";
 import type { Setup } from "./kit";
-import { isApproved, approvalKey } from "./approved";
 import { cellEvidence, type CellEvidence } from "./structureFacts";
 
 export type Sym = "CRUDEOIL" | "NATURALGAS";
-export type Category = "WATCH" | "CANDIDATE" | "VALIDATED PAPER SIGNAL";
+/** WATCH = the WATCH, EARLY and EXTENDED stages; CONFIRMED = a confirmed structure. Neither is a trade signal. */
+export type Category = "WATCH" | "CONFIRMED";
 const MIN_BARS = 60;
 
 export interface StructItem extends Setup {
   sym: Sym;
   category: Category;
-  /** Approved configuration (none today). A paper signal also needs the live option check to pass. */
-  approved: boolean;
   score: Score;
   mtf: Mtf;
   higher: { tf: number; trend: string }[];
@@ -50,6 +48,14 @@ export interface StructRow {
   weak: number;
   bars: number;
 }
+/** A STRONG support (below price) or resistance (above price) zone, from the timeframe it was found on. */
+export interface KeyLevel {
+  lower: number;
+  upper: number;
+  tf: number;
+  tests: number;
+  distAtr: number;
+}
 export interface StructView {
   sym: Sym;
   contract: string | null;
@@ -57,8 +63,14 @@ export interface StructView {
   price: number | null;
   stale: boolean;
   note: string | null;
+  /** The best readings overall (one per structure), and every reading. */
   items: StructItem[];
   all: StructItem[];
+  /** One per structure, per direction: rallies from support / reversals from resistance first. */
+  bullish: StructItem[];
+  bearish: StructItem[];
+  /** STRONG zones around the latest price, across the six timeframes: below it, above it, and any it is inside. */
+  levels: { supports: KeyLevel[]; resistances: KeyLevel[]; inside: KeyLevel[] };
   warnings: (Warning & { tf: number })[];
   rows: StructRow[];
 }
@@ -89,7 +101,19 @@ export function conflictOf(dir: 1 | -1, higher: { tf: number; trend: string }[])
   const against = higher.filter((h) => h.trend === (dir === 1 ? "down" : "up"));
   if (!against.length) return null;
   const tfs = against.map((h) => (h.tf >= 60 ? `${h.tf / 60}h` : `${h.tf}m`)).join(", ");
-  return `${against.length === higher.length ? "Counter-trend" : "Partly counter-trend"}: ${tfs} ${against.length > 1 ? "trend" : "trends"} ${dir === 1 ? "down" : "up"} — smaller size or skip.`;
+  return `${against.length === higher.length ? "Counter-trend" : "Partly counter-trend"}: ${tfs} ${against.length > 1 ? "trend" : "trends"} ${dir === 1 ? "down" : "up"} — the bigger trend points the other way.`;
+}
+
+/** Nearest first, overlapping zones from several timeframes kept once (the higher timeframe's). */
+function nearest(levels: KeyLevel[], below: boolean): KeyLevel[] {
+  const sorted = [...levels].sort((p, q) => (below ? q.upper - p.upper : p.lower - q.lower) || q.tf - p.tf);
+  const kept: KeyLevel[] = [];
+  for (const z of sorted) {
+    const same = kept.findIndex((k) => k.lower <= z.upper && z.lower <= k.upper);
+    if (same < 0) kept.push(z);
+    else if (z.tf > kept[same].tf) kept[same] = z;
+  }
+  return kept.slice(0, 2);
 }
 
 export interface StructInput {
@@ -106,7 +130,8 @@ export function structureEngine(input: StructInput): StructView {
   const last = done5[done5.length - 1];
   const asOf = last ? Date.parse(last.date) + 5 * 60_000 : null;
   const base = { sym: input.sym, contract: input.contract ?? null, asOf, price: last ? last.close : null };
-  if (!last) return { ...base, stale: true, note: "No MCX candles yet — DATA UNAVAILABLE.", items: [], all: [], warnings: [], rows: [] };
+  const empty = { items: [], all: [], bullish: [], bearish: [], levels: { supports: [], resistances: [], inside: [] }, warnings: [] };
+  if (!last) return { ...base, ...empty, stale: true, note: "No MCX candles yet — DATA UNAVAILABLE.", rows: [] };
   const stale = input.marketOpen && input.now - asOf! > RADAR_STALE_MIN * 60_000;
   const trends: Record<number, string> = {};
   const scans: { s: Series; t: number; scan: SeriesScan }[] = [];
@@ -127,16 +152,25 @@ export function structureEngine(input: StructInput): StructView {
   }
   const all: StructItem[] = [];
   const warnings: (Warning & { tf: number })[] = [];
+  // Levels are placed against the LATEST price (the last finished 5-minute close), not each timeframe's own
+  // last close -- a 4-hour candle can be hours old.
+  const px = last.close;
+  const strong: { below: KeyLevel[]; above: KeyLevel[]; inside: KeyLevel[] } = { below: [], above: [], inside: [] };
   for (const { s, t, scan } of scans) {
-    const c = s.bars[t].c;
-    const below = scan.zones.filter((z) => z.upper < c).sort((x, y) => y.upper - x.upper)[0];
-    const above = scan.zones.filter((z) => z.lower > c).sort((x, y) => x.lower - y.lower)[0];
+    const a = s.atr[t];
+    const below = scan.zones.filter((z) => z.upper < px).sort((x, y) => y.upper - x.upper)[0];
+    const above = scan.zones.filter((z) => z.lower > px).sort((x, y) => x.lower - y.lower)[0];
+    for (const z of scan.zones) {
+      if (scan.grades.get(z.id)?.grade !== "STRONG") continue;
+      const dist = z.upper < px ? px - z.upper : z.lower > px ? z.lower - px : 0;
+      const lv = { lower: Math.round(z.lower * 100) / 100, upper: Math.round(z.upper * 100) / 100, tf: s.tf, tests: z.tests, distAtr: a > 0 ? Math.round((dist / a) * 100) / 100 : 0 };
+      (z.upper < px ? strong.below : z.lower > px ? strong.above : strong.inside).push(lv);
+    }
     for (const w of scan.warns) if (w.idx >= t - 1) warnings.push({ ...w, tf: s.tf });
     for (const x of scan.setups) {
       const mtf = mtfFor(x.dir, s.tf, trends);
       const higher = [30, 60, 240].filter((h) => h > s.tf).map((h) => ({ tf: h, trend: TREND_WORD[trends[h] ?? "unknown"] }));
-      const approved = x.stage === "CANDIDATE" && isApproved(x.family, input.sym, s.tf);
-      all.push({ ...x, sym: input.sym, category: x.stage === "CANDIDATE" ? "CANDIDATE" : "WATCH", approved, score: scoreOf(s, t, x, mtf, scan.warns), mtf, higher, conflict: conflictOf(x.dir, higher), nearestSupport: below ? Math.round(below.upper * 100) / 100 : null, nearestResistance: above ? Math.round(above.lower * 100) / 100 : null, ageBars: t - x.idx, warnings: scan.warns.filter((w) => w.dir === x.dir).map((w) => w.kind), evidence: cellEvidence(approvalKey(x.family, input.sym, s.tf)) });
+      all.push({ ...x, sym: input.sym, category: x.stage === "CANDIDATE" ? "CONFIRMED" : "WATCH", score: scoreOf(s, t, x, mtf, scan.warns), mtf, higher, conflict: conflictOf(x.dir, higher), nearestSupport: below ? Math.round(below.upper * 100) / 100 : null, nearestResistance: above ? Math.round(above.lower * 100) / 100 : null, ageBars: t - x.idx, warnings: scan.warns.filter((w) => w.dir === x.dir).map((w) => w.kind), evidence: cellEvidence(`${x.family}|${input.sym}|${s.tf}`) });
     }
   }
   // One card per structure: same direction and overlapping zones across timeframes keep the most advanced,
@@ -148,7 +182,11 @@ export function structureEngine(input: StructInput): StructView {
     if (kept.some((k) => k.dir === x.dir && k.zone.lower - pad <= x.zone.upper && x.zone.lower - pad <= k.zone.upper)) continue;
     kept.push(x);
   }
+  // Per direction: rallies from support (reversals from resistance) first at the same stage, as the trader asked.
+  const side = (d: 1 | -1, lead: string) => kept.filter((x) => x.dir === d).sort((p, q) => STAGE_RANK[q.stage] - STAGE_RANK[p.stage] || Number(q.family === lead) - Number(p.family === lead) || q.score.total - p.score.total).slice(0, 3);
   const seen = new Set<string>();
   const warnTop = warnings.sort((p, q) => q.tf - p.tf).filter((w) => (seen.has(`${w.kind}|${w.dir}`) ? false : (seen.add(`${w.kind}|${w.dir}`), true))).slice(0, 4);
-  return { ...base, stale, note: stale ? `Live data is ${Math.round((input.now - asOf!) / 60_000)} min old — the engine is paused until fresh candles arrive.` : null, items: stale ? [] : kept.slice(0, 4), all: stale ? [] : all, warnings: stale ? [] : warnTop, rows };
+  const levels = { supports: nearest(strong.below, true), resistances: nearest(strong.above, false), inside: nearest(strong.inside, true) };
+  if (stale) return { ...base, ...empty, stale, note: `Live data is ${Math.round((input.now - asOf!) / 60_000)} min old — paused until fresh candles arrive.`, rows };
+  return { ...base, stale, note: null, items: kept.slice(0, 4), all, bullish: side(1, "supportReversal"), bearish: side(-1, "resistanceReversal"), levels, warnings: warnTop, rows };
 }

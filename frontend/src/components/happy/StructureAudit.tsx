@@ -1,6 +1,7 @@
 // 🧭 Structure engine audit: the new engine against the old radar and a random detector on the SAME 10-year
 // history -- major moves seen early, late or missed (and why), false signals, and every detector x timeframe as
-// modelled option trades after costs. Historical study on global CFD candles; nothing here is live or a call.
+// modelled option trades after costs. Historical study on global CFD candles; nothing here is live, a call or a
+// signal: the panel above is NOT VALIDATED – OBSERVATION ONLY.
 
 import { STRUCTURE_AUDIT, type DetFacts } from "../../utils/structure/structureFacts";
 import { Fold } from "./Fold";
@@ -11,7 +12,7 @@ const det = (name: string, d: DetFacts) => `${name}: early ${d.earlyRate}% of ma
 export function StructureAudit() {
   const a = STRUCTURE_AUDIT;
   return (
-    <Fold title="🧭 Structure engine audit" hint={a.run ? "old vs new vs random · 10 years" : "pending"}>
+    <Fold title="🧭 Structure engine audit" hint={a.run ? "NOT VALIDATED · old vs new vs random · 10 years" : "NOT VALIDATED · pending"}>
       {!a.run ? (
         <p className="text-[11px] text-slate-600">The historical audit has not been run yet. Until it is, every structure setup shows NOT VALIDATED and none can make a paper call.</p>
       ) : (
@@ -26,7 +27,7 @@ export function StructureAudit() {
               <p>{`Move by move: early by both ${f.cross.both} · only the new engine ${f.cross.newOnly} · only the old radar ${f.cross.oldOnly} · neither ${f.cross.neither}${f.cross.medianDeltaMin === null ? "" : ` · when both were early the new engine was a median ${Math.abs(f.cross.medianDeltaMin)} min ${f.cross.medianDeltaMin > 0 ? "later" : "earlier"}`}.`}</p>
               <p className="font-bold text-rose-700">{`A random detector with the same number of readings: early ${f.random.early}%, right ${f.random.hit}%. Chance (every hourly close): right ${f.chance}%. WATCH readings: ${f.watchPerSession} a session, right ${f.watchHit}%.`}</p>
               <p>{`Why moves were not caught early (new engine): ${f.why.map(([k, v]) => `${k} ${v}`).join(" · ")}.`}</p>
-              <p>{`As option trades (modelled premiums, every cost) — all CALL setups: ${f.calls}; all PUT setups: ${f.puts}.`}</p>
+              <p>{`Tested as option trades (modelled premiums, every cost) — every bullish structure bought as a call: ${f.calls}; every bearish one as a put: ${f.puts}.`}</p>
               <p className="font-bold">{`${f.cellsPassed} of ${f.cells} detector × timeframe configurations passed every test${f.bestAdjP !== null ? ` (best search-corrected p ${f.bestAdjP})` : ""}.`}</p>
             </div>
           );

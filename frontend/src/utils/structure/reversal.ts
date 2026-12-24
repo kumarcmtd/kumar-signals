@@ -64,7 +64,7 @@ export function reversal(s: Series, t: number, zones: Zone[], grades: Map<string
   if (k < 0) {
     if (into < SETUP.moveAtr || !(dist <= SETUP.touchAtr || early.length > 0)) return null;
     const plannedInval = d === 1 ? Math.min(z.lower, s.r.l.min(t - 5, t)) : Math.max(z.upper, s.r.h.max(t - 5, t));
-    return make(s, t, { family, dir: d, stage: "WATCH", idx: t, zone: z, grade: g, trigger: best(s, t - 3, t, d), invalidation: plannedInval, zones, checks: [...checks, { label: hl, ok: false }, { label: `${minorWord} broken`, ok: false }], note: `At a ${g.grade.toLowerCase()} ${word} after a ${into.toFixed(1)} ATR ${d === 1 ? "fall" : "rise"}${early.length ? ` — ${early[0].kind.toLowerCase()}` : ""}. Watching for a rejection candle; no entry yet.` });
+    return make(s, t, { family, dir: d, stage: "WATCH", idx: t, zone: z, grade: g, trigger: best(s, t - 3, t, d), invalidation: plannedInval, zones, checks: [...checks, { label: hl, ok: false }, { label: `${minorWord} broken`, ok: false }], note: `At a ${g.grade.toLowerCase()} ${word} after a ${into.toFixed(1)} ATR ${d === 1 ? "fall" : "rise"}${early.length ? ` — ${early[0].kind.toLowerCase()}` : ""}. Watching for a rejection candle.` });
   }
   // After the rejection: a decisive close through the zone ends it (the breakdown / breakout detectors take over).
   const worstClose = d === 1 ? s.r.c.min(k, t) : s.r.c.max(k, t);
@@ -76,9 +76,9 @@ export function reversal(s: Series, t: number, zones: Zone[], grades: Map<string
     const minor = best(s, m, f - 1, d);
     if (d * (b[f].c - minor) > 0 && d * (worst(s, m + 1, f, d) - swing) > 0) {
       if (d * (c - swing) <= 0) return null;
-      return make(s, t, { family, dir: d, stage: "CANDIDATE", idx: f, zone: z, grade: g, trigger: minor, invalidation: swing, zones, checks: [...checks, { label: hl, ok: true }, { label: `${minorWord} broken`, ok: true }], note: `${how[0].toUpperCase()}${how.slice(1)} at a ${g.grade.toLowerCase()} ${word}, the ${d === 1 ? "low" : "high"} held (${hl}), then a close beyond the ${minorWord}. Trade-ready on the chart — not a validated call.` });
+      return make(s, t, { family, dir: d, stage: "CANDIDATE", idx: f, zone: z, grade: g, trigger: minor, invalidation: swing, zones, checks: [...checks, { label: hl, ok: true }, { label: `${minorWord} broken`, ok: true }], note: `${how[0].toUpperCase()}${how.slice(1)} at a ${g.grade.toLowerCase()} ${word}, the ${d === 1 ? "low" : "high"} held (${hl}), then a close beyond the ${minorWord}. Confirmed structure — an observation, not a signal.` });
     }
   }
   if (d * (c - swing) <= 0) return null;
-  return make(s, t, { family, dir: d, stage: "EARLY", idx: k, zone: z, grade: g, trigger: best(s, m, t, d), invalidation: swing, zones, checks: [...checks, { label: hl, ok: k < t }, { label: `${minorWord} broken`, ok: false }], note: `${how[0].toUpperCase()}${how.slice(1)} at a ${g.grade.toLowerCase()} ${word}: EARLY confirmation. Trade-ready only after the ${d === 1 ? "low" : "high"} holds and a candle closes beyond the trigger.` });
+  return make(s, t, { family, dir: d, stage: "EARLY", idx: k, zone: z, grade: g, trigger: best(s, m, t, d), invalidation: swing, zones, checks: [...checks, { label: hl, ok: k < t }, { label: `${minorWord} broken`, ok: false }], note: `${how[0].toUpperCase()}${how.slice(1)} at a ${g.grade.toLowerCase()} ${word}: EARLY confirmation. It confirms if the ${d === 1 ? "low" : "high"} holds and a candle closes beyond the confirmation level.` });
 }
