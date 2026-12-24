@@ -40,6 +40,7 @@ import { runLedgerBackfill } from "./ledgerCron";
 import { runTradeCardTracker } from "./tradeCardTracker";
 import { runImportantAlerts } from "./importantAlerts";
 import { bindSharedCache } from "./upstox";
+import { refreshAiBestWeather } from "./aiBest";
 
 export const CRON_FAST = "*/5 * * * *";
 export const CRON_TRADES = "1-59/5 * * * *";
@@ -73,6 +74,8 @@ export async function runScheduled(env: Env, ctx: ExecutionContext, cron: string
     // Then push any brand-new major headline (war, supply halt, ceasefire)
     // from the freshly built feed.
     ctx.waitUntil(warmEnergyNews(env).then(() => runNewsFlashCheck(env)).catch(() => undefined));
+    // AI-BEST: a new weather-model snapshot when the last is 3+ hours old (two Open-Meteo calls, no Upstox).
+    ctx.waitUntil(refreshAiBestWeather(env).catch(() => undefined));
     return;
   }
 

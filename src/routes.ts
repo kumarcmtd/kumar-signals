@@ -2,6 +2,7 @@
 
 import { readRadarJson } from "./radarCron";
 import { readMissedJson } from "./missedMoveCron";
+import { computeAiBestBars, computeAiBestContracts, computeAiBestWeather } from "./aiBest";
 import { cardTradeText, readCardLogs, runTradeCardTracker } from "./tradeCardTracker";
 import { eventWarningText } from "./importantAlerts";
 import { ACCESS_KEY_HEADER, keyMatches, requiresKey } from "../frontend/src/utils/apiGuard";
@@ -85,6 +86,11 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         // Asia. History cached a day, forecast 3 hours.
         if (url.pathname === "/api/weather") {
           return json(await computeWeather(env));
+        }
+
+        // AI-BEST (page /ai-best): stored forecast-model snapshots, refreshed by the WARM cron (no Upstox call).
+        if (url.pathname === "/api/ai-best/weather") {
+          return json(await computeAiBestWeather(env));
         }
 
         // ~6 years of EIA weekly gas storage for the storage-vs-past-years card.
@@ -187,6 +193,22 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
           const tf = url.searchParams.get("tf") || "1D";
           if (!ALL_SYMBOLS.includes(symbol)) return json({ error: "invalid symbol" }, 400);
           return json(await computeCandles(env, token, symbol, tf));
+        }
+
+        // AI-BEST's own light 1-minute feed (the previous session + today; `since` = only the newest minutes)
+        // and the exchange lot sizes. See src/aiBest.ts.
+        if (url.pathname === "/api/ai-best/bars") {
+          const symbol = url.searchParams.get("symbol");
+          if (symbol !== "CRUDEOIL" && symbol !== "NATURALGAS") return json({ error: "invalid symbol" }, 400);
+          const token = await requireToken(env, guard);
+          if (token instanceof Response) return token;
+          const since = Number(url.searchParams.get("since"));
+          return json(await computeAiBestBars(env, token, symbol, Number.isFinite(since) && since > 0 ? since : null));
+        }
+        if (url.pathname === "/api/ai-best/contracts") {
+          const token = await requireToken(env, guard);
+          if (token instanceof Response) return token;
+          return json(await computeAiBestContracts(env, token));
         }
 
         if (url.pathname === "/api/kumar-ai/analyze") {

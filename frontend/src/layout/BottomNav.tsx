@@ -6,10 +6,11 @@ import {
   ClipboardCheck, Flame, Zap, FlaskConical, Crown, ShieldCheck, BookOpen, BrainCircuit, Cpu, TrendingUp, TrendingDown,
   LineChart, Layers, Activity, Calculator, Globe, NotebookText, Bell,
   GraduationCap, BarChart3, Settings, Sparkles, Repeat, Scale, AlarmClock, Activity as ActivityIcon,
-  Microscope, Rss, Shield, Gem, Sun, Leaf, CandlestickChart, Smile,
+  Microscope, Rss, Shield, Gem, Sun, Leaf, CandlestickChart, Smile, Trophy,
   type LucideIcon,
 } from "lucide-react";
 import { useAppStore } from "../store/appStore";
+import { FEATURES } from "../config/features";
 import { LIVE_PAGE_PATHS } from "../config/livePages";
 
 interface NavItem {
@@ -44,8 +45,9 @@ const PRIMARY: NavItem[] = [
 
 const GROUPS: { title: string; items: NavItem[] }[] = [
   {
-    title: "📈 Ai-Chart (new) · 📰 Ai-News · ⚡ Super Fast · 💎 Ai-Trust · 🔁 AI-Up",
+    title: "🏆 AI-Best (new) · 📈 Ai-Chart · 📰 Ai-News · ⚡ Super Fast · 💎 Ai-Trust · 🔁 AI-Up",
     items: [
+      ...(FEATURES.AI_BEST ? [{ to: "/ai-best", label: "AI-Best", icon: Trophy }] : []),
       { to: "/ai-chart", label: "Ai-Chart", icon: CandlestickChart },
       { to: "/ai-news", label: "Ai-News", icon: Rss },
       { to: "/ai-super-fast", label: "Super Fast", icon: Zap },

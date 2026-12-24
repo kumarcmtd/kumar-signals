@@ -1,5 +1,6 @@
 import type { RadarRecord } from "../utils/radar/lifecycle";
 import type { MissedStore } from "../utils/missedMove/lifecycle";
+import type { BestWxPayload } from "../utils/aiBest/weather";
 import type { CardCall } from "../utils/tradeCardLog";
 import type { MarketStatus, PriceCard, SignalCard, InstrumentSymbol, Candle, OptionsAnalytics, MarketDepthSnapshot, GlobalQuote, OvernightTrackerResponse, PortfolioTrade, KumarAiAnalyzeRequest, KumarAiAnalyzeResult, NewsTradeApiResponse, NewsFetchResponse, ExpiryAlert } from "../types";
 import type { OiBuildupResponse } from "../utils/oiBuildup";
@@ -175,6 +176,13 @@ export const api = {
   radar: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", RadarStoreJson | null>>("/radar"),
   /** Missed-move engine: each market's paper records (observations recorded by the server, never calls). */
   missedMove: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", MissedStore | null>>("/missed-move"),
+  /** AI-BEST's light 1-minute feed: the previous session and today, or only the minutes since `since`. */
+  aiBestBars: (symbol: "CRUDEOIL" | "NATURALGAS", since?: number) =>
+    getJSON<{ tradingSymbol: string; candles: Candle[]; partial: boolean; error?: string }>(`/ai-best/bars?symbol=${symbol}${since ? `&since=${since}` : ""}`),
+  /** AI-BEST: stored GFS / ECMWF degree-day snapshots (US gas basket). */
+  aiBestWeather: () => getJSON<BestWxPayload>("/ai-best/weather"),
+  /** AI-BEST: lot sizes from the exchange's instrument list. */
+  aiBestContracts: () => getJSON<{ lots: Record<string, number | null>; source: string; fetchedAt: string; error?: string }>("/ai-best/contracts"),
   scanNewsNow: () => sendJSON<NewsFeedResponse>("/news/refresh", "POST"),
   globalMarkets: () => getJSON<GlobalQuote[]>("/global-markets"),
   overnightTracker: () => getJSON<OvernightTrackerResponse>("/overnight-tracker"),

@@ -1,6 +1,7 @@
 import { Routes, Route } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { FEATURES } from "./config/features";
 import { AITest } from "./pages/AITest";
 import { AITestPro } from "./pages/AITestPro";
 import { AITestElite } from "./pages/AITestElite";
@@ -33,6 +34,7 @@ import { lazy, Suspense } from "react";
 // Loaded on first visit: keeps the chart page out of the app's main bundle.
 const AiChartPage = lazy(() => import("./pages/AiChartPage").then((m) => ({ default: m.AiChartPage })));
 const AiHappy = lazy(() => import("./pages/AiHappy").then((m) => ({ default: m.AiHappy })));
+const AiBest = lazy(() => import("./pages/AiBest").then((m) => ({ default: m.AiBest })));
 import { LevelCrossScan } from "./pages/LevelCrossScan";
 import { AiOwn } from "./pages/AiOwn";
 import { AiUp } from "./pages/AiUp";
@@ -97,6 +99,16 @@ function App() {
               </Suspense>
             }
           />
+          {FEATURES.AI_BEST && (
+            <Route
+              path="/ai-best"
+              element={
+                <Suspense fallback={<p className="text-[12px] text-slate-500 p-6 text-center">Loading AI-BEST…</p>}>
+                  <AiBest />
+                </Suspense>
+              }
+            />
+          )}
           <Route path="/level-cross-scan" element={<LevelCrossScan />} />
           <Route path="/ai-own" element={<AiOwn />} />
           <Route path="/ai-up" element={<AiUp />} />

@@ -78,8 +78,11 @@ export function weatherView(p: BestWxPayload | null | undefined): WxView {
   const empty: WxView = { latestAt: null, dayAgoAt: null, prevAt: null, models: [], demand14: null, agree: null, dir: 0, strength: 0, summary: p?.error ? `Weather models unavailable: ${p.error}` : "No weather-model snapshot yet — DATA UNAVAILABLE.", notes: [] };
   if (!latest) return empty;
   const prev = snaps.length > 1 ? snaps[snaps.length - 2] : null;
-  // The snapshot closest to 24 h before the latest, at least 12 h older.
-  const dayAgo = [...snaps].reverse().find((s) => latest.at - s.at >= 12 * 3600_000 && latest.at - s.at <= 36 * 3600_000) ?? null;
+  // The snapshot closest to 24 h before the latest (12 to 36 h older).
+  const dayAgo =
+    snaps
+      .filter((s) => latest.at - s.at >= 12 * 3600_000 && latest.at - s.at <= 36 * 3600_000)
+      .sort((a, b) => Math.abs(latest.at - a.at - 24 * 3600_000) - Math.abs(latest.at - b.at - 24 * 3600_000))[0] ?? null;
   // "Today" is the first day of the latest run as the source dated it; the horizons are the days after it.
   const firstDate = (latest.models.gfs ?? latest.models.ecmwf ?? [])[0]?.date;
   const day0 = firstDate ? Date.parse(`${firstDate}T00:00:00Z`) : Math.floor(latest.at / DAY_MS) * DAY_MS;
@@ -100,7 +103,8 @@ export function weatherView(p: BestWxPayload | null | undefined): WxView {
   const notes: string[] = [];
   if (models.length < 2) notes.push("Only one weather model available — one model is never confirmation.");
   if (!dayAgo) notes.push("No snapshot from ~24 hours earlier yet: revisions start once the server has a day of history.");
-  const agree = d14.length === 2 && Math.abs(d14[0]) >= 2 && Math.abs(d14[1]) >= 2 ? Math.sign(d14[0]) === Math.sign(d14[1]) : d14.length === 2 ? null : null;
+  // Agreement is only judged when both models moved at least 2 degree days; smaller changes are noise.
+  const agree = d14.length === 2 && Math.abs(d14[0]) >= 2 && Math.abs(d14[1]) >= 2 ? Math.sign(d14[0]) === Math.sign(d14[1]) : null;
   if (d14.length === 2 && agree === false) notes.push(`Models disagree: GFS ${d14[0] > 0 ? "+" : ""}${d14[0]} vs ECMWF ${d14[1] > 0 ? "+" : ""}${d14[1]} degree days over 14 days.`);
   const demand14 = d14.length ? r1(d14.reduce((a, b) => a + b, 0) / d14.length) : null;
   const dir: 1 | -1 | 0 = agree && demand14 !== null ? (demand14 > 0 ? 1 : -1) : 0;
