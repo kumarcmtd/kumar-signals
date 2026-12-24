@@ -38,7 +38,7 @@ const TO = process.env.LAB_TO || new Date().toISOString().slice(0, 10);
 const SYNTH = process.env.LAB_SYNTH === "1";
 const SEALED = TO < "2023-01-01";
 /** Filled in when the rules are frozen after the 2017-22 run, before 2023-26 is loaded. */
-const FROZEN: { commit: string | null; run: number | null } = { commit: null, run: null };
+const FROZEN: { commit: string | null; run: number | null } = { commit: "a24b10f", run: 51509478848 };
 /** PREDECLARED (before any run), judged on 2023-26. Passing would mean "detection improved" -- never a CALL or PUT. */
 const CRITERIA = { skillOverRandom: 5, hitOverChance: 3, periodsWithSkill: 3 } as const;
 const TFS = [5, 10, 15, 30, 60, 240];
