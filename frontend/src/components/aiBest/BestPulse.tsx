@@ -48,10 +48,10 @@ export function BestPulse({ v, bars1, depth, globals }: { v: BestView; bars1: Ba
         🧭 Context (never blocks a fast setup): {v.context.map((c) => `${c.tf >= 60 ? `${c.tf / 60}h` : `${c.tf}m`} ${TREND[c.trend]}`).join(" · ")}
       </p>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
-        {(globals ?? [])
-          .filter((g) => GLOBAL[g.symbol])
+        {(Array.isArray(globals) ? globals : [])
+          .filter((g) => g && GLOBAL[g.symbol])
           .map((g) => (
-            <Cell key={g.symbol} tint={(g.changePercent ?? 0) >= 0 ? "bg-gradient-to-br from-emerald-50 to-lime-50" : "bg-gradient-to-br from-rose-50 to-orange-50"} k={GLOBAL[g.symbol]} v={g.price !== null ? `$${px(g.price)}` : "—"} sub={g.error ? "unavailable" : `${pct(g.changePercent)}${g.asOf ? ` · ${clock(Date.parse(g.asOf))}` : ""}`} />
+            <Cell key={g.symbol} tint={(g.changePercent ?? 0) >= 0 ? "bg-gradient-to-br from-emerald-50 to-lime-50" : "bg-gradient-to-br from-rose-50 to-orange-50"} k={GLOBAL[g.symbol]} v={typeof g.price === "number" ? `$${px(g.price)}` : "—"} sub={g.error ? "unavailable" : `${pct(g.changePercent)}${g.asOf ? ` · ${clock(Date.parse(g.asOf))}` : ""}`} />
           ))}
       </div>
       <p className="mt-1.5 text-[10.5px] font-semibold text-slate-500">USDINR is not in the app's feeds, so it is not shown; the MCX price above is the execution reference.</p>

@@ -15,6 +15,15 @@ export interface RelRow {
   critical: boolean;
 }
 
+/** The server can hand out intraday candles up to about 23 s old (an 8 s in-memory copy of a shared copy under
+ *  15 s old). When it does not say when its data came from the exchange, a candle must have ended this long before
+ *  the page received it to count as finished. */
+export const SERVER_CACHE_MARGIN_MS = 25_000;
+
+/** When fetched data reflects the exchange: the server's own time when it sends one, else the time the page
+ *  received it minus the server's cache margin. */
+export const dataTime = (serverAt: number | null | undefined, receivedAt: number | null): number | null => (typeof serverAt === "number" && Number.isFinite(serverAt) ? serverAt : receivedAt ? receivedAt - SERVER_CACHE_MARGIN_MS : null);
+
 /** Candles that had ended by the time they were fetched (and by `now`). */
 export function completeCandles(c: Candle[] | undefined, minutes: number, fetchedAt: number | null, now: number): Candle[] {
   const cut = Math.min(now, fetchedAt ?? now);
@@ -27,6 +36,8 @@ export interface RelInput {
   sessionStart: number;
   m1: Candle[] | undefined;
   m1FetchedAt: number | null;
+  /** True when m1FetchedAt is the server's own data time (not the page's receive time minus a margin). */
+  m1TimeKnown?: boolean;
   m1Error: string | null;
   last5End: number | null;
   chain: OptionsAnalytics | null | undefined;
@@ -44,7 +55,8 @@ export function reliability(x: RelInput): RelRow[] {
   // The candle in progress at the cut-off (started before it, ends after it): seen, but not used.
   const cut = Math.min(x.now, x.m1FetchedAt ?? x.now);
   const forming = all.some((c) => Date.parse(c.date) < cut && Date.parse(c.date) + 60_000 > cut);
-  rows.push({ label: "1-minute candles finished before they were fetched", ok: true, detail: forming ? "the newest candle was still forming when fetched — it is not used until it is complete" : "all fetched candles were complete", critical: false });
+  const when = x.m1TimeKnown ? "the server's data time" : "the time received minus a 25 s server-cache margin";
+  rows.push({ label: "1-minute candles finished before they were fetched", ok: true, detail: `${forming ? "the newest candle was still forming when fetched — it is not used until it is complete" : "all fetched candles were complete"} (judged by ${when})`, critical: false });
   rows.push({ label: "1-minute data fresh (≤ 3 min)", ok: lastEnd !== null && x.now - lastEnd <= 3 * 60_000, detail: lastEnd === null ? `no 1-minute candles${x.m1Error ? ` — ${x.m1Error}` : ""}` : `last complete candle ended ${Math.round((x.now - lastEnd) / 60_000)} min ago`, critical: true });
   // Missing minutes in the last 30 minutes of the session.
   if (x.sessionOpen && lastEnd !== null) {

@@ -4,6 +4,7 @@
 import { expiryStillLive } from "../frontend/src/utils/mcxSession";
 import { resampleCandles } from "../frontend/src/utils/candleResample";
 import { cachePut, type Candle, type Env, type FutureInfo, UPSTOX_HIST_URL, UPSTOX_INTRADAY_URL, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
+import { markIntradayTime } from "./intradayTime";
 
 // ---- Futures contract list ----
 // The nearest future was being looked up on EVERY request -- candles, options,
@@ -214,21 +215,24 @@ async function readSharedIntraday(instrumentKey: string): Promise<{ at: number; 
   }
 }
 
+// Every list returned below is tagged with when its data came from the exchange (intradayTime.ts) -- the values
+// returned are unchanged; callers that need the data's age (AI-BEST) can read it.
 async function fetchIntradayShared(token: string, instrumentKey: string): Promise<Candle[] | null> {
   const shared = await readSharedIntraday(instrumentKey);
-  if (shared && Date.now() - shared.at < INTRADAY_SHARED_FRESH_MS) return shared.candles;
+  if (shared && Date.now() - shared.at < INTRADAY_SHARED_FRESH_MS) return markIntradayTime(shared.candles, shared.at);
   try {
+    const sentAt = Date.now();
     const fresh = await fetchIntradayCandles(token, instrumentKey);
     if (fresh && fresh.length && sharedKv) {
       await cachePut(sharedKv, intradayKey(instrumentKey), JSON.stringify({ at: Date.now(), candles: fresh }), { expirationTtl: 3600 });
     }
-    if (fresh) return fresh;
+    if (fresh) return markIntradayTime(fresh, sentAt);
   } catch (e) {
     // Upstox refused (rate limit, outage). Fall back to a recent shared copy.
-    if (shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS) return shared.candles;
+    if (shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS) return markIntradayTime(shared.candles, shared.at);
     throw e;
   }
-  return shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS ? shared.candles : null;
+  return shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS ? markIntradayTime(shared.candles, shared.at) : null;
 }
 
 export async function getIntradayCandles(token: string, instrumentKey: string): Promise<Candle[] | null> {

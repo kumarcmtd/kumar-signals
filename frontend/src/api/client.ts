@@ -178,7 +178,7 @@ export const api = {
   missedMove: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", MissedStore | null>>("/missed-move"),
   /** AI-BEST's light 1-minute feed: the previous session and today, or only the minutes since `since`. */
   aiBestBars: (symbol: "CRUDEOIL" | "NATURALGAS", since?: number) =>
-    getJSON<{ tradingSymbol: string; candles: Candle[]; partial: boolean; error?: string }>(`/ai-best/bars?symbol=${symbol}${since ? `&since=${since}` : ""}`),
+    getJSON<{ tradingSymbol: string; candles: Candle[]; partial: boolean; asOf?: number | null; error?: string }>(`/ai-best/bars?symbol=${symbol}${since ? `&since=${since}` : ""}`),
   /** AI-BEST: stored GFS / ECMWF degree-day snapshots (US gas basket). */
   aiBestWeather: () => getJSON<BestWxPayload>("/ai-best/weather"),
   /** AI-BEST: lot sizes from the exchange's instrument list. */

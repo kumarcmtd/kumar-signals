@@ -26,6 +26,8 @@ export interface V2Input {
   now: number;
   m1?: Candle[];
   m1FetchedAt: number | null;
+  /** True when m1FetchedAt is the server's own data time. */
+  m1TimeKnown?: boolean;
   m1Error?: string | null;
   c5?: Candle[];
   c5FetchedAt: number | null;
@@ -72,7 +74,7 @@ export function bestV2(x: V2Input): V2View {
   const price = last1?.c ?? last5?.c ?? NaN;
   const news = newsEvents(x.news, sym, now, fr.bars1, atr5);
   const wx = sym === "NATURALGAS" ? weatherView(x.wx) : null;
-  const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1Error: x.m1Error ?? null, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
+  const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1TimeKnown: x.m1TimeKnown, m1Error: x.m1Error ?? null, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
   const empty: V2View = { sym, now, price: Number.isFinite(price) ? price : null, atr5: Number.isFinite(atr5) ? atr5 : null, status: sess.open ? "DATA UNAVAILABLE" : "MCX CLOSED", headline: sess.open ? "DATA UNAVAILABLE — no complete MCX candles" : "MCX closed", reasons: [], byEngine: { A: null, B: null, C: null }, combined: null, all: [], zones: [], rel };
   if (!f5 || !(atr5 > 0) || !Number.isFinite(price)) return empty;
   const t15 = fr.s15 ? fr.s15.bars.length - 1 : -1;

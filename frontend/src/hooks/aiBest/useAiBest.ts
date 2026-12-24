@@ -20,7 +20,7 @@ import { FEATURES } from "../../config/features";
 import { bestV2, type V2View } from "../../utils/aiBestV2/engineV2";
 import { AI_BEST_V2_FACTS } from "../../utils/aiBestV2/factsV2";
 import { dayOf, resolveV2, signalV2Of } from "../../utils/aiBestV2/historyV2";
-import { completeCandles } from "../../utils/aiBestV2/reliability";
+import { completeCandles, dataTime } from "../../utils/aiBestV2/reliability";
 import { useBestBars } from "./useBestBars";
 
 export interface BestMarket {
@@ -51,8 +51,11 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
   const chainData = chain.data ?? null;
   const chainAt = chain.data && !chain.data.error ? chain.dataUpdatedAt || null : null;
   const lot = lots.data?.lots?.[sym] ?? null;
-  const m1At = bars.data ? bars.dataUpdatedAt || null : null;
-  const c5At = c5.data ? c5.dataUpdatedAt || null : null;
+  // When each feed's data came from the exchange: AI-BEST's 1-minute feed reports it; the shared 5-minute feed
+  // does not, so its receive time minus the server's cache margin is used.
+  const m1At = bars.data ? dataTime(bars.data.asOf, bars.dataUpdatedAt || null) : null;
+  const m1TimeKnown = typeof bars.data?.asOf === "number";
+  const c5At = c5.data ? dataTime(null, c5.dataUpdatedAt || null) : null;
   const c5Raw = c5.data && "candles" in c5.data ? c5.data.candles : undefined;
   const m1Done = useMemo(() => (bars.data ? completeCandles(bars.data.candles, 1, m1At, now) : undefined), [bars.data, m1At, now]);
   const c5Done = useMemo(() => (c5Raw ? completeCandles(c5Raw, 5, c5At, now) : undefined), [c5Raw, c5At, now]);
@@ -78,8 +81,8 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
     [sym, now, m1Done, m1Error, c5Done, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, day],
   );
   const v2 = useMemo(
-    () => (FEATURES.AI_BEST_V2 ? bestV2({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: news.data?.articles, wx: wx.data, lot, costs, settings, day: dayV2 }) : null),
-    [sym, now, bars.data, m1At, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, dayV2],
+    () => (FEATURES.AI_BEST_V2 ? bestV2({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: news.data?.articles, wx: wx.data, lot, costs, settings, day: dayV2 }) : null),
+    [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, dayV2],
   );
   const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
   // Record a new signal once (existing engine: TRIGGERED; V2: executable); replay the open ones of this market on

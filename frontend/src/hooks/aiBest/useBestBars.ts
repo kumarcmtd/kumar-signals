@@ -12,6 +12,8 @@ export interface BarsState {
   symbol: string;
   candles: Candle[];
   fullAt: number;
+  /** When the newest minutes came from the exchange, as the server reports it (null = not reported). */
+  asOf: number | null;
 }
 
 const KEEP = 2400;
@@ -29,7 +31,7 @@ export function useBestBars(sym: BestSym) {
       if (!fresh) {
         const r = await api.aiBestBars(sym);
         if (r.error) throw new Error(r.error);
-        return { symbol: r.tradingSymbol, candles: r.candles.slice(-KEEP), fullAt: now };
+        return { symbol: r.tradingSymbol, candles: r.candles.slice(-KEEP), fullAt: now, asOf: r.asOf ?? null };
       }
       const since = Date.parse(last.date) - 2 * 60_000;
       const r = await api.aiBestBars(sym, since);
@@ -37,10 +39,11 @@ export function useBestBars(sym: BestSym) {
       if (r.tradingSymbol !== prev.symbol) {
         const full = await api.aiBestBars(sym);
         if (full.error) throw new Error(full.error);
-        return { symbol: full.tradingSymbol, candles: full.candles.slice(-KEEP), fullAt: now };
+        return { symbol: full.tradingSymbol, candles: full.candles.slice(-KEEP), fullAt: now, asOf: full.asOf ?? null };
       }
       const keep = prev.candles.filter((c) => Date.parse(c.date) < since);
-      return { ...prev, candles: [...keep, ...r.candles].slice(-KEEP) };
+      // The newest response re-sends the last two minutes, so its data time applies to the merged list.
+      return { ...prev, candles: [...keep, ...r.candles].slice(-KEEP), asOf: r.asOf ?? null };
     },
     refetchInterval: 15_000,
     staleTime: 10_000,

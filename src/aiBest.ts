@@ -12,6 +12,7 @@
 //   CRUDEOILM, NATURALGAS, NATGASMINI, cached a day. A value outside a sane range is dropped, never guessed.
 
 import { cachePut, type Candle, type Env, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
+import { intradayTime } from "./intradayTime";
 import { getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture } from "./upstox";
 import { degreeDays, parseOpenMeteo } from "./weather";
 
@@ -53,11 +54,15 @@ async function previousSession(env: Env, token: string, key: string, now: number
 export async function computeAiBestBars(env: Env, token: string, symbol: "CRUDEOIL" | "NATURALGAS", since: number | null, now = Date.now()) {
   const fut = await getNearestFuture(token, symbol);
   if (!fut) return { error: "No instrument found" };
-  const today = (await getIntradayCandles(token, fut.instrument_key)) ?? [];
-  if (since !== null) return { tradingSymbol: fut.trading_symbol, candles: today.filter((c) => Date.parse(c.date) >= since), partial: true };
+  const raw = await getIntradayCandles(token, fut.instrument_key);
+  const today = raw ?? [];
+  // When today's minutes came from the exchange (null = unknown): a candle counts as finished only if it ended by
+  // then, so the page never takes a candle that was still forming at the server for a finished one.
+  const asOf = intradayTime(raw);
+  if (since !== null) return { tradingSymbol: fut.trading_symbol, candles: today.filter((c) => Date.parse(c.date) >= since), partial: true, asOf };
   const prev = await previousSession(env, token, fut.instrument_key, now).catch(() => [] as Candle[]);
   const start = today.length ? Date.parse(today[0].date) : Infinity;
-  return { tradingSymbol: fut.trading_symbol, candles: [...prev.filter((c) => Date.parse(c.date) < start), ...today], partial: false };
+  return { tradingSymbol: fut.trading_symbol, candles: [...prev.filter((c) => Date.parse(c.date) < start), ...today], partial: false, asOf };
 }
 
 // ---- Weather-model snapshots ------------------------------------------------------------------------------------

@@ -66,7 +66,7 @@ export function BestHistory({ bars1, now, sym }: { bars1: Bar[]; now: number; sy
                 <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-black ${s.status === "target" ? "bg-gradient-to-r from-emerald-400 to-teal-400 text-white" : s.status === "stop" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white" : s.status === "breakeven" ? "bg-sky-100 text-sky-800" : "bg-slate-200 text-slate-700"}`}>{STATUS[s.status]}</span>
               </div>
               <p className="mt-0.5 text-[10.5px] font-semibold text-slate-600">
-                {dayClock(s.at)} · {s.option} · buy ₹{px(s.buy)} · target ₹{px(s.target)} · stop ₹{px(s.stop)} · {s.pnlRs !== undefined ? `paper ${rs(s.pnlRs)}` : "running"}
+                {dayClock(s.at)} · {s.option} · entry ₹{px(s.buy)} · target ₹{px(s.target)} · stop ₹{px(s.stop)} · {s.pnlRs !== undefined ? `paper ${rs(s.pnlRs)}` : "running"}
                 {s.validated ? "" : " · not validated"}
               </p>
             </button>

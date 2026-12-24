@@ -53,7 +53,7 @@ export function BestSignal({ v }: { v: BestView }) {
               <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "If triggered: entry at" : facts.validated ? "Buy at (ask)" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} sub={`skip above ₹${px(entryMax)}`} />
               <Row tint="bg-rose-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={`future ${px(p.futStop)}`} />
               <Row tint="bg-violet-50" k="T1 — stop to cost" v={`₹${px(p.t1)}`} sub={`future ${px(p.futT1)}`} />
-              <Row tint="bg-emerald-50" k="Target (sell at bid)" v={`₹${px(p.target)}`} sub={`future ${px(p.futTarget)}`} />
+              <Row tint="bg-emerald-50" k={facts.validated ? "Target (sell at bid)" : "Paper exit at target (bid)"} v={`₹${px(p.target)}`} sub={`future ${px(p.futTarget)}`} />
               <Row tint="bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
               <Row tint="bg-rose-50" k="Max loss at stop" v={rs(p.maxLossRs)} sub={`reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
               <Row tint="bg-amber-50" k="Needs the future to move" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
