@@ -9,16 +9,19 @@ import type { CostModel } from "../strategy/costs";
 import type { Bar } from "../strategy/series";
 import type { BestView } from "./engine";
 import type { BestSym, SetupId, Side } from "./kit";
+import type { EngineId, OppId } from "../aiBestV2/kit";
 import { istDay } from "./levels";
 import type { DayState } from "./risk";
 import { netRs } from "./target";
 
-export type SignalStatus = "open" | "target" | "stop" | "time" | "unknown";
+export type SignalStatus = "open" | "target" | "stop" | "time" | "breakeven" | "unknown";
 export interface BestSignal {
   id: string;
   sym: BestSym;
   side: Side;
-  setup: SetupId;
+  setup: SetupId | OppId;
+  /** Present on AI-BEST V2 paper signals (their own risk book; stop moves to the entry once T1 is touched). */
+  v2?: { engine: EngineId; id: OppId; label: string };
   tf: number;
   at: number;
   score: number;
@@ -126,7 +129,7 @@ export function dayStateOf(list: BestSignal[], now: number): DayState {
 
 /** Paper totals for the history panel. */
 export function historyStats(list: BestSignal[]) {
-  const done = list.filter((s) => s.status === "target" || s.status === "stop" || s.status === "time");
+  const done = list.filter((s) => s.status === "target" || s.status === "stop" || s.status === "time" || s.status === "breakeven");
   const wins = done.filter((s) => (s.pnlRs ?? 0) > 0).length;
   return { n: list.length, done: done.length, wins, pnlRs: done.reduce((x, s) => x + (s.pnlRs ?? 0), 0), open: list.filter((s) => s.status === "open").length, unknown: list.filter((s) => s.status === "unknown").length };
 }

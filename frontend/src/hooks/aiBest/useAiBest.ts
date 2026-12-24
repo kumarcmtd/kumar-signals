@@ -1,7 +1,9 @@
 // AI-BEST for one market: reads the app's SHARED queries (5-minute candles, 30-minute history, option chain, news
 // feed -- the same cache entries other pages use, so nothing is polled twice) plus AI-BEST's own light 1-minute
 // feed, weather snapshots and lot sizes; runs the engine; records TRIGGERED signals in AI-BEST's own store and
-// replays the open ones on the 1-minute candles. Writes nothing to Ai Happy's trade logs.
+// replays the open ones on the 1-minute candles. Writes nothing to Ai Happy's trade logs. With FEATURES.AI_BEST_V2
+// it also runs the V2 engines on the same data (their own risk book; signals recorded only when executable).
+// Both engines use only candles that had FINISHED when they were fetched (a forming candle is never counted).
 
 import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,14 +12,21 @@ import { useCandles, useHistory30m, useNewsFeed, useOptionsAnalytics } from "../
 import { useAiBest as useBestStore } from "../../store/aiBestStore";
 import { bestEngine, type BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
-import { dayStateOf, resolveSignal, signalOf, type BestSignal } from "../../utils/aiBest/history";
+import { resolveSignal, signalOf, type BestSignal } from "../../utils/aiBest/history";
 import type { BestSym } from "../../utils/aiBest/kit";
 import { TICK_SIZE } from "../../utils/strategy/costs";
 import type { Bar } from "../../utils/strategy/series";
+import { FEATURES } from "../../config/features";
+import { bestV2, type V2View } from "../../utils/aiBestV2/engineV2";
+import { AI_BEST_V2_FACTS } from "../../utils/aiBestV2/factsV2";
+import { dayOf, resolveV2, signalV2Of } from "../../utils/aiBestV2/historyV2";
+import { completeCandles } from "../../utils/aiBestV2/reliability";
 import { useBestBars } from "./useBestBars";
 
 export interface BestMarket {
   view: BestView;
+  /** The V2 engines (null when FEATURES.AI_BEST_V2 is off). */
+  v2: V2View | null;
   bars1: Bar[];
   loading: boolean;
   chainAt: number | null;
@@ -36,18 +45,26 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
   const costs = useBestStore((s) => s.costs);
   const signals = useBestStore((s) => s.signals);
   const upsert = useBestStore((s) => s.upsert);
-  const day = useMemo(() => dayStateOf(signals, now), [signals, now]);
+  // Each engine has its own day book: their limits never mix.
+  const day = useMemo(() => dayOf(signals, now, false), [signals, now]);
+  const dayV2 = useMemo(() => dayOf(signals, now, true), [signals, now]);
   const chainData = chain.data ?? null;
   const chainAt = chain.data && !chain.data.error ? chain.dataUpdatedAt || null : null;
   const lot = lots.data?.lots?.[sym] ?? null;
+  const m1At = bars.data ? bars.dataUpdatedAt || null : null;
+  const c5At = c5.data ? c5.dataUpdatedAt || null : null;
+  const c5Raw = c5.data && "candles" in c5.data ? c5.data.candles : undefined;
+  const m1Done = useMemo(() => (bars.data ? completeCandles(bars.data.candles, 1, m1At, now) : undefined), [bars.data, m1At, now]);
+  const c5Done = useMemo(() => (c5Raw ? completeCandles(c5Raw, 5, c5At, now) : undefined), [c5Raw, c5At, now]);
+  const m1Error = bars.error ? String((bars.error as Error).message ?? bars.error) : null;
   const view = useMemo(
     () =>
       bestEngine({
         sym,
         now,
-        m1: bars.data?.candles,
-        m1Error: bars.error ? String((bars.error as Error).message ?? bars.error) : null,
-        c5: c5.data && "candles" in c5.data ? c5.data.candles : undefined,
+        m1: m1Done,
+        m1Error,
+        c5: c5Done,
         c30: h30.data && !h30.data.error ? h30.data.candles : undefined,
         chain: chainData,
         chainAt,
@@ -58,20 +75,28 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
         settings,
         day,
       }),
-    [sym, now, bars.data, bars.error, c5.data, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, day],
+    [sym, now, m1Done, m1Error, c5Done, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, day],
   );
-  const bars1 = useMemo<Bar[]>(() => (bars.data?.candles ?? []).filter((c) => Date.parse(c.date) + 60_000 <= now).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [bars.data, now]);
-  // Record a new TRIGGERED signal once; replay the open ones of this market on the 1-minute candles.
+  const v2 = useMemo(
+    () => (FEATURES.AI_BEST_V2 ? bestV2({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: news.data?.articles, wx: wx.data, lot, costs, settings, day: dayV2 }) : null),
+    [sym, now, bars.data, m1At, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, dayV2],
+  );
+  const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
+  // Record a new signal once (existing engine: TRIGGERED; V2: executable); replay the open ones of this market on
+  // the finished 1-minute candles, each with its own rules.
   useEffect(() => {
     const updates: BestSignal[] = [];
-    const sig = signalOf(view, AI_BEST_FACTS.markets[sym].validated, costs, costs.slipTicks * TICK_SIZE[sym]);
+    const slip = costs.slipTicks * TICK_SIZE[sym];
+    const sig = signalOf(view, AI_BEST_FACTS.markets[sym].validated, costs, slip);
     if (sig && !signals.some((s) => s.id === sig.id)) updates.push(sig);
+    const sig2 = v2 ? signalV2Of(v2, AI_BEST_V2_FACTS.markets[sym].validated, costs, slip) : null;
+    if (sig2 && !signals.some((s) => s.id === sig2.id)) updates.push(sig2);
     for (const s of signals) {
       if (s.sym !== sym || s.status !== "open") continue;
-      const r = resolveSignal(s, bars1, now);
+      const r = s.v2 ? resolveV2(s, bars1, now) : resolveSignal(s, bars1, now);
       if (r.status !== "open") updates.push(r);
     }
     if (updates.length) upsert(updates);
-  }, [view, bars1, signals, upsert, sym, costs, now]);
-  return { view, bars1, loading: bars.isLoading || c5.isLoading, chainAt, lots: lots.data?.lots ?? null };
+  }, [view, v2, bars1, signals, upsert, sym, costs, now]);
+  return { view, v2, bars1, loading: bars.isLoading || c5.isLoading, chainAt, lots: lots.data?.lots ?? null };
 }

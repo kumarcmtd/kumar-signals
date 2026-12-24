@@ -41,7 +41,9 @@ export function reliability(x: RelInput): RelRow[] {
   const all = x.m1 ?? [];
   const done = completeCandles(all, 1, x.m1FetchedAt, x.now);
   const lastEnd = done.length ? Date.parse(done[done.length - 1].date) + 60_000 : null;
-  const forming = all.length > done.length;
+  // The candle in progress at the cut-off (started before it, ends after it): seen, but not used.
+  const cut = Math.min(x.now, x.m1FetchedAt ?? x.now);
+  const forming = all.some((c) => Date.parse(c.date) < cut && Date.parse(c.date) + 60_000 > cut);
   rows.push({ label: "1-minute candles finished before they were fetched", ok: true, detail: forming ? "the newest candle was still forming when fetched — it is not used until it is complete" : "all fetched candles were complete", critical: false });
   rows.push({ label: "1-minute data fresh (≤ 3 min)", ok: lastEnd !== null && x.now - lastEnd <= 3 * 60_000, detail: lastEnd === null ? `no 1-minute candles${x.m1Error ? ` — ${x.m1Error}` : ""}` : `last complete candle ended ${Math.round((x.now - lastEnd) / 60_000)} min ago`, critical: true });
   // Missing minutes in the last 30 minutes of the session.

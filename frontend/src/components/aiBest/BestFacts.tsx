@@ -9,7 +9,7 @@ export function BestFacts({ sym }: { sym: BestSym }) {
   const m = f.markets[sym];
   return (
     <div className="space-y-1.5">
-      <p className={`text-[12.5px] font-black ${m.validated ? "text-emerald-700" : "text-orange-700"}`}>{m.verdict}</p>
+      <p className={`rounded-2xl px-2.5 py-1.5 text-[12.5px] font-black ${m.validated ? "bg-emerald-50 text-emerald-700" : "bg-gradient-to-r from-orange-50 to-amber-50 text-orange-700"}`}>{m.validated ? "✅ " : "🧪 "}{m.verdict}</p>
       <p className="text-[10.5px] font-semibold text-slate-500">{f.audited ? `Period ${f.period} · GitHub Actions run ${f.run} · rules at commit ${f.commit}.` : "The backtest has not finished yet."}</p>
       <ul className="space-y-0.5">
         {m.lines.map((l) => (
