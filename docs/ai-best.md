@@ -147,6 +147,13 @@ Source: GitHub Actions workflow "AI-BEST backtest", run 51531487016. The rules w
 - **By setup:** momentum expansion was the only positive group, with 14 trades. That is too few to mean anything, and it was not selected afterwards.
 - **Bootstrap lower bound:** −₹478 a trade.
 
+**Reproducibility.** The re-run at the next commit (run 51534289204, wording-only engine changes) loaded about 17 more minutes of 24 December.
+
+- Natural Gas was identical.
+- Crude gave 526 trades, PF 0.57, −₹299 a trade.
+- The cause: the backtest's volatility model annualises with the whole sample's average candles per session, so every modelled IV moved by a hair and one knife-edge 2023 trade flipped.
+- No conclusion changes. The facts above are from run 51531487016.
+
 **Descriptive only** (never used to validate): the same checks with a 65+ score floor. Crude made 2,285 trades at PF 0.47; NG made 1,583 trades at PF 0.41. Both also lost. The price-action layer has no edge after costs, with or without the catalyst part.
 
 **Why:**

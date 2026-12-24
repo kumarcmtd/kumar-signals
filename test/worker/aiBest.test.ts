@@ -4,7 +4,7 @@ import type { Candle } from "../../src/env";
 // AI-BEST's server side: the light 1-minute feed, the weather-model snapshots (every 3 hours, last 16 kept, a
 // failed model left out, never filled in) and the lot sizes (a value outside a sane range is dropped).
 const NOW = Date.parse("2026-12-22T20:07:00+05:30");
-const minute = (iso: string, px: number): Candle => ({ date: iso, open: px, high: px + 1, low: px - 1, close: px, volume: 10 });
+const minute = (iso: string, px: number): Candle => ({ date: iso, open: px, high: px + 1, low: px - 1, close: px, volume: 10, oi: 0 });
 const today = [minute("2026-12-22T20:05:00+05:30", 6200), minute("2026-12-22T20:06:00+05:30", 6201)];
 const prior = [minute("2026-12-19T23:28:00+05:30", 6150), minute("2026-12-21T23:29:00+05:30", 6180), minute("2026-12-21T23:30:00+05:30", 6181)];
 const calls = { hist: 0 };
