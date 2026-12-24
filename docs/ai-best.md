@@ -185,3 +185,12 @@ Source: GitHub Actions workflow "AI-BEST backtest", run 51531487016. The rules w
 - A rule redesigned only on 2023–24 and then checked on 2025–26 and on the live record.
 
 Until then, AI-BEST is a paper forward test and an intelligence dashboard, not trade advice.
+
+## H. Deployment
+
+- **24 Dec 2026:** main went from `f9ac0b6` to `1b63f6f`.
+- **Runs:** Deploy Worker 51535141385 (worker version `44cb76fd`), main Tests 51535141393 and branch Tests 51534902386 all succeeded.
+- **Not checked live:** the production site cannot be reached from the build session.
+- **The first day:**
+  - The weather panel shows its first GFS / ECMWF snapshot within about 5 minutes.
+  - "Revisions vs ~24 h" appear after a day of snapshots.
