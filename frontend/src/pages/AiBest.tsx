@@ -5,11 +5,13 @@
 // the reasons.
 
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useGlobalMarkets, useMarketDepth } from "../api/hooks";
 import { useBestMarket } from "../hooks/aiBest/useAiBest";
 import { useAiBest } from "../store/aiBestStore";
+import { useDataAge } from "../store/dataAgeStore";
 import { AI_BEST_FACTS } from "../utils/aiBest/facts";
+import { freshness, staleText, type Freshness } from "../utils/aiBest/freshness";
 import type { BestSym } from "../utils/aiBest/kit";
 import { BestFold, BestGuard } from "../components/aiBest/BestFrame";
 import { BestSignal } from "../components/aiBest/BestSignal";
@@ -37,6 +39,19 @@ function useTick(): number {
   return now;
 }
 
+/** Tells the header badge this page's price age (in memory only); cleared when the page closes. */
+function useReportAge(label: string, f: Freshness | null) {
+  const { pathname } = useLocation();
+  const setReport = useDataAge((s) => s.setReport);
+  const lastStart = f?.lastStart ?? null;
+  const ageMin = f?.ageMin ?? null;
+  const stale = f ? f.stale : null;
+  useEffect(() => {
+    setReport(stale === null ? null : { path: pathname, label, lastStart, ageMin, stale });
+  }, [setReport, pathname, label, lastStart, ageMin, stale]);
+  useEffect(() => () => setReport(null), [setReport]);
+}
+
 function Market({ sym, now }: { sym: BestSym; now: number }) {
   const m = useBestMarket(sym, now);
   const depth = useMarketDepth(sym);
@@ -46,21 +61,33 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
   const v = m.view;
   const tracked = useRadarLifecycle(sym, m.radar, m.bars1);
   const fails = v.decision ? v.decision.checks.filter((c) => c.ok !== true) : [];
+  // One rule for the page and the header: live only while the newest finished 1-minute candle ended within 3 min.
+  const fresh = freshness(m.bars1.length ? m.bars1[m.bars1.length - 1].t : null, now);
+  const stale = v.session.open && !m.loading && fresh.stale ? fresh : null;
+  useReportAge(MARKET_NAME[sym], m.loading ? null : fresh);
   return (
     <>
+      {stale && (
+        <div role="alert" className="rounded-2xl bg-amber-100 px-3 py-2 ring-2 ring-amber-300">
+          <p className="text-[12.5px] font-black text-amber-950">
+            ⚠️ STALE DATA — {MARKET_NAME[sym]}: {staleText(stale)}.
+          </p>
+          <p className="text-[11px] font-semibold text-amber-900">Nothing below is live: no opportunity is current, every trade plan is hidden and nothing can be recorded until fresh candles arrive.</p>
+        </div>
+      )}
       {FEATURES.AI_BEST_RADAR && m.radar && (
         <BestGuard name="Opportunity Radar">
           <RadarPanel v={m.radar} tracked={tracked} />
         </BestGuard>
       )}
-      <BestSignal v={v} />
+      <BestSignal v={v} stale={stale} />
       <BestGuard name="Live pulse">
-        <BestPulse v={v} bars1={m.bars1} depth={depth.data && !depth.data.error ? depth.data : null} globals={globals.data ?? null} />
+        <BestPulse v={v} bars1={m.bars1} depth={depth.data && !depth.data.error ? depth.data : null} globals={globals.data ?? null} stale={stale} />
       </BestGuard>
       {FEATURES.AI_BEST_V2 && m.v2 && (
-        <BestFold icon="🧪" tone="fuchsia" title="V2 engines A · B · C" hint={m.v2.status === "NO OPPORTUNITY" ? "nothing forming" : m.v2.status.toLowerCase()} open>
+        <BestFold icon="🧪" tone="fuchsia" title="V2 engines A · B · C" hint={stale ? "STALE data" : m.v2.status === "NO OPPORTUNITY" ? "nothing forming" : m.v2.status.toLowerCase()} open>
           <BestGuard name="V2 engines">
-            <V2Panel sym={sym} v1={v} v={m.v2} />
+            <V2Panel sym={sym} v1={v} v={m.v2} stale={stale} />
           </BestGuard>
         </BestFold>
       )}
@@ -69,8 +96,8 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           <BestIntel v={v} />
         </BestGuard>
       </BestFold>
-      <BestFold icon="⚡" tone="orange" title="Fast scanner · 1m 3m 5m" hint={`${v.setups.filter((s) => s.stage !== "EXTENDED").length} forming`} open>
-        <BestScanner v={v} />
+      <BestFold icon="⚡" tone="orange" title="Fast scanner · 1m 3m 5m" hint={stale ? "STALE data" : `${v.setups.filter((s) => s.stage !== "EXTENDED").length} forming`} open>
+        <BestScanner v={v} stale={stale} />
       </BestFold>
       <BestFold icon="🚦" tone="rose" title="Why no trade · data health" hint={v.verdict === "TRIGGERED" ? "all checks pass" : `${fails.length || v.reasons.length} reason(s)`}>
         <ul className="space-y-0.5">

@@ -4,6 +4,7 @@
 
 import type { GlobalQuote, MarketDepthSnapshot } from "../../types";
 import type { BestView } from "../../utils/aiBest/engine";
+import type { Freshness } from "../../utils/aiBest/freshness";
 import type { Bar } from "../../utils/strategy/series";
 import { istDay } from "../../utils/aiBest/levels";
 import { ago, clock, pct, px } from "./look";
@@ -21,7 +22,8 @@ function Cell({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: s
   );
 }
 
-export function BestPulse({ v, bars1, depth, globals }: { v: BestView; bars1: Bar[]; depth: MarketDepthSnapshot | null; globals: GlobalQuote[] | null }) {
+/** stale = MCX open but the newest 1-minute candle is old: the box says STALE DATA and the price is marked not live. */
+export function BestPulse({ v, bars1, depth, globals, stale = null }: { v: BestView; bars1: Bar[]; depth: MarketDepthSnapshot | null; globals: GlobalQuote[] | null; stale?: Freshness | null }) {
   const last = bars1[bars1.length - 1];
   const prevDay = last ? [...bars1].reverse().find((b) => istDay(b.t) < istDay(last.t)) : undefined;
   const chg = last && prevDay ? ((last.c - prevDay.c) / prevDay.c) * 100 : null;
@@ -33,11 +35,15 @@ export function BestPulse({ v, bars1, depth, globals }: { v: BestView; bars1: Ba
         <span className="grid h-8 w-8 place-items-center rounded-2xl bg-gradient-to-br from-sky-400 to-cyan-500 text-[15px] shadow-sm" aria-hidden="true">
           📡
         </span>
-        <p className="text-[13.5px] font-black text-sky-800">Live pulse</p>
-        <p className="ml-auto rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-sky-800">last 1-min candle {ago(v.now, v.asOf)}</p>
+        <p className="text-[13.5px] font-black text-sky-800">{stale ? "Pulse — STALE DATA" : "Live pulse"}</p>
+        {stale ? (
+          <p className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-black text-amber-900">{stale.lastStart === null ? "no 1-min candles" : `last candle ${clock(stale.lastStart)} IST · ${stale.ageMin} min old`}</p>
+        ) : (
+          <p className="ml-auto rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-sky-800">last 1-min candle {ago(v.now, v.asOf)}</p>
+        )}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
-        <Cell tint="bg-gradient-to-br from-indigo-50 to-violet-50" k="MCX future" v={px(v.price)} sub={chg === null ? "change —" : `${pct(chg)} vs prev. close`} />
+        <Cell tint="bg-gradient-to-br from-indigo-50 to-violet-50" k="MCX future" v={px(v.price)} sub={stale ? `as of ${clock(stale.lastEnd)} IST — not live` : chg === null ? "change —" : `${pct(chg)} vs prev. close`} />
         <Cell tint="bg-gradient-to-br from-sky-50 to-cyan-50" k="Bid / ask" v={depth?.bestBid && depth?.bestAsk ? `${px(depth.bestBid)} / ${px(depth.bestAsk)}` : "—"} sub={spread !== null ? `spread ${px(spread)}` : "order book unavailable"} />
         <Cell tint="bg-gradient-to-br from-violet-50 to-fuchsia-50" k="VWAP" v={px(v.vwap)} sub={depth?.averagePrice ? `exchange ${px(depth.averagePrice)}` : "from 1-min candles"} />
         <Cell tint="bg-gradient-to-br from-emerald-50 to-teal-50" k="Day high / low" v={v.day ? `${px(v.day.dayHigh)} / ${px(v.day.dayLow)}` : "—"} />

@@ -325,17 +325,42 @@ Every book loses, and loses slightly more than random timing. A round trip in th
   - lifecycle: lasting IDs, INVALIDATED never re-listed, a later sweep is new, COMPLETED and T1, a candle touching both counts as INVALIDATED, candles before display and the forming candle are ignored, fade, keep and the daily reset;
   - data: repeated candles removed, a stale feed gives DATA UNAVAILABLE, a missing chain keeps every item;
   - the low-evidence list comes from training only and demotes a real family without hiding it; no storage, network or records; the feature switches.
+- **Stale data and the header badge** (`aiBestStale.test.ts`, 14): the 3-minute rule and its edges; the text gives the last candle's IST time and the data's age; no paper signal from stale candles; header states (CLOSED, MCX OPEN, LIVE, STALE DATA); V2 and V1 rendered with stale data say "STALE — NOT A LIVE OPPORTUNITY", show no current status and hide the trade plan; with fresh data they are unchanged.
 - **Earlier radar tests:** 19, unchanged and passing.
-- **Full suites:** frontend 107 files / 1,203 tests; worker 32 files / 131 tests. Both type checks are clean; lint has the same 32 old warnings; the build works. GitHub "Tests" passed on the branch (runs 51925996264 and 51926897284).
+- **Full suites:** frontend 108 files / 1,217 tests (after the stale-data change; 107 / 1,203 before it); worker 32 files / 131 tests. Both type checks are clean; lint has the same 32 old warnings; the build works. GitHub "Tests" passed on the branch (runs 51925996264 and 51926897284).
 - **Browser checks (made-up data):**
   - Ai Happy's 24 panels are identical to main from before AI-BEST; all 45 pages load with no errors or tripped guards;
   - the radar is first on /ai-best, with IDs, IST times, trigger / now / invalidation, all six statuses and the phases; IDs stay the same across refreshes;
   - with the switch off the radar is gone, and V1 and V2 still show;
+  - stale data (from the start, or the feed stopping after being live): the header says STALE DATA with the age; the page, V1, V2, the pulse and the scanner say STALE with the last candle's IST time; no trade plan is shown; the radar shows nothing; nothing is recorded. Fresh data: the header says LIVE on /ai-best; every other page says MCX OPEN (CLOSED when MCX is closed);
   - nothing new is stored, Ai Happy's saved data is untouched, and there is no BUY or SELL wording in the radar. The only write request is the app's existing Ai Happy trade-log sync, the same as before this change.
 
-## 7. Deployment (after approval only)
+## 7. Deployment and rollback (after approval only)
 
-1. Push the approved branch commit to `main`. The "Deploy Worker" GitHub Action builds and deploys, and "Tests" runs again.
-2. Check that the deploy log reports a new worker version.
-3. On the phone, open Ai Super Fast and check that "App version" shows the new build time, then reload /ai-best.
-4. To switch the radar off, set `AI_BEST_RADAR: false` in `frontend/src/config/features.ts` and deploy. To return to the first radar, roll back to `d12a69f`.
+### 7.1 Watch-only, stale data and the header badge
+
+- Watch-only: the radar and V2 detect; they never show BUY / SELL, never place an order and never record a paper trade (the radar keeps its list in memory only). V2 cannot execute: no engine passed its training replay. The radar has its own switch, `AI_BEST_RADAR`.
+- Stale data (MCX open, but the newest finished 1-minute candle ended more than 3 minutes ago, or none arrived): AI-BEST says STALE DATA with that candle's time in IST and the data's age; V1 and V2 label any old detection "STALE — NOT A LIVE OPPORTUNITY" and hide its trade plan; the radar scans nothing; no paper signal can be recorded (`frontend/src/utils/aiBest/freshness.ts`, one rule for the page).
+- Header badge on every page (`frontend/src/utils/liveBadge.ts`): LIVE only when the page on screen reports fresh prices (AI-BEST does); STALE DATA when they are old; MCX OPEN when the page does not report its price age (an open exchange does not mean live prices); CLOSED when MCX is closed. Held in memory only; no network call, nothing stored.
+
+### 7.2 Deploy
+
+1. Check that `main` is still the production commit (`d12a69f`). If it has moved, stop.
+2. Push the approved commit to `main` (fast-forward only: no merge, no force). "Deploy Worker" installs the locked dependencies, runs the worker typecheck and tests, the frontend tests and the build, and only then uploads to Cloudflare. If any step fails nothing is uploaded and production stays on the previous version.
+3. Check that the deploy ran on the approved commit and printed a new version ID.
+4. On the phone: Ai Super Fast → "App version" shows the new build time; reload /ai-best.
+
+### 7.3 Rollback
+
+- From GitHub (checked with a dry run): a commit on top of `main` whose files equal `d12a69f` exactly, pushed to `main` without force. "Deploy Worker" then redeploys the previous code (the last deploy took about 80 seconds).
+
+  ```
+  git fetch origin main && git checkout --detach origin/main
+  git read-tree -u --reset d12a69f
+  git commit -m "Roll back AI-BEST radar v2 (restore d12a69f)"
+  git push origin HEAD:main
+  ```
+
+- From the Cloudflare dashboard (no build): Workers & Pages → this Worker → Deployments → the version deployed from `d12a69f` (its ID is in that commit's "Deploy Worker" log) → Rollback → confirm. With Wrangler: `npx wrangler rollback <version-id> --message "restore d12a69f"`. Then check Ai Super Fast → "App version": it must show the previous build time (26 Dec, about 1:53 pm IST); if it does not, use the GitHub rollback. A dashboard rollback does not change `main`, so push the GitHub rollback too, or the next push to `main` deploys the new code again.
+- Radar only: set `AI_BEST_RADAR: false` in `frontend/src/config/features.ts` and deploy; the rest of AI-BEST stays.
+- Nothing to clean up: the radar and the header badge keep nothing on the phone or the server, and no server, KV or settings change is involved.

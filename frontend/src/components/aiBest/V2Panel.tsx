@@ -10,7 +10,8 @@ import type { V2View } from "../../utils/aiBestV2/engineV2";
 import { AI_BEST_V2_FACTS } from "../../utils/aiBestV2/factsV2";
 import { ENGINE_NAME, OPP_LABEL, type EngineId } from "../../utils/aiBestV2/kit";
 import type { OppDecision } from "../../utils/aiBestV2/scanV2";
-import { checkIcon, shownHeadline } from "./look";
+import { staleText, type Freshness } from "../../utils/aiBest/freshness";
+import { checkIcon, clock, shownHeadline } from "./look";
 import { V2Detail } from "./V2Detail";
 
 const STATUS_LOOK: Record<string, string> = {
@@ -36,38 +37,55 @@ function Tile({ name, tint, status, what, score }: { name: string; tint: string;
 }
 
 const oneLine = (x: OppDecision | null) => (x ? `${OPP_LABEL[x.opp.id]} · ${x.opp.side} · ${x.opp.tf}m` : "nothing forming");
-const shortStatus = (x: OppDecision | null) => (!x ? "—" : x.exec.executable ? "EXECUTABLE (paper)" : x.exec.status === "PRICE CONFIRMED — EXECUTION BLOCKED" ? "CONFIRMED · blocked" : x.exec.status === "WATCH" ? "WATCH" : "EXTENDED");
+const statusOf = (x: OppDecision | null) => (!x ? "—" : x.exec.executable ? "EXECUTABLE (paper)" : x.exec.status === "PRICE CONFIRMED — EXECUTION BLOCKED" ? "CONFIRMED · blocked" : x.exec.status === "WATCH" ? "WATCH" : "EXTENDED");
+/** With stale data an old reading is history, never a current status. */
+const shortStatus = (x: OppDecision | null, stale = false) => (x && stale ? `STALE · was ${statusOf(x)}` : statusOf(x));
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function V2Panel({ sym, v1, v }: { sym: BestSym; v1: BestView; v: V2View }) {
+/** stale = MCX open but the newest 1-minute candle is old: the last detection is shown only as history -- labelled
+ *  STALE with its candle time, no trade plan, execution blocked. */
+export function V2Panel({ sym, v1, v, stale = null }: { sym: BestSym; v1: BestView; v: V2View; stale?: Freshness | null }) {
   const c = v.combined;
   const facts = AI_BEST_V2_FACTS.markets[sym];
   const dir = c ? (c.opp.side === "CE" ? "BULLISH" : "BEARISH") : null;
   const stage = c ? (c.opp.stage === "CONFIRMED" ? (c.opp.extended ? "EXTENDED" : "CONFIRMED") : "WATCH") : null;
+  const old = stale !== null;
   return (
     <div className="space-y-2.5">
-      <div className={`rounded-2xl bg-gradient-to-r p-2.5 shadow-md ${STATUS_LOOK[v.status] ?? STATUS_LOOK["NO OPPORTUNITY"]}`}>
-        <p className="text-[10px] font-black uppercase tracking-widest opacity-80">V2 combined · {facts.validated ? "replay passed (paper)" : "DETECTION ONLY — not validated"}</p>
-        <p className="text-[14px] font-black leading-snug">{v.headline}</p>
-      </div>
+      {stale ? (
+        <div className="rounded-2xl bg-gradient-to-r from-amber-200 via-orange-200 to-amber-200 p-2.5 text-amber-950 shadow-md ring-2 ring-amber-400">
+          <p className="text-[10px] font-black uppercase tracking-widest opacity-80">V2 combined · {facts.validated ? "replay passed (paper)" : "DETECTION ONLY — not validated"}</p>
+          <p className="text-[14px] font-black leading-snug">⚠️ STALE — NOT A LIVE OPPORTUNITY</p>
+          <p className="text-[11.5px] font-bold">{sentence(staleText(stale))}. Execution is blocked until fresh candles arrive.</p>
+          <p className="mt-0.5 text-[11px] font-semibold opacity-80">Last reading (old, not now): {v.headline}</p>
+        </div>
+      ) : (
+        <div className={`rounded-2xl bg-gradient-to-r p-2.5 shadow-md ${STATUS_LOOK[v.status] ?? STATUS_LOOK["NO OPPORTUNITY"]}`}>
+          <p className="text-[10px] font-black uppercase tracking-widest opacity-80">V2 combined · {facts.validated ? "replay passed (paper)" : "DETECTION ONLY — not validated"}</p>
+          <p className="text-[14px] font-black leading-snug">{v.headline}</p>
+        </div>
+      )}
       {c && (
-        <div className="grid grid-cols-1 gap-1 rounded-2xl bg-white p-2 ring-2 ring-violet-200">
+        <div className={`grid grid-cols-1 gap-1 rounded-2xl bg-white p-2 ring-2 ${old ? "ring-amber-300" : "ring-violet-200"}`}>
           <p className="text-[12px] font-black text-slate-900">
             UNDERLYING SIGNAL: <span className={c.opp.side === "CE" ? "text-emerald-700" : "text-rose-700"}>{`${dir} ${stage}`}</span>
+            {stale && <span className="text-amber-700">{` — as of ${clock(stale.lastEnd)} IST, STALE`}</span>}
           </p>
           <p className="text-[12px] font-black text-slate-900">
-            OPTION EXECUTION: <span className={c.exec.executable ? "text-emerald-700" : "text-fuchsia-700"}>{c.exec.executable ? "PAPER SIGNAL READY" : "BLOCKED"}</span>
+            OPTION EXECUTION: <span className={!old && c.exec.executable ? "text-emerald-700" : "text-fuchsia-700"}>{old ? "BLOCKED — stale data" : c.exec.executable ? "PAPER SIGNAL READY" : "BLOCKED"}</span>
           </p>
-          {!c.exec.executable && <p className="text-[11.5px] font-bold text-slate-700">REASON: {c.exec.blockedBy[0] ?? "—"}</p>}
+          {(old || !c.exec.executable) && <p className="text-[11.5px] font-bold text-slate-700">REASON: {stale ? (stale.ageMin === null ? "stale data — no 1-minute candles" : `stale data — the newest 1-minute candle closed ${stale.ageMin} min ago`) : (c.exec.blockedBy[0] ?? "—")}</p>}
         </div>
       )}
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         <Tile name="Existing engine (v1)" tint="from-slate-50 to-violet-50 ring-violet-200" status={v1.verdict === "CLOSED" ? "MCX CLOSED" : v1.verdict} what={v1.decision ? `${SETUP_LABEL[v1.decision.setup.id]} · ${v1.decision.setup.side} · ${v1.decision.setup.tf}m` : shownHeadline(v1.headline, false).slice(0, 60)} score={v1.decision ? `score ${v1.decision.score.total} (75+ needed)` : ""} />
         {(["A", "B", "C"] as const).map((e) => (
-          <Tile key={e} name={`Engine ${e} · ${ENGINE_NAME[e]}`} tint={ENGINE_TINT[e]} status={shortStatus(v.byEngine[e])} what={oneLine(v.byEngine[e])} score={v.byEngine[e] ? `score ${v.byEngine[e]!.score.opportunity}` : e === "C" ? "needs news / weather / EIA + a reaction" : ""} />
+          <Tile key={e} name={`Engine ${e} · ${ENGINE_NAME[e]}`} tint={ENGINE_TINT[e]} status={shortStatus(v.byEngine[e], old)} what={oneLine(v.byEngine[e])} score={v.byEngine[e] ? `score ${v.byEngine[e]!.score.opportunity}` : e === "C" ? "needs news / weather / EIA + a reaction" : ""} />
         ))}
-        <Tile name="V2 combined" tint="from-emerald-50 to-cyan-50 ring-emerald-200" status={shortStatus(c)} what={oneLine(c)} score={c ? `score ${c.score.opportunity}` : ""} />
+        <Tile name="V2 combined" tint="from-emerald-50 to-cyan-50 ring-emerald-200" status={shortStatus(c, old)} what={oneLine(c)} score={c ? `score ${c.score.opportunity}` : ""} />
       </div>
-      {c && <V2Detail x={c} sym={sym} atr5={v.atr5} rel={v.rel} />}
+      {c && !old && <V2Detail x={c} sym={sym} atr5={v.atr5} rel={v.rel} />}
+      {c && old && <p className="rounded-2xl bg-amber-50 p-2 text-[11px] font-bold text-amber-900">Trade plan hidden (entry, stop, targets, strike, premiums): it would be built on stale prices.</p>}
       {c && (
         <details className="rounded-2xl bg-slate-50 p-2">
           <summary className="text-[11.5px] font-black text-slate-700">🚦 Why / why not — every execution check</summary>
@@ -82,11 +100,11 @@ export function V2Panel({ sym, v1, v }: { sym: BestSym; v1: BestView; v: V2View 
       )}
       {v.all.length > 1 && (
         <details className="rounded-2xl bg-slate-50 p-2">
-          <summary className="text-[11.5px] font-black text-slate-700">⚡ All V2 opportunities now ({v.all.length})</summary>
+          <summary className="text-[11.5px] font-black text-slate-700">{stale ? `⚡ All V2 readings at ${clock(stale.lastEnd)} IST — STALE (${v.all.length})` : `⚡ All V2 opportunities now (${v.all.length})`}</summary>
           <ul className="mt-1 space-y-0.5">
             {v.all.slice(0, 12).map((x) => (
               <li key={`${x.opp.engine}-${x.opp.id}-${x.opp.side}-${x.opp.tf}-${x.opp.detectedAt}`} className="text-[11px] font-semibold text-slate-700">
-                {x.opp.side === "CE" ? "🟢" : "🔴"} {x.opp.engine} · {OPP_LABEL[x.opp.id]} · {x.opp.tf}m — {shortStatus(x)} · score {x.score.opportunity}
+                {x.opp.side === "CE" ? "🟢" : "🔴"} {x.opp.engine} · {OPP_LABEL[x.opp.id]} · {x.opp.tf}m — {shortStatus(x, old)} · score {x.score.opportunity}
               </li>
             ))}
           </ul>

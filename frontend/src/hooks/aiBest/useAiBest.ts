@@ -22,6 +22,7 @@ import { buildRadar, type RadarView } from "../../utils/aiBestRadar/radar";
 import { AI_BEST_V2_FACTS } from "../../utils/aiBestV2/factsV2";
 import { dayOf, resolveV2, signalV2Of } from "../../utils/aiBestV2/historyV2";
 import { completeCandles, dataTime } from "../../utils/aiBestV2/reliability";
+import { mayRecord } from "../../utils/aiBest/freshness";
 import { useBestBars } from "./useBestBars";
 
 export interface BestMarket {
@@ -97,10 +98,12 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
   useEffect(() => {
     const updates: BestSignal[] = [];
     const slip = costs.slipTicks * TICK_SIZE[sym];
+    // Never from stale candles (the engines block that already; this keeps it so if a rule ever changes).
+    const fresh = mayRecord(bars1, now);
     const sig = signalOf(view, AI_BEST_FACTS.markets[sym].validated, costs, slip);
-    if (sig && !signals.some((s) => s.id === sig.id)) updates.push(sig);
+    if (fresh && sig && !signals.some((s) => s.id === sig.id)) updates.push(sig);
     const sig2 = v2 ? signalV2Of(v2, AI_BEST_V2_FACTS.markets[sym].validated, costs, slip) : null;
-    if (sig2 && !signals.some((s) => s.id === sig2.id)) updates.push(sig2);
+    if (fresh && sig2 && !signals.some((s) => s.id === sig2.id)) updates.push(sig2);
     for (const s of signals) {
       if (s.sym !== sym || s.status !== "open") continue;
       const r = s.v2 ? resolveV2(s, bars1, now) : resolveSignal(s, bars1, now);

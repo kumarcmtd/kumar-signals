@@ -5,6 +5,7 @@
 
 import type { BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
+import { staleText, type Freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
 import { checkIcon, clock, px, rs, shownHeadline, sideLook, VERDICT_LOOK } from "./look";
 
@@ -20,7 +21,8 @@ function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: st
   );
 }
 
-export function BestSignal({ v }: { v: BestView }) {
+/** stale = MCX open but the newest 1-minute candle is old: an old setup is labelled STALE and its plan is hidden. */
+export function BestSignal({ v, stale = null }: { v: BestView; stale?: Freshness | null }) {
   const look = VERDICT_LOOK[v.verdict];
   const d = v.decision;
   const opt = v.option?.chosen ?? null;
@@ -33,18 +35,27 @@ export function BestSignal({ v }: { v: BestView }) {
       <div className="p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`rounded-full px-3 py-1 text-[13px] font-black shadow-sm ${look.bg} ${look.text}`}>{v.verdict === "TRIGGERED" && !facts.validated ? "TRIGGERED · PAPER" : look.label}</span>
-          {d && <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${sideLook(d.setup.side)}`}>{d.setup.side === "CE" ? "📈 CALL (CE)" : "📉 PUT (PE)"}</span>}
+          {d && <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${stale ? "bg-slate-100 text-slate-500" : sideLook(d.setup.side)}`}>{stale ? "STALE · was " : ""}{d.setup.side === "CE" ? "📈 CALL (CE)" : "📉 PUT (PE)"}</span>}
           <span className={`ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-black ${facts.validated ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}`}>{facts.validated ? "Backtest passed (paper, modelled)" : "PAPER — NOT VALIDATED"}</span>
         </div>
         <p className="mt-1.5 text-[10.5px] font-black uppercase tracking-wider text-violet-500">Existing engine (v1)</p>
         {!facts.validated && <p className="mt-1 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ {facts.short} Signals here are a paper forward test — not trade advice.</p>}
+        {stale && (
+          <div className="mt-2 rounded-2xl bg-amber-100 px-2.5 py-1.5 ring-1 ring-amber-300">
+            <p className="text-[12.5px] font-black text-amber-950">⚠️ {d ? "STALE — NOT A LIVE OPPORTUNITY" : "STALE DATA — no live signal possible"}</p>
+            <p className="text-[11px] font-semibold text-amber-900">
+              {staleText(stale).replace(/^l/, "L")}.{d ? " The setup below is from then, not now; its trade plan is hidden." : ""}
+            </p>
+          </div>
+        )}
         <h2 className="mt-2 text-[16px] font-black leading-snug text-slate-900">{shownHeadline(v.headline, facts.validated)}</h2>
         {d && (
           <p className="mt-1 text-[12px] font-semibold text-slate-600">
+            {stale ? "Last reading (old): " : ""}
             {SETUP_LABEL[d.setup.id]} · {d.setup.tf}-minute · {d.setup.stage.toLowerCase()}. Trigger: {d.setup.trigger}. Wrong if the future {d.setup.side === "CE" ? "falls below" : "rises above"} {px(d.setup.invalidation)}.
           </p>
         )}
-        {v.verdict !== "CLOSED" && opt && p && d && (
+        {v.verdict !== "CLOSED" && opt && p && d && !stale && (
           <>
             <p className="mt-2 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 px-2.5 py-1.5 text-[13px] font-black text-indigo-800">
               🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness} · delta {opt.delta ?? "—"} · IV {opt.ivPct ?? "—"}% · spread {opt.spreadPct ?? "—"}%</span>
