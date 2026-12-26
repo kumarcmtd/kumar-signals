@@ -24,11 +24,27 @@ export const SERVER_CACHE_MARGIN_MS = 25_000;
  *  received it minus the server's cache margin. */
 export const dataTime = (serverAt: number | null | undefined, receivedAt: number | null): number | null => (typeof serverAt === "number" && Number.isFinite(serverAt) ? serverAt : receivedAt ? receivedAt - SERVER_CACHE_MARGIN_MS : null);
 
-/** Candles that had ended by the time they were fetched (and by `now`). */
+/** Candles that had ended by the time they were fetched (and by `now`), one per start time (a repeated minute keeps
+ *  its latest copy), in time order. */
 export function completeCandles(c: Candle[] | undefined, minutes: number, fetchedAt: number | null, now: number): Candle[] {
   const cut = Math.min(now, fetchedAt ?? now);
-  return (c ?? []).filter((x) => Date.parse(x.date) + minutes * 60_000 <= cut);
+  const done = (c ?? []).filter((x) => Date.parse(x.date) + minutes * 60_000 <= cut);
+  if (done.length < 2) return done;
+  const by = new Map<number, Candle>();
+  let ordered = true;
+  let prev = -Infinity;
+  for (const x of done) {
+    const t = Date.parse(x.date);
+    if (t <= prev) ordered = false;
+    prev = Math.max(prev, t);
+    by.set(t, x);
+  }
+  if (ordered && by.size === done.length) return done;
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 }
+
+/** How many repeated start times a candle list has (shown in the data audit). */
+export const duplicateCount = (c: Candle[] | undefined) => (c ?? []).length - new Set((c ?? []).map((x) => x.date)).size;
 
 export interface RelInput {
   now: number;
@@ -56,6 +72,8 @@ export function reliability(x: RelInput): RelRow[] {
   const cut = Math.min(x.now, x.m1FetchedAt ?? x.now);
   const forming = all.some((c) => Date.parse(c.date) < cut && Date.parse(c.date) + 60_000 > cut);
   const when = x.m1TimeKnown ? "the server's data time" : "the time received minus a 25 s server-cache margin";
+  const dup = duplicateCount(all);
+  rows.push({ label: "No repeated 1-minute candles", ok: dup === 0, detail: dup ? `${dup} repeated minute${dup > 1 ? "s" : ""} in the feed — the latest copy of each is used` : "one candle per minute", critical: false });
   rows.push({ label: "1-minute candles finished before they were fetched", ok: true, detail: `${forming ? "the newest candle was still forming when fetched — it is not used until it is complete" : "all fetched candles were complete"} (judged by ${when})`, critical: false });
   rows.push({ label: "1-minute data fresh (≤ 3 min)", ok: lastEnd !== null && x.now - lastEnd <= 3 * 60_000, detail: lastEnd === null ? `no 1-minute candles${x.m1Error ? ` — ${x.m1Error}` : ""}` : `last complete candle ended ${Math.round((x.now - lastEnd) / 60_000)} min ago`, critical: true });
   // Missing minutes in the last 30 minutes of the session.

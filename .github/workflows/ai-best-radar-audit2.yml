@@ -1,0 +1,60 @@
+name: AI-BEST Radar audit v2
+
+# Audit only -- nothing here changes or deploys the app. Replays the NEW radar and the OLD (deployed d12a69f) radar
+# on the same minutes, each with the page's lifecycle tracker, plus simple price-action baselines, for one market and
+# one period per job: untouched 2021-22, training 2023-24, validation 2025-26. scripts/aibestRadar/stage.txt says
+# "train" (2023-24 only; prints the low-evidence selection) or "final". Prints ONLY aggregates (no prices).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/aibestRadar/**"
+      - "frontend/src/utils/aiBestRadar/**"
+      - "!frontend/src/utils/aiBestRadar/factsRadar.ts"
+      - ".github/workflows/ai-best-radar-audit2.yml"
+
+concurrency:
+  group: ai-best-radar-audit2-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+        period: ["2021-22", "2023-24", "2025-26"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-m1
+          key: duka-m1-${{ matrix.market }}-${{ matrix.period }}-${{ github.run_id }}
+          restore-keys: |
+            duka-m1-${{ matrix.market }}-${{ matrix.period }}-
+            duka-m1-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 110
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-m1
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_PERIOD: ${{ matrix.period }}
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          npx -y tsx scripts/aibestRadar/audit2.ts | tee out.md
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^(VJSON|LOWEV)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true

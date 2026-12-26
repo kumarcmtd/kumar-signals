@@ -10,6 +10,13 @@ import type { Check, Side } from "../aiBest/kit";
  *  the confirming evidence is missing; CONFIRMED = trigger + evidence on finished candles; EXTENDED = it already
  *  ran too far to chase. */
 export type RadarStatus = "EARLY" | "DEVELOPING" | "CONFIRMED" | "EXTENDED";
+/** The full lifecycle on the page (lifecycle.ts): the four detection stages, then INVALIDATED (price traded through
+ *  the invalidation level) or COMPLETED (T2 reached after confirmation). Kept in memory only -- never recorded. */
+export type RadarLife = RadarStatus | "INVALIDATED" | "COMPLETED";
+/** What kind of move it is -- context, never permission: a reversal before / after confirmation, a continuation
+ *  (a pullback setup, or a breakout / momentum burst in the direction of the 15-minute trend), a breakout or
+ *  momentum burst without (or against) that trend, or a reaction to a catalyst. */
+export type RadarPhase = "EARLY REVERSAL" | "CONFIRMED REVERSAL" | "TREND CONTINUATION" | "BREAKOUT" | "MOMENTUM BURST" | "CATALYST REACTION";
 export type RadarKind = "supportBounce" | "resistanceRejection" | "sweep" | "trendReversal" | "vwap" | "prevDayBreak" | "dayExtremeBreak" | "orb" | "rangeBreak" | "zoneBreak" | "retest" | "momentum" | "volumeThrust" | "pullback" | "news" | "weather" | "eia";
 export type RadarGroup = "reversal" | "breakout" | "momentum" | "continuation" | "catalyst";
 export type RadarSource = "V1" | "V2" | "RADAR";
@@ -88,6 +95,10 @@ export interface RadarItem extends RadarSignal {
   sources: RadarSource[];
   frames: number[];
   headline: RadarHeadline;
+  phase: RadarPhase;
+  /** Its setup family did measurably WORSE than random minutes on the 2023-24 training replay (factsRadar.ts):
+   *  still shown, below the main list, never as a headline opportunity. */
+  lowEvidence: boolean;
   /** 0-100 ranking of the evidence -- never a probability. */
   strength: number;
   parts: { key: string; label: string; value: number; why: string }[];
@@ -98,8 +109,19 @@ export const RADAR = {
   /** Never chase: 1 five-minute ATR past the trigger, or 2 past where the move began. */
   chaseAtr5: 1,
   farAtr5: 2,
-  /** Merge two signals of one side and group when their levels are within 0.3 ATR5. */
-  mergeAtr5: 0.3,
+  /** One move, several observations (1m / 3m / 5m / 15m, V1 / V2 / radar): the same side and setup group, anchors
+   *  (the level -- else where the move began; the trigger for momentum and continuation) within 0.5 ATR5,
+   *  triggers within 0.75 ATR5, latest events within 30 minutes (or both still waiting for their trigger), and not
+   *  a fresh EARLY reading beside an EXTENDED one. Anything else is a separate opportunity with its own ID. */
+  mergeAtr5: 0.5,
+  mergeTriggerAtr5: 0.75,
+  mergeMinutes: 30,
+  /** Lifecycle: an opportunity no longer reported for 20 minutes fades off the list; INVALIDATED / COMPLETED ones
+   *  stay visible for 90 minutes. */
+  fadeMinutes: 20,
+  keepMinutes: 90,
+  /** A support / resistance zone needs at least two genuine tests before a radar reversal or break can use it. */
+  minZoneTests: 2,
   /** Strong volume candle: 2x the time-of-day volume, range 1.2x the frame ATR, body 60%, close in its outer 30%. */
   thrustRelVol: 2,
   thrustRange: 1.2,
@@ -134,4 +156,19 @@ export function headlineOf(status: RadarStatus, group: RadarGroup, side: Side, s
   if (group === "momentum") return "MOMENTUM EXPANSION";
   if (group === "reversal") return "POSSIBLE REVERSAL";
   return up ? "EARLY BULLISH SETUP" : "EARLY BEARISH SETUP";
+}
+
+export function phaseOf(group: RadarGroup, status: RadarStatus, side: Side, trend15: string): RadarPhase {
+  if (group === "reversal") return status === "CONFIRMED" || status === "EXTENDED" ? "CONFIRMED REVERSAL" : "EARLY REVERSAL";
+  if (group === "continuation") return "TREND CONTINUATION";
+  if (group === "catalyst") return "CATALYST REACTION";
+  if (trend15 === (side === "CE" ? "up" : "down")) return "TREND CONTINUATION";
+  return group === "breakout" ? "BREAKOUT" : "MOMENTUM BURST";
+}
+
+/** Where an opportunity sits: its level -- else where its move began; for momentum and continuation, its trigger. */
+export function anchorOf(s: Pick<RadarSignal, "kind" | "level" | "origin" | "triggerPrice">): number {
+  const g = GROUP_OF[s.kind];
+  if (g === "momentum" || g === "continuation") return s.triggerPrice;
+  return s.level?.price ?? s.origin;
 }

@@ -37,6 +37,19 @@ const TAGS: [string, RegExp][] = [
   ["supply", /\b(opec|output|production|cut|quota|pipeline|refinery|outage|sanction|embargo|hormuz|disrupt|shut|lng|feedgas|freeport|inventor|stock(pile)?s?|draw|build|rig)\w*/i],
   ["demand", /\b(demand|consumption|imports?|china|recession|gdp|jobs|economy|growth|heating|cooling|weather|cold|warm|heat)\w*/i],
   ["geopolitical", /\b(iran|israel|russia|ukraine|houthi|red sea|gaza|attack|war|missile|strike|drone|conflict|military|tanker)\w*/i],
+  // Finer tags (shown on the news cards; they do not change any decision).
+  ["OPEC+", /\bopec\w*/i],
+  ["sanctions", /\b(sanction|embargo|price cap)\w*/i],
+  ["supply disruption", /\b(outage|disrupt|shut[- ]?in|force majeure|halt|explosion|blast|fire at)\w*/i],
+  ["pipeline", /\bpipeline\w*/i],
+  ["shipping / Hormuz", /\b(hormuz|red sea|tanker|shipping|strait|houthi|suez|bab el)\w*/i],
+  ["refinery", /\brefiner\w*/i],
+  ["inventory data", /\b(eia|api|inventor|stockpile|stocks? (draw|build)|storage (report|data))\w*/i],
+  ["LNG", /\b(lng|feedgas|freeport|export terminal)\w*/i],
+  ["gas storage", /\b(storage|injection|withdrawal)\w*/i],
+  ["production", /\b(production|output|rig count|rigs?)\b/i],
+  ["freeze-offs", /\b(freeze[- ]?offs?|polar vortex|winter storm|arctic blast)\w*/i],
+  ["temperature", /\b(cold|warm|heat ?wave|temperature|forecast|hdd|cdd)\w*/i],
 ];
 const norm = (h: string) => h.toLowerCase().replace(/\s[-–|]\s[^-–|]+$/, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
 const similar = (a: string[], b: string[]) => {

@@ -21,6 +21,7 @@ import { BestHistory } from "../components/aiBest/BestHistory";
 import { BestFacts } from "../components/aiBest/BestFacts";
 import { V2Panel } from "../components/aiBest/V2Panel";
 import { RadarPanel } from "../components/aiBest/RadarPanel";
+import { useRadarLifecycle } from "../hooks/aiBest/useRadarLifecycle";
 import { checkIcon, MARKET_NAME } from "../components/aiBest/look";
 import { FEATURES } from "../config/features";
 
@@ -43,12 +44,13 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
   const settings = useAiBest((s) => s.settings);
   const signals = useAiBest((s) => s.signals);
   const v = m.view;
+  const tracked = useRadarLifecycle(sym, m.radar, m.bars1);
   const fails = v.decision ? v.decision.checks.filter((c) => c.ok !== true) : [];
   return (
     <>
       {FEATURES.AI_BEST_RADAR && m.radar && (
         <BestGuard name="Opportunity Radar">
-          <RadarPanel v={m.radar} />
+          <RadarPanel v={m.radar} tracked={tracked} />
         </BestGuard>
       )}
       <BestSignal v={v} />

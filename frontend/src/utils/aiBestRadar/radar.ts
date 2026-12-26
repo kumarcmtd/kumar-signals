@@ -49,12 +49,13 @@ export interface RadarView {
   items: RadarItem[];
   manual: Record<string, ManualTrade>;
   context: { tf: number; trend: Trend }[];
-  catalyst: { kind: "news" | "weather" | "eia"; label: string; dir: 1 | -1 | 0 } | null;
+  /** The catalyst (news, weather revision, EIA) and the market's move since it became known (five-minute ATRs,
+   *  + = its way). It adds context only; it never makes an opportunity by itself. */
+  catalyst: { kind: "news" | "weather" | "eia"; label: string; dir: 1 | -1 | 0; at: number; reactionAtr5: number | null } | null;
   rel: RelRow[];
 }
 
 const IST = 5.5 * 3600_000;
-const MANUAL_FOR = 12;
 
 export function buildRadar(x: RadarInput): RadarView {
   const { sym, now } = x;
@@ -72,6 +73,9 @@ export function buildRadar(x: RadarInput): RadarView {
   const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1TimeKnown: x.m1TimeKnown, m1Error: x.m1Error ?? null, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
   const empty: RadarView = { sym, now, status: sess.open ? "DATA UNAVAILABLE" : "MCX CLOSED", price: Number.isFinite(price) ? price : null, atr5: Number.isFinite(atr5) ? atr5 : null, items: [], manual: {}, context: fr.context, catalyst: null, rel };
   if (!sess.open || !f5 || !(atr5 > 0) || !Number.isFinite(price)) return empty;
+  // Stale feed: the newest finished 1-minute candle ended more than 3 minutes ago -> nothing is scanned (old setups
+  // are never shown as live).
+  if (!last1 || now - (last1.t + 60_000) > 3 * 60_000) return empty;
   // Catalysts (they add context; they never create a confirmed opportunity by themselves).
   const newsCat = newsCatalyst(news, now);
   const wxCat = wx ? weatherCatalyst(wx, now) : null;
@@ -94,6 +98,8 @@ export function buildRadar(x: RadarInput): RadarView {
     lines: retestLines(d5.pdh, d5.pdl, ranges),
     trend15,
     catalystKind,
+    f15: fr.s15 && t15 >= 40 ? { tf: 15, s: fr.s15, t: t15 } : null,
+    sym,
   });
   const picks = new Map<Side, OptionPick>();
   const option = (side: Side) => {
@@ -101,7 +107,13 @@ export function buildRadar(x: RadarInput): RadarView {
     return picks.get(side)!;
   };
   const manual: Record<string, ManualTrade> = {};
-  for (const it of items.slice(0, MANUAL_FOR))
+  for (const it of items)
     manual[it.key] = manualTrade(it, { price, atr5, pick: option(it.side), zones, lot: x.lot && x.lot > 0 ? x.lot : DEFAULT_LOT[sym], tick: TICK_SIZE[sym], costs: x.costs ?? DEFAULT_COSTS, settings: x.settings, minutesToClose: sess.minutesToClose ?? 0, session: sess, rel });
-  return { ...empty, status: "LIVE", items, manual, catalyst: catalyst && catalystKind ? { kind: catalystKind, label: catalyst.label, dir: catalyst.dir } : null };
+  // The market's reaction since the catalyst became known: from the last finished minute at or before it.
+  let reactionAtr5: number | null = null;
+  if (catalyst) {
+    const before = fr.bars1.filter((b) => b.t + 60_000 <= catalyst.at).pop();
+    if (before && catalyst.dir !== 0) reactionAtr5 = Math.round(((catalyst.dir * (price - before.c)) / atr5) * 100) / 100;
+  }
+  return { ...empty, status: "LIVE", items, manual, catalyst: catalyst && catalystKind ? { kind: catalystKind, label: catalyst.label, dir: catalyst.dir, at: catalyst.at, reactionAtr5 } : null };
 }

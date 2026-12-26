@@ -209,7 +209,9 @@ export function replayRadar(sym: BestSym, bars: Bar[], from: number, to: number,
       if (j3 >= 40) frames.push({ tf: 3, s: s3, t: j3 });
       if (j5 >= 40) frames.push({ tf: 5, s: s5, t: j5 });
       if (!v2Zones.has(j5)) v2Zones.set(j5, zonesV2(s5, j5, s15, j15, atr5));
-      if (!rangesMemo.has(dd)) rangesMemo.set(dd, openingRanges(w1.filter((x) => istDay(x.t) === dd), (dd + 1) * DAY - IST));
+      // The last instant of IST day dd (before this fix it was the first instant of dd + 1, so openingRanges looked at the
+      // NEXT day and returned no ranges: opening-range breakouts and their retests were never replayed).
+      if (!rangesMemo.has(dd)) rangesMemo.set(dd, openingRanges(w1.filter((x) => istDay(x.t) === dd), (dd + 1) * DAY - IST - 1));
       const ranges = rangesMemo.get(dd)!.filter((r) => r.end <= now);
       const catalyst = eiaCatalyst(sym, sess, now);
       const items = scanRadar(frames, {

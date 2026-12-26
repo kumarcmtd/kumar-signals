@@ -3,15 +3,9 @@ name: AI-BEST Radar audit
 # Audit only -- nothing here changes or deploys the app. Replays the Opportunity Radar (rules fixed before the run)
 # on every finished minute of 2023-26 and reports detection, alert quality and modelled-option trading separately,
 # for training 2023-24, validation 2025 and out-of-sample 2026. Prints ONLY aggregates (no prices).
+# Superseded by ai-best-radar-audit2.yml (old vs new radar, lasting IDs, untouched 2021-22): manual runs only.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/natural-gas-crude-oil-options-qkizj2]
-    paths:
-      - "scripts/aibestRadar/**"
-      - "frontend/src/utils/aiBestRadar/**"
-      - "!frontend/src/utils/aiBestRadar/factsRadar.ts"
-      - ".github/workflows/ai-best-radar-audit.yml"
 
 concurrency:
   group: ai-best-radar-audit-${{ github.sha }}

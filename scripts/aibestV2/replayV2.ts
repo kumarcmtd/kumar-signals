@@ -289,7 +289,9 @@ export function replayV2(sym: BestSym, bars: Bar[], from: number, to: number, mk
       // ---- V2 (the page's scanV2 / decideV2)
       if (!v2Zones.has(j5)) v2Zones.set(j5, zonesV2(s5, j5, s15, j15, atr5));
       const zones = v2Zones.get(j5)!;
-      if (!rangesMemo.has(dd)) rangesMemo.set(dd, openingRanges(w1.filter((x) => istDay(x.t) === dd), (dd + 1) * DAY - IST));
+      // The last instant of IST day dd (before this fix it was the first instant of dd + 1, so openingRanges looked at the
+      // NEXT day and returned no ranges: opening-range breakouts and their retests were never replayed).
+      if (!rangesMemo.has(dd)) rangesMemo.set(dd, openingRanges(w1.filter((x) => istDay(x.t) === dd), (dd + 1) * DAY - IST - 1));
       const ranges = rangesMemo.get(dd)!.filter((r) => r.end <= now);
       const opps = scanV2(frames, { a: { atr5, ranges, pdh, pdl, dayBefore }, b: { atr5, zones }, c: { atr5, news: null, weather: null, eiaAt: sess.eiaAt } });
       for (const o of opps) {
