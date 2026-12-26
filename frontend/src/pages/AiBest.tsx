@@ -102,6 +102,9 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           <li>• The option comes from the live chain: ATM or in the money, real bid and ask, spread, volume, open interest, delta from the live premium. No chain = NO TRADE.</li>
           <li>• Target ₹{settings.targetRs.toLocaleString("en-IN")} per lot {settings.mode === "net" ? "after brokerage, fees, taxes and slippage" : "before costs"}; the stop is the premium where the setup is wrong; reward : risk at least 1.2 : 1; a time exit; no entry in the last 30 minutes or just before the EIA report; daily loss and trade limits; no averaging, no chasing.</li>
           <li>• Score 0-100 (catalyst 25, price action 25, volume / momentum 20, levels / VWAP 15, option liquidity 15): 75+ needed to trigger. It is a ranking rule, not a probability.</li>
+          {FEATURES.AI_BEST_RADAR && (
+            <li>• Opportunity Radar (top of the page): every developing setup on 1m / 3m / 5m, both sides — the existing scanner and the V2 engines before any score gate, option check or risk rule, plus strong volume candles, sudden reversals and breakout retests. Stages EARLY → DEVELOPING → CONFIRMED → EXTENDED; strength ranks the evidence (not a probability). Detection only: tap an opportunity for the option, stop, T1, T2, the ₹ target and what blocks execution — you decide.</li>
+          )}
           {FEATURES.AI_BEST_V2 && (
             <>
               <li>• V2 runs beside it, separately: Engine A early momentum (opening-range and previous / today high-low breaks, tight-range breakouts, ignition, shallow-pullback continuation — breaks need volume and range expansion); Engine B strong support / resistance (scored zones; sweeps, rejections and zone breaks on 3m / 5m); Engine C catalyst + market reaction (news, weather revisions, the EIA report — never without a price reaction).</li>
