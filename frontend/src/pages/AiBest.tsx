@@ -20,6 +20,7 @@ import { BestCalc } from "../components/aiBest/BestCalc";
 import { BestHistory } from "../components/aiBest/BestHistory";
 import { BestFacts } from "../components/aiBest/BestFacts";
 import { V2Panel } from "../components/aiBest/V2Panel";
+import { RadarPanel } from "../components/aiBest/RadarPanel";
 import { checkIcon, MARKET_NAME } from "../components/aiBest/look";
 import { FEATURES } from "../config/features";
 
@@ -45,6 +46,11 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
   const fails = v.decision ? v.decision.checks.filter((c) => c.ok !== true) : [];
   return (
     <>
+      {FEATURES.AI_BEST_RADAR && m.radar && (
+        <BestGuard name="Opportunity Radar">
+          <RadarPanel v={m.radar} />
+        </BestGuard>
+      )}
       <BestSignal v={v} />
       <BestGuard name="Live pulse">
         <BestPulse v={v} bars1={m.bars1} depth={depth.data && !depth.data.error ? depth.data : null} globals={globals.data ?? null} />
@@ -142,6 +148,7 @@ export function AiBest() {
           <span className="rounded-full bg-white/20 px-2 py-0.5">⚡ 1m · 3m · 5m</span>
           <span className="rounded-full bg-white/20 px-2 py-0.5">🎯 live option chain</span>
           <span className="rounded-full bg-white/20 px-2 py-0.5">🧮 every charge</span>
+          {FEATURES.AI_BEST_RADAR && <span className="rounded-full bg-cyan-300 px-2 py-0.5 text-cyan-950">📡 Opportunity Radar</span>}
           {FEATURES.AI_BEST_V2 && <span className="rounded-full bg-amber-300 px-2 py-0.5 text-amber-950">🧪 V2 engines</span>}
         </div>
         <div className="relative mt-2.5 grid grid-cols-2 gap-1.5" role="tablist">

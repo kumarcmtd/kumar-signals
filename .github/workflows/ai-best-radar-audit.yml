@@ -1,0 +1,58 @@
+name: AI-BEST Radar audit
+
+# Audit only -- nothing here changes or deploys the app. Replays the Opportunity Radar (rules fixed before the run)
+# on every finished minute of 2023-26 and reports detection, alert quality and modelled-option trading separately,
+# for training 2023-24, validation 2025 and out-of-sample 2026. Prints ONLY aggregates (no prices).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/natural-gas-crude-oil-options-qkizj2]
+    paths:
+      - "scripts/aibestRadar/**"
+      - "frontend/src/utils/aiBestRadar/**"
+      - "!frontend/src/utils/aiBestRadar/factsRadar.ts"
+      - ".github/workflows/ai-best-radar-audit.yml"
+
+concurrency:
+  group: ai-best-radar-audit-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        market: [CRUDEOIL, NATURALGAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the price-history downloader
+        run: |
+          mkdir -p /tmp/duka && cd /tmp/duka && npm init -y > /dev/null
+          npm install dukascopy-node@1.52.0 --no-audit --no-fund
+      - name: Restore downloaded price history
+        uses: actions/cache@v4
+        with:
+          path: /tmp/duka-m1
+          key: duka-m1-${{ matrix.market }}-${{ github.run_id }}-radar
+          restore-keys: duka-m1-${{ matrix.market }}-
+      - name: Run
+        timeout-minutes: 140
+        env:
+          DUKA_DIR: /tmp/duka
+          DUKA_CACHE: /tmp/duka-m1
+          LAB_MARKET: ${{ matrix.market }}
+          LAB_FROM: "2022-09-01"
+          LAB_TRADE_FROM: "2023-01-01"
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -o pipefail
+          export LAB_TO="$(tr -d '[:space:]' < scripts/aibest/holdout.txt)"
+          npx -y tsx scripts/aibestRadar/audit.ts | tee out.md
+      - name: Summary
+        if: always()
+        run: test -f out.md && grep -v -E '^(VJSON|LROW)[|]' out.md >> "$GITHUB_STEP_SUMMARY" || true

@@ -6,4 +6,7 @@ export const FEATURES = {
    *  engine, exactly as before (instant rollback). V2 never records a paper signal for an engine that did not pass
    *  its training replay. */
   AI_BEST_V2: true,
+  /** AI-BEST Opportunity Radar at the top of /ai-best: every developing bullish / bearish opportunity with its stage,
+   *  reasons and manual trading information. Detection only (never records or executes). Off = no radar. */
+  AI_BEST_RADAR: true,
 } as const;

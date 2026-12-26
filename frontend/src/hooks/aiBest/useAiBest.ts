@@ -18,6 +18,7 @@ import { TICK_SIZE } from "../../utils/strategy/costs";
 import type { Bar } from "../../utils/strategy/series";
 import { FEATURES } from "../../config/features";
 import { bestV2, type V2View } from "../../utils/aiBestV2/engineV2";
+import { buildRadar, type RadarView } from "../../utils/aiBestRadar/radar";
 import { AI_BEST_V2_FACTS } from "../../utils/aiBestV2/factsV2";
 import { dayOf, resolveV2, signalV2Of } from "../../utils/aiBestV2/historyV2";
 import { completeCandles, dataTime } from "../../utils/aiBestV2/reliability";
@@ -27,6 +28,8 @@ export interface BestMarket {
   view: BestView;
   /** The V2 engines (null when FEATURES.AI_BEST_V2 is off). */
   v2: V2View | null;
+  /** The Opportunity Radar (null when FEATURES.AI_BEST_RADAR is off). Detection only: never recorded. */
+  radar: RadarView | null;
   bars1: Bar[];
   loading: boolean;
   chainAt: number | null;
@@ -84,6 +87,10 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
     () => (FEATURES.AI_BEST_V2 ? bestV2({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: news.data?.articles, wx: wx.data, lot, costs, settings, day: dayV2 }) : null),
     [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings, dayV2],
   );
+  const radar = useMemo(
+    () => (FEATURES.AI_BEST_RADAR ? buildRadar({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: news.data?.articles, wx: wx.data, lot, costs, settings }) : null),
+    [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, news.data, wx.data, lot, costs, settings],
+  );
   const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
   // Record a new signal once (existing engine: TRIGGERED; V2: executable); replay the open ones of this market on
   // the finished 1-minute candles, each with its own rules.
@@ -101,5 +108,5 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
     }
     if (updates.length) upsert(updates);
   }, [view, v2, bars1, signals, upsert, sym, costs, now]);
-  return { view, v2, bars1, loading: bars.isLoading || c5.isLoading, chainAt, lots: lots.data?.lots ?? null };
+  return { view, v2, radar, bars1, loading: bars.isLoading || c5.isLoading, chainAt, lots: lots.data?.lots ?? null };
 }
