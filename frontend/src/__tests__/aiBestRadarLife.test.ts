@@ -298,6 +298,26 @@ describe("evidence list, safety and the switch", () => {
   test("low-evidence families come only from the training replay and are per market", () => {
     for (const m of ["CRUDEOIL", "NATURALGAS"] as const) for (const why of Object.values(LOW_EVIDENCE[m])) expect(why).toMatch(/2023-24 training/);
     expect(isLowEvidence(undefined, "momentum", "CONFIRMED")).toBe(false);
+    for (const m of ["CRUDEOIL", "NATURALGAS"] as const) for (const fam of Object.keys(LOW_EVIDENCE[m])) {
+      expect(fam).toMatch(/^[a-zA-Z]+\|(forming|confirmed)$/);
+      expect(typeof kindLabel(fam.split("|")[0] as RadarSignal["kind"], "CE")).toBe("string");
+    }
+  });
+  test("a low-evidence family is flagged, never STRONG and listed after normal items — but never hidden", () => {
+    expect(Object.keys(LOW_EVIDENCE.CRUDEOIL).length).toBeGreaterThan(0);
+    const sweep = sig({ kind: "sweep", level: L(99.5, "swept the day low and reclaimed"), origin: 99.5, triggerPrice: 100, relVol: 2.5, evidence: [{ label: "volume above normal", ok: true }, { label: "range expansion", ok: true }, { label: "closed back inside", ok: true }] });
+    const thrust = sig({ kind: "momentum", origin: 103, triggerPrice: 104, price: 104.2, invalidation: 103.2 });
+    for (const sym of ["CRUDEOIL", "NATURALGAS"] as const) {
+      expect(isLowEvidence(sym, "sweep", "CONFIRMED")).toBe(true);
+      const items = mergeSignals([sweep, thrust], [], 1, "unknown", sym);
+      expect(items).toHaveLength(2);
+      const s = items.find((i) => i.kind === "sweep")!;
+      expect(s.lowEvidence).toBe(true);
+      expect(s.headline.startsWith("STRONG")).toBe(false);
+      expect(items[items.length - 1].kind).toBe("sweep");
+      expect(items.find((i) => i.kind === "momentum")!.lowEvidence).toBe(false);
+    }
+    expect(mergeSignals([sweep], [], 1, "unknown").every((i) => !i.lowEvidence)).toBe(true);
   });
   test("the lifecycle and its hook keep everything in memory: no storage, no network, no records", () => {
     for (const f of ["../utils/aiBestRadar/lifecycle.ts", "../hooks/aiBest/useRadarLifecycle.ts", "../utils/aiBestRadar/evidence.ts"]) {
