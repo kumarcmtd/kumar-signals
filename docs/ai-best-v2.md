@@ -1,6 +1,6 @@
 # AI-BEST V2 — root causes, engines, replay and recommendation
 
-Status: **on the development branch only — not deployed.** Ai Happy is not changed. The existing AI-BEST engine
+Status: **deployed (production at `d12a69f`), detection only.** Ai Happy is not changed. The existing AI-BEST engine
 is kept as it was (one data fix, section 2, Q8). V2 sits behind its own switch, `FEATURES.AI_BEST_V2`; turning it
 off brings back the v1 page exactly.
 
@@ -9,6 +9,14 @@ Every number below comes from the GitHub Actions logs of the audit runs named in
 with liquidity assumed. Prices are Dukascopy 1-minute candles converted to MCX rupees, not MCX option quotes.
 There is no usable news or weather history, so Engine C was replayed on EIA report days only. Nothing was
 invented to fill those gaps.
+
+**Re-check, December 2026 (run 51925996272).** The replay had a bug: opening ranges were computed for the next
+IST day, so opening-range breakouts and their retests were never replayed. With the fix, the verdict is the same
+in both markets — NOT VALIDATED, all six thresholds null, detection only. Big moves flagged before halfway: Crude
+85.9% / 86.1% (2025 / 2026), NG 86.3% / 85.2%, against about 97% for a random switch. Unfiltered books: Crude PF
+0.32 / 0.34, NG PF 0.34 / 0.35. The training round was not repeated: even with opening-range setups included, the
+unfiltered 2023-24 books were PF 0.30-0.43. The page shows the re-check figures (`factsV2.ts`); details are in
+`docs/ai-best-radar.md`, section 1.8.
 
 ## 1. What the user sees
 
