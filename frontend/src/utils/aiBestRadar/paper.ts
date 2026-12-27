@@ -11,6 +11,12 @@
 // Only the market on screen is followed (the page runs one market at a time). Kept on this device for
 // PAPER_KEEP_DAYS days (store/aiBestPaperStore.ts; not part of the app's backup file -- the CSV download is the
 // export). No server storage and no extra requests: it reads the chain the page already polls.
+//
+// Every futures price here is the radar's REFERENCE future (futContract). That is not necessarily the option's own
+// underlying future: in some weeks the options already follow the next future (Natural Gas until its December future
+// expires on 28 Dec 2026). The page never receives the underlying future's price, so it is never recorded --
+// not taken from the chain's "spot" field, not implied from the option prices. Only the underlying's NAME is kept, as
+// the chain reports it, and the CSV states on every row whose prices the futures columns are.
 
 import type { OptionsAnalytics } from "../../types";
 import type { CostModel } from "../strategy/costs";
@@ -72,9 +78,17 @@ export interface PaperRow {
   invalidation: number;
   t1: number | null;
   t2: number | null;
+  /** The radar's reference future: every futures price in the record is this contract's. */
   futContract: string | null;
-  /** The one contract followed, fixed at the first quote; usable = it passed the radar's liquidity rules then. */
-  option: { label: string; strike: number; expiry: string; usable: boolean; why: string | null; fixedAt: number } | null;
+  /** The one contract followed, fixed at the first quote; usable = it passed the radar's liquidity rules then.
+   *  underlying = the futures contract the option chain belongs to (the option's own underlying), by name, as the
+   *  chain reported it then; may differ from futContract. Absent in records made before it was kept. */
+  option: { label: string; strike: number; expiry: string; usable: boolean; why: string | null; fixedAt: number; underlying?: string | null } | null;
+  /** The alert as the radar described it on the tracking pass whose details the record copied when it was made: asOf
+   *  is that pass's minute. The radar updates an opportunity's details on every pass that sees it, so this is the
+   *  first listing only when the page recorded it then (not after a reload, stale data or the other market on
+   *  screen). Prices: the reference future. Absent in records made before it was kept. */
+  alert?: { trigger: string | null; triggerFut: number | null; alertFut: number | null; levelFut: number | null; levelLabel: string | null; asOf: number };
   caps: Partial<Record<PaperPoint, PaperQuote>>;
   /** Still listed by the radar at the last live pass (false = faded from the list). */
   followed: boolean;
@@ -97,6 +111,11 @@ export interface PaperInput {
 }
 
 const real = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : null);
+const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+const text = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
+const sameContract = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toUpperCase() === b.replace(/\s+/g, " ").trim().toUpperCase();
+/** The alert's own details, as the radar shows them now (see PaperRow.alert). */
+const alertOf = (t: TrackedOpp): NonNullable<PaperRow["alert"]> => ({ trigger: text(t.item.trigger), triggerFut: num(t.item.triggerPrice), alertFut: num(t.item.price), levelFut: num(t.item.level?.price), levelLabel: text(t.item.level?.label), asOf: t.lastSeen });
 const terminal = (l: RadarLife) => l === "INVALIDATED" || l === "COMPLETED";
 const keyOf = (r: { sym: BestSym; id: string; session: number }) => `${r.sym}|${r.session}|${r.id}`;
 const MISSED = (mins: number) => `missed: no live page pass with a fresh option chain within ${mins} min of it`;
@@ -158,6 +177,10 @@ export function paperStep(rows: PaperRow[], x: PaperInput): PaperRow[] | null {
     return out[i];
   };
   if (!x.live) return changed ? out : null;
+  // A record follows only passes on its own futures contract, so every futures price and level in it is that
+  // contract's. Were the page's contract to change during a session, its records wait (a moment not caught is closed
+  // as missed at the next session). A contract without a name is not compared.
+  const ownFut = (r: PaperRow) => !r.futContract || !x.futContract || sameContract(r.futContract, x.futContract);
   let count = out.filter((r) => r.sym === x.sym && r.session === x.session).length;
   // 2. Follow the radar's list (a rebuild's list is not final, so only live passes).
   const listed = new Set<string>();
@@ -169,20 +192,20 @@ export function paperStep(rows: PaperRow[], x: PaperInput): PaperRow[] | null {
     if (i === undefined) {
       if (count >= PAPER_SESSION_MAX) continue;
       count++;
-      out.push({ id: t.id, sym: x.sym, side: t.item.side, kind: t.item.kind, firstStatus: t.life, session: x.session, firstSeen: t.firstSeen, listedAt: t.listedAt ?? t.firstSeen, confirmedAt: t.confirmedAt, life: t.life, lifeAt: t.lifeAt, invalidation: t.invalidation, t1: t.t1, t2: t.t2, futContract: x.futContract, option: null, caps: {}, followed: true, done: false });
+      out.push({ id: t.id, sym: x.sym, side: t.item.side, kind: t.item.kind, firstStatus: t.life, session: x.session, firstSeen: t.firstSeen, listedAt: t.listedAt ?? t.firstSeen, confirmedAt: t.confirmedAt, life: t.life, lifeAt: t.lifeAt, invalidation: t.invalidation, t1: t.t1, t2: t.t2, futContract: x.futContract, option: null, alert: alertOf(t), caps: {}, followed: true, done: false });
       at.set(k, out.length - 1);
       changed = true;
       continue;
     }
     const r = out[i];
-    if (r.done) continue;
+    if (r.done || !ownFut(r)) continue;
     if (r.life !== t.life || r.lifeAt !== t.lifeAt || r.confirmedAt !== t.confirmedAt || r.invalidation !== t.invalidation || r.t1 !== t.t1 || r.t2 !== t.t2 || !r.followed)
       Object.assign(edit(i), { life: t.life, lifeAt: t.lifeAt, confirmedAt: t.confirmedAt, invalidation: t.invalidation, t1: t.t1, t2: t.t2, followed: true });
   }
   // 3. Take the moments that are due, from this pass's chain; settle the ones that can no longer be caught.
   const fresh = !!x.chain && !x.chain.error && !!x.chain.rows?.length && x.chainAt !== null && x.now - x.chainAt <= CHAIN_MAX_AGE_MIN * MIN && x.price !== null;
   out.forEach((r, i) => {
-    if (r.sym !== x.sym || r.session !== x.session || r.done) return;
+    if (r.sym !== x.sym || r.session !== x.session || r.done || !ownFut(r)) return;
     if (!listed.has(keyOf(r)) && r.followed) edit(i).followed = false;
     for (const p of PAPER_POINTS) {
       const w0 = out[i];
@@ -199,7 +222,7 @@ export function paperStep(rows: PaperRow[], x: PaperInput): PaperRow[] | null {
       if (!w.option) {
         const pick = pickOption(x.sym, w.side, x.chain, x.chainAt, x.price!, x.now);
         const c = pick.chosen ?? pick.cands[0] ?? null;
-        if (c && pick.expiry) w.option = { label: c.label, strike: c.strike, expiry: pick.expiry, usable: !!pick.chosen, why: pick.chosen ? null : (pick.reasons[0] ?? c.reasons[0] ?? "not liquid enough"), fixedAt: x.now };
+        if (c && pick.expiry) w.option = { label: c.label, strike: c.strike, expiry: pick.expiry, usable: !!pick.chosen, why: pick.chosen ? null : (pick.reasons[0] ?? c.reasons[0] ?? "not liquid enough"), fixedAt: x.now, underlying: text(x.chain!.tradingSymbol) };
       }
       const q = w.option ? quoteOf(x.chain!, w.option, w.side) : { bid: null, ask: null, ltp: null, note: "no option in the chain to follow" };
       const lag = late > PAPER_WINDOW_MIN * MIN ? `taken ${Math.round(late / MIN)} min after it` : null;
@@ -230,14 +253,27 @@ export function paperNet(r: PaperRow, buy: PaperPoint, sell: PaperPoint, lot: nu
 
 const SELLS: PaperPoint[] = ["m5", "m15", "m30", "m60", "end"];
 
+/** In words, for every row: whose prices the *_fut columns are. Always the radar's reference future, which is not
+ *  necessarily the option's own underlying future; the underlying's price is never recorded. No commas, so the cell
+ *  reads the same in any CSV tool. */
+export function futPricesOf(r: PaperRow): string {
+  const ref = r.futContract ? `${r.futContract} = the radar's reference future` : "the radar's reference future (its name was not recorded)";
+  const und = r.option?.underlying ?? null;
+  if (!r.option) return `${ref}; no option was fixed so the option's underlying future is unknown`;
+  if (!und) return `${ref}; the option's underlying future was not recorded`;
+  if (!r.futContract) return `${ref}; the option's underlying future is ${und} and may be a different contract whose price is not recorded`;
+  return sameContract(r.futContract, und) ? `${ref}; it IS this option's underlying future` : `${ref}; it is NOT this option's underlying future ${und}; that future's price is not recorded`;
+}
+
 export function paperCsv(rows: PaperRow[], lotOf: (sym: BestSym) => number, costs: CostModel): string {
-  const head = ["id", "market", "side", "kind", "first_status", "detected_ist", "first_listed_ist", "confirmed_ist", "final_state", "final_ist", "followed_to_end", "futures_contract", "option", "strike", "expiry", "option_usable_then", "option_note", "lot", "invalidation_fut", "t1_fut", "t2_fut"];
+  const head = ["id", "market", "side", "kind", "first_status", "detected_ist", "first_listed_ist", "confirmed_ist", "final_state", "final_ist", "followed_to_end", "futures_contract", "option_underlying_contract", "all_fut_columns_are_prices_of", "option", "strike", "expiry", "option_usable_then", "option_note", "option_fixed_ist", "lot", "trigger", "trigger_fut", "alert_fut", "level_fut", "level_label", "alert_as_of_ist", "invalidation_fut", "t1_fut", "t2_fut"];
   for (const p of PAPER_POINTS) head.push(`${p}_pass_ist`, `${p}_fut`, `${p}_bid`, `${p}_ask`, `${p}_ltp`, `${p}_quote_ist`, `${p}_note`);
   for (const b of ["seen", "confirmed"] as PaperPoint[]) for (const s of SELLS) head.push(`paper_net_rs_buy_${b}_ask_sell_${s}_bid`);
   const lines = [head.join(",")];
   for (const r of [...rows].sort((a, b) => a.firstSeen - b.firstSeen)) {
     const lot = lotOf(r.sym);
-    const v: unknown[] = [r.id, r.sym, r.side, r.kind, r.firstStatus, istStamp(r.firstSeen), istStamp(r.listedAt), istStamp(r.confirmedAt), r.life, terminal(r.life) ? istStamp(r.lifeAt) : "", r.followed ? "yes" : "no (faded from the list)", r.futContract, r.option?.label, r.option?.strike, r.option?.expiry, r.option ? (r.option.usable ? "yes" : "no") : "", r.option?.why, lot, r.invalidation, r.t1, r.t2];
+    const al = r.alert;
+    const v: unknown[] = [r.id, r.sym, r.side, r.kind, r.firstStatus, istStamp(r.firstSeen), istStamp(r.listedAt), istStamp(r.confirmedAt), r.life, terminal(r.life) ? istStamp(r.lifeAt) : "", r.followed ? "yes" : "no (faded from the list)", r.futContract, r.option?.underlying, futPricesOf(r), r.option?.label, r.option?.strike, r.option?.expiry, r.option ? (r.option.usable ? "yes" : "no") : "", r.option?.why, istStamp(r.option?.fixedAt), lot, al?.trigger, al?.triggerFut, al?.alertFut, al?.levelFut, al?.levelLabel, istStamp(al?.asOf), r.invalidation, r.t1, r.t2];
     for (const p of PAPER_POINTS) {
       const q = r.caps[p];
       v.push(istStamp(q?.at), q?.fut, q?.bid, q?.ask, q?.ltp, istStamp(q?.quoteAt), q?.note);

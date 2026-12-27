@@ -6,7 +6,8 @@ import { DEFAULT_COSTS } from "../utils/strategy/costs";
 import { chargesFor } from "../utils/aiBest/target";
 import { sessionDayNumber } from "../utils/mcxSession";
 import type { TrackedOpp } from "../utils/aiBestRadar/lifecycle";
-import { PAPER_KEEP_DAYS, PAPER_SESSION_MAX, closeEarlier, istStamp, paperCsv, paperNet, paperStep, type PaperInput, type PaperRow } from "../utils/aiBestRadar/paper";
+import { PAPER_KEEP_DAYS, PAPER_SESSION_MAX, closeEarlier, futPricesOf, istStamp, paperCsv, paperNet, paperStep, type PaperInput, type PaperRow } from "../utils/aiBestRadar/paper";
+import { pickOption } from "../utils/aiBest/options";
 import { createPaperStore, paperKey } from "../store/aiBestPaperStore";
 import { memoryKv, type DeviceKv } from "../utils/deviceKv";
 
@@ -33,6 +34,35 @@ function opp(over: Partial<TrackedOpp> = {}): TrackedOpp {
 }
 
 const pass = (now: number, list: TrackedOpp[], over: Partial<PaperInput> = {}): PaperInput => ({ sym: "CRUDEOIL", now, session: SESSION, live: true, list, price: 6000, futContract: "CRUDEOIL FUT 19 JAN 27", chain: chain(6000), chainAt: now - 20_000, ...over });
+
+/** CSV rows as any spreadsheet reads them (a quoted cell may hold commas and doubled quotes). */
+function parseCsv(s: string): string[][] {
+  const out: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch !== '"') cell += ch;
+      else if (s[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      out.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
+  }
+  if (cell || row.length) out.push([...row, cell]);
+  return out;
+}
 
 describe("radar paper log", () => {
   test("first live pass: the real quote of the radar's own contract, with the pass and quote times", () => {
@@ -144,6 +174,81 @@ describe("radar paper log", () => {
     const other = paperStep(full, pass(NOW + 86_400_000, [opp({ id: "CR-NEW", session: SESSION + 1 })], { session: SESSION + 1 }))!;
     expect(other.filter((r) => r.session === SESSION + 1).map((r) => r.id)).toEqual(["CR-NEW"]);
     expect(other).toHaveLength(PAPER_SESSION_MAX + 1);
+  });
+
+  test("the alert's trigger, key level and frame price are kept as the radar described them, with the minute they are from", () => {
+    const trigger = "5m close above 6010.00 after the retest of PDH, the prior day's high";
+    const item = { side: "CE", kind: "zoneBreak", trigger, triggerPrice: 6010, price: 6012.5, level: { price: 6005, label: "PDH", strength: 3 } } as unknown as TrackedOpp["item"];
+    const rows = paperStep([], pass(NOW, [opp({ item })]))!;
+    expect(rows[0].alert).toEqual({ trigger, triggerFut: 6010, alertFut: 6012.5, levelFut: 6005, levelLabel: "PDH", asOf: NOW });
+    // listed while the page was not recording (a reload, stale data, the other market on screen): the radar updates an
+    // opportunity's details on every pass, so these are from a later minute -- and the CSV says which, not the listing
+    const later = paperStep([], pass(NOW, [opp({ item, firstSeen: NOW - 30 * MIN, listedAt: NOW - 30 * MIN, lastSeen: NOW - MIN })]))!;
+    const [head, row] = parseCsv(paperCsv(later, () => 100, DEFAULT_COSTS));
+    const col = (name: string) => row[head.indexOf(name)];
+    expect(col("first_listed_ist")).toBe("2026-12-22 13:30:00");
+    expect(col("alert_as_of_ist")).toBe("2026-12-22 13:59:00");
+    expect(col("trigger")).toBe(trigger);
+    expect([col("trigger_fut"), col("alert_fut"), col("level_fut"), col("level_label")]).toEqual(["6010", "6012.5", "6005", "PDH"]);
+    // an alert without a key level: blank, nothing made up
+    const bare = paperStep([], pass(NOW, [opp({ item: { ...item, level: null } })]))!;
+    expect(bare[0].alert).toMatchObject({ levelFut: null, levelLabel: null });
+  });
+
+  test("every row says whose prices the futures columns are; the option's underlying future is named, its price never recorded", () => {
+    // Natural Gas on 28 Dec 2026: the radar follows the December future while the options already follow January
+    // (contract names as the production feeds reported them on 26 Dec 2026). This chain is priced off 312 while the
+    // December future is at 300, and its "spot" field is 987.65: neither January figure may appear in the CSV.
+    const jan = { ...chain(312, { expiry: "2027-01-21" }), symbol: "NATURALGAS", tradingSymbol: "NATURALGAS FUT 25 JAN 27", spot: 987.65 } as OptionsAnalytics;
+    const ng = (now: number) => pass(now, [opp({ id: "NG-300-CE-AB12" })], { sym: "NATURALGAS", price: 300, futContract: "NATURALGAS FUT 28 DEC 26", chain: jan });
+    let rows = paperStep([], ng(NOW))!;
+    rows = paperStep(rows, ng(NOW + 5 * MIN + 20_000))!;
+    expect(rows[0].option).toMatchObject({ underlying: "NATURALGAS FUT 25 JAN 27", fixedAt: NOW, expiry: "2027-01-21" });
+    const implied = pickOption("NATURALGAS", "CE", jan, NOW - 20_000, 300, NOW).F; // the January price the options imply
+    expect(Math.abs(implied! - 300)).toBeGreaterThan(5);
+    const [head, row] = parseCsv(paperCsv(rows, () => 1250, DEFAULT_COSTS));
+    const col = (name: string) => row[head.indexOf(name)];
+    expect(col("futures_contract")).toBe("NATURALGAS FUT 28 DEC 26");
+    expect(col("option_underlying_contract")).toBe("NATURALGAS FUT 25 JAN 27");
+    expect(col("all_fut_columns_are_prices_of")).toBe("NATURALGAS FUT 28 DEC 26 = the radar's reference future; it is NOT this option's underlying future NATURALGAS FUT 25 JAN 27; that future's price is not recorded");
+    expect(col("option_fixed_ist")).toBe("2026-12-22 14:00:00");
+    expect([col("seen_fut"), col("m5_fut")]).toEqual(["300", "300"]);
+    for (const cell of row) expect([987.65, implied]).not.toContain(Number(cell));
+    expect(head.filter((h) => /underlying/.test(h))).toEqual(["option_underlying_contract"]);
+    // the same contract: Crude Oil on Monday (its options follow the January future, which the radar also follows)
+    const cr = paperStep([], pass(NOW, [opp()], { chain: { ...chain(6000), tradingSymbol: "CRUDEOIL FUT 19 JAN 27" } as OptionsAnalytics }))!;
+    expect(futPricesOf(cr[0])).toBe("CRUDEOIL FUT 19 JAN 27 = the radar's reference future; it IS this option's underlying future");
+    // no option fixed yet (no fresh chain); a record kept before the underlying's name and the alert were
+    const none = paperStep([], pass(NOW, [opp()], { chainAt: NOW - 5 * MIN }))!;
+    expect(futPricesOf(none[0])).toBe("CRUDEOIL FUT 19 JAN 27 = the radar's reference future; no option was fixed so the option's underlying future is unknown");
+    const { underlying: _gone, ...older } = cr[0].option!;
+    const old: PaperRow = { ...cr[0], option: older, alert: undefined };
+    expect(futPricesOf(old)).toBe("CRUDEOIL FUT 19 JAN 27 = the radar's reference future; the option's underlying future was not recorded");
+    const [h2, r2] = parseCsv(paperCsv([old], () => 100, DEFAULT_COSTS));
+    for (const name of ["option_underlying_contract", "trigger", "trigger_fut", "alert_fut", "level_fut", "level_label", "alert_as_of_ist"]) expect(r2[h2.indexOf(name)]).toBe("");
+    expect(r2[h2.indexOf("option_fixed_ist")]).toBe("2026-12-22 14:00:00");
+  });
+
+  test("a record takes prices and levels only from passes on its own futures contract", () => {
+    let rows = paperStep([], pass(NOW, [opp()]))!; // CRUDEOIL FUT 19 JAN 27
+    // the page's futures contract changed during the session: nothing of the other contract enters the record
+    const other = pass(NOW + 5 * MIN + 20_000, [opp({ life: "CONFIRMED", confirmedAt: NOW + 5 * MIN, lifeAt: NOW + 5 * MIN, invalidation: 5990, t1: 6030, t2: 6060 })], { futContract: "CRUDEOILM FUT 19 JAN 27", price: 6003 });
+    expect(paperStep(rows, other)).toBeNull();
+    // a new opportunity on that contract gets its own record, with that contract's name
+    const fresh = paperStep(rows, { ...other, list: [opp({ id: "CR-1402-CE-ZZ99" })] })!;
+    expect(fresh.find((r) => r.id === "CR-1402-CE-ZZ99")).toMatchObject({ futContract: "CRUDEOILM FUT 19 JAN 27", caps: { seen: { fut: 6003 } } });
+    expect(fresh.find((r) => r.id === "CR-1400-CE-AB12")).toBe(rows[0]);
+    // back on its own contract inside the window: the moment is taken there
+    rows = paperStep(rows, pass(NOW + 6 * MIN, [opp()]))!;
+    expect(rows[0].caps.m5).toMatchObject({ at: NOW + 6 * MIN, fut: 6000, note: null });
+    expect(rows[0]).toMatchObject({ invalidation: 5950, life: "EARLY", futContract: "CRUDEOIL FUT 19 JAN 27" });
+  });
+
+  test("export columns: the contract, option and alert details come before the moments; 89 columns, none twice", () => {
+    const [head] = parseCsv(paperCsv([], () => 100, DEFAULT_COSTS));
+    expect(head.slice(11, 30)).toEqual(["futures_contract", "option_underlying_contract", "all_fut_columns_are_prices_of", "option", "strike", "expiry", "option_usable_then", "option_note", "option_fixed_ist", "lot", "trigger", "trigger_fut", "alert_fut", "level_fut", "level_label", "alert_as_of_ist", "invalidation_fut", "t1_fut", "t2_fut"]);
+    expect(head).toHaveLength(89);
+    expect(new Set(head).size).toBe(89);
   });
 
   test("closing an earlier session keeps unchanged records as they are (only changed ones are written)", () => {
