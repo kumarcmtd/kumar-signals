@@ -1,20 +1,28 @@
 // AI-BEST Opportunity Radar (layer A on top, layer B on tap): every opportunity with its lasting ID, stage and
 // lifecycle (EARLY / DEVELOPING / CONFIRMED / EXTENDED / INVALIDATED / COMPLETED), its reasons and a strength
-// ranking. Nothing is hidden: long sections open with "show all". Detection only -- no orders, no recorded
-// signals, no BUY / SELL; the trader looks at the chart and decides.
+// ranking. Warnings from the previous session (detected at or before today's 09:00 open) have a list of their own:
+// never new, never the headline. Nothing is hidden: long sections open with "show all". Detection only -- no orders,
+// no recorded signals, no BUY / SELL; the trader looks at the chart and decides. The paper log line at the bottom
+// only exports the real option quotes this device noted for each opportunity (utils/aiBestRadar/paper.ts).
 
 import { useState } from "react";
+import type { RadarLifecycle } from "../../hooks/aiBest/useRadarLifecycle";
 import type { RadarView } from "../../utils/aiBestRadar/radar";
 import { provisional, type TrackedOpp } from "../../utils/aiBestRadar/lifecycle";
+import { istStamp, PAPER_KEEP_DAYS } from "../../utils/aiBestRadar/paper";
+import { useBestPaper } from "../../store/aiBestPaperStore";
+import { useAiBest } from "../../store/aiBestStore";
+import { DEFAULT_LOT } from "../../utils/aiBest/engine";
 import { AI_BEST_RADAR_FACTS } from "../../utils/aiBestRadar/factsRadar";
 import { checkIcon, clock, px } from "./look";
 import { RadarRow } from "./RadarRow";
 import { HEADLINE_LOOK, STATUS_LOOK } from "./radarLook";
 
+const NEW_ID = "ID in a moment";
 const TREND: Record<string, string> = { up: "⬆️ up", down: "⬇️ down", range: "↔️ range", unknown: "—" };
 const SHOW = 8;
 
-function Hero({ t, side }: { t: TrackedOpp | undefined; side: "CE" | "PE" }) {
+function Hero({ t, side, pending }: { t: TrackedOpp | undefined; side: "CE" | "PE"; pending: boolean | string }) {
   const head = <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">{side === "CE" ? "📈 Bullish (CE)" : "📉 Bearish (PE)"}</p>;
   if (!t)
     return (
@@ -33,7 +41,7 @@ function Hero({ t, side }: { t: TrackedOpp | undefined; side: "CE" | "PE" }) {
         <span className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${STATUS_LOOK[t.life]}`}>{t.life}</span> · {it.frames.map((f) => `${f}m`).join(" · ")} · strength {it.strength}
       </p>
       <p className="font-mono text-[9.5px] font-bold text-slate-500">
-        {t.id} · seen {clock(t.firstSeen)} IST
+        {pending ? (typeof pending === "string" ? pending : "ID after the rebuild") : t.id} · seen {clock(t.firstSeen)} IST
       </p>
       <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-slate-600">{it.why[0]}</p>
       <p className="text-[10.5px] font-semibold text-slate-500">wrong beyond {px(t.invalidation)}</p>
@@ -41,7 +49,7 @@ function Hero({ t, side }: { t: TrackedOpp | undefined; side: "CE" | "PE" }) {
   );
 }
 
-function Section({ title, list, v, startOpen, note }: { title: string; list: TrackedOpp[]; v: RadarView; startOpen: boolean; note?: string }) {
+function Section({ title, list, v, startOpen, note, pending, idless }: { title: string; list: TrackedOpp[]; v: RadarView; startOpen: boolean; note?: string; pending: boolean; idless?: Set<TrackedOpp> }) {
   const [open, setOpen] = useState(startOpen);
   const [all, setAll] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
@@ -59,7 +67,7 @@ function Section({ title, list, v, startOpen, note }: { title: string; list: Tra
         <>
           <ul className="mt-1 space-y-1">
             {shown.map((t) => (
-              <RadarRow key={t.id} t={t} m={v.manual[t.item.key]} price={v.price} open={sel === t.id} onToggle={() => setSel(sel === t.id ? null : t.id)} />
+              <RadarRow key={t.id} t={t} m={v.manual[t.item.key]} price={v.price} open={sel === t.id} onToggle={() => setSel(sel === t.id ? null : t.id)} pending={idless?.has(t) ? NEW_ID : pending} />
             ))}
           </ul>
           {list.length > SHOW && (
@@ -73,20 +81,61 @@ function Section({ title, list, v, startOpen, note }: { title: string; list: Tra
   );
 }
 
-export function RadarPanel({ v, tracked }: { v: RadarView; tracked: TrackedOpp[] }) {
-  const list = tracked.length || !v.atr5 ? tracked : provisional(v.items, v.sym, v.atr5, v.now);
+/** The device's radar paper log: how many opportunities it holds and a CSV download (nothing is sent anywhere). */
+function PaperLine() {
+  const stored = useBestPaper((s) => s.stored);
+  const since = useBestPaper((s) => s.since);
+  const kept = useBestPaper((s) => s.kept);
+  const csv = useBestPaper((s) => s.csv);
+  const costs = useAiBest((s) => s.costs);
+  const download = () =>
+    void csv((s) => DEFAULT_LOT[s], costs).then((text) => {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ai-best-radar-paper-${istStamp(Date.now()).slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    });
+  return (
+    <p>
+      📒 Paper log on this device: {stored} opportunit{stored === 1 ? "y" : "ies"}
+      {since !== null ? ` since ${istStamp(since).slice(0, 10)}` : ""} (only the market on screen is followed) — the real CE / PE bid and ask when first shown, at confirmation, after 5 / 15 / 30 / 60 min and at the end; a moment this page did not catch is marked missed. Paper at quoted prices with your cost settings — not fills.{" "}
+      {kept === false ? "This browser does not let the page keep it: it lasts only while the page is open. " : `Kept on this device for ${PAPER_KEEP_DAYS} days, not in the app backup. `}
+      {stored > 0 && (
+        <button type="button" onClick={download} className="font-black text-indigo-700 underline">
+          Download CSV
+        </button>
+      )}
+    </p>
+  );
+}
+
+export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecycle }) {
+  // Until the session's tracking reaches now (the first minutes, or a rebuild after a reload), the current
+  // detections are shown WITHOUT IDs or endings: an ID shown now could differ from the final one.
+  const pending = v.status === "LIVE" && (tracked.building !== null || tracked.asOf === null);
+  // While the newest minute's pass waits for the 5-minute feed (25-40 s after each 5-minute mark) the preview shows
+  // that minute (display only); an opportunity new in it gets its ID from the pass.
+  const pre = pending ? undefined : tracked.preview;
+  const list = pending ? (v.atr5 ? provisional(v.items, v.sym, v.atr5, v.now) : []) : (pre?.list ?? tracked.list);
+  const asOf = pending ? v.now : (pre?.asOf ?? tracked.asOf);
+  const idless = new Set(pre ? list.filter((t) => pre.fresh.has(t.id)) : []);
   const ended = (t: TrackedOpp) => t.life === "INVALIDATED" || t.life === "COMPLETED";
-  // Shown as live only while this scan still reports it (others are kept a while for their ID, not shown).
-  const now = (t: TrackedOpp) => !ended(t) && t.lastSeen === v.now;
-  const live = list.filter((t) => now(t) && t.life !== "EXTENDED" && !t.item.lowEvidence);
-  const extended = list.filter((t) => now(t) && t.life === "EXTENDED" && !t.item.lowEvidence);
-  const done = list.filter(ended);
-  const low = list.filter((t) => now(t) && t.item.lowEvidence);
+  // Shown as live only while the latest tracking pass still reports it (others are kept a while for their ID).
+  const now = (t: TrackedOpp) => !ended(t) && t.lastSeen === asOf;
+  const today = list.filter((t) => !t.carried);
+  const live = today.filter((t) => now(t) && t.life !== "EXTENDED" && !t.item.lowEvidence);
+  const extended = today.filter((t) => now(t) && t.life === "EXTENDED" && !t.item.lowEvidence);
+  const done = today.filter(ended);
+  const low = today.filter((t) => now(t) && t.item.lowEvidence);
+  const previous = list.filter((t) => t.carried && (ended(t) || now(t)));
   const best = (side: "CE" | "PE") => live.find((t) => t.item.side === side);
   const n = (s: string) => live.filter((t) => t.life === s).length;
   const critical = v.rel.filter((r) => r.critical && r.ok !== true);
   const facts = AI_BEST_RADAR_FACTS.markets[v.sym];
   const c = v.catalyst;
+  const b = tracked.building;
   return (
     <section className="rounded-3xl bg-gradient-to-br from-cyan-500 via-indigo-500 to-fuchsia-500 p-[2px] shadow-xl">
       <div className="rounded-[22px] bg-gradient-to-b from-white to-indigo-50/60 p-3">
@@ -96,28 +145,42 @@ export function RadarPanel({ v, tracked }: { v: RadarView; tracked: TrackedOpp[]
           <span className="ml-auto text-[10.5px] font-bold text-slate-500">{v.status === "LIVE" ? `${n("CONFIRMED")} confirmed · ${n("DEVELOPING")} developing · ${n("EARLY")} early` : v.status}</span>
         </div>
         {v.status !== "LIVE" && <p className="mt-2 rounded-2xl bg-white px-3 py-2 text-[12px] font-bold text-slate-600">{v.status === "MCX CLOSED" ? "MCX closed — the radar scans live 1-, 3-, 5- and 15-minute candles only." : "DATA UNAVAILABLE — no fresh MCX candles, so nothing is scanned."}</p>}
+        {pending && (
+          <p className="mt-2 rounded-2xl bg-sky-50 px-3 py-2 text-[11px] font-bold text-sky-900">
+            ⏳ {b ? `Rebuilding today's radar from the 09:00 open, so IDs and outcomes match an unbroken session — checked up to ${clock(b.at)} of ${clock(b.upTo)} IST (${Math.max(0, Math.min(100, Math.round(((b.at - b.open) / Math.max(1, b.upTo - b.open)) * 100)))}%).` : "Waiting for the first tracking pass."} Current detections are shown without IDs or outcomes until then.
+          </p>
+        )}
         {v.status === "LIVE" && (
           <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <Hero t={best("CE")} side="CE" />
-            <Hero t={best("PE")} side="PE" />
+            {(["CE", "PE"] as const).map((side) => {
+              const t = best(side);
+              return <Hero key={side} t={t} side={side} pending={t && idless.has(t) ? NEW_ID : pending} />;
+            })}
           </div>
         )}
-        <Section title="Live opportunities" list={live} v={v} startOpen />
-        <Section title="Extended — do not chase" list={extended} v={v} startOpen={false} />
-        <Section title="Recent outcomes (last 90 min)" list={done} v={v} startOpen={false} note="INVALIDATED = price traded through the invalidation · COMPLETED = T2 reached after confirmation. In memory only — not a trade record." />
-        <Section title="Low-evidence setups" list={low} v={v} startOpen={false} note="Setup families that did worse than random minutes on the 2023-24 training data — shown for completeness." />
+        {idless.size > 0 && (
+          <p className="mt-2 text-[10.5px] font-semibold text-slate-500">
+            ⏱️ {idless.size} new in the newest minute, shown without an ID: the tracking checks {idless.size === 1 ? "it" : "them"} again once the 5-minute candle has finished (about half a minute after each 5-minute mark), then gives an ID or drops {idless.size === 1 ? "it" : "them"}.
+          </p>
+        )}
+        <Section title="Live opportunities" list={live} v={v} startOpen pending={pending} idless={idless} />
+        <Section title="Extended — do not chase" list={extended} v={v} startOpen={false} pending={pending} idless={idless} />
+        <Section title="Recent outcomes (last 90 min)" list={done} v={v} startOpen={false} pending={pending} idless={idless} note="INVALIDATED = price traded through the invalidation · COMPLETED = T2 reached after confirmation. Kept on this device for today's session only — not a trade record." />
+        <Section title="Previous session — not new opportunities" list={previous} v={v} startOpen={false} pending={pending} idless={idless} note="Detected at or before today's 09:00 open (a 00:00 time is the previous evening's last 15-minute candle). Checked with its original level against every candle since it was detected: INVALIDATED once broken. Never a headline, never T1 / T2, no manual trading information." />
+        <Section title="Low-evidence setups" list={low} v={v} startOpen={false} pending={pending} idless={idless} note="Setup families that did worse than random minutes on the 2023-24 training data — shown for completeness." />
         {v.status === "LIVE" && !list.length && <p className="mt-2 text-[11.5px] font-semibold text-slate-500">No setup forming on 1m / 3m / 5m / 15m right now.</p>}
         <div className="mt-2 space-y-0.5 text-[10.5px] font-semibold text-slate-600">
           <p>
             {checkIcon(critical.length === 0)} Data: {critical.length ? critical.map((r) => `${r.label} — ${r.detail}`).join("; ") : "fresh finished candles and chain"}
           </p>
           <p>🧭 Context only (never blocks): {v.context.map((x) => `${x.tf >= 60 ? `${x.tf / 60}h` : `${x.tf}m`} ${TREND[x.trend]}`).join(" · ")}</p>
+          <PaperLine />
           {c && (
             <p>
               {c.kind === "weather" ? "🌦️" : c.kind === "eia" ? "🛢️" : "📰"} Catalyst at {clock(c.at)} IST: {c.label}. Market since: {c.reactionAtr5 === null ? "reaction unknown" : `${c.reactionAtr5 > 0 ? "+" : ""}${c.reactionAtr5} ATR5 ${c.reactionAtr5 >= 0.5 ? "its way (reacting)" : c.reactionAtr5 <= -0.5 ? "against it (rejected)" : "(little reaction yet)"}`}. A catalyst never makes an opportunity by itself.
             </p>
           )}
-          <p className="text-slate-500">EARLY = first sign · DEVELOPING = trigger fired, evidence missing · CONFIRMED = trigger + evidence · EXTENDED = do not chase · INVALIDATED / COMPLETED = how it ended. Strength ranks evidence; it is not a probability of winning.</p>
+          <p className="text-slate-500">EARLY = first sign · DEVELOPING = trigger fired, evidence missing · CONFIRMED = trigger + evidence · EXTENDED = do not chase · INVALIDATED / COMPLETED = how it ended · PREVIOUS SESSION = detected before today's open, not new. Strength ranks evidence; it is not a probability of winning.</p>
           {AI_BEST_RADAR_FACTS.audited ? (
             <div className="rounded-xl bg-amber-50 p-1.5">
               <p className="font-black text-amber-900">🔬 Measured on past data ({AI_BEST_RADAR_FACTS.period}; run {AI_BEST_RADAR_FACTS.run})</p>

@@ -32,7 +32,7 @@ import { createPortfolioTrade, deletePortfolioTrade, getPortfolioTrades, type Po
 import { pushTradeLogs, readAllTradeLogsJson } from "./tradeLogStore";
 import { readLedgerJson } from "./ledger";
 import { getCronStatus } from "./tradeLogCron";
-import { getNearestFuture } from "./upstox";
+import { getNearestFuture, mainContractError } from "./upstox";
 import { computeMacroMarkets, computeWhyToday } from "./whyToday";
 
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
@@ -147,7 +147,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
           const symbol = url.searchParams.get("symbol") as Symbol;
           if (!OPTION_SYMBOLS.includes(symbol as any)) return json({ error: "invalid symbol" }, 400);
           const fut = await getNearestFuture(token, symbol);
-          if (!fut) return json({ symbol, tradingSymbol: null, candles: [], error: "No instrument found" });
+          if (!fut) return json({ symbol, tradingSymbol: null, candles: [], error: mainContractError(symbol) });
           const candles = await getHistorical30mCandles(env, token, fut.instrument_key, GAP_STUDY_DAYS);
           return json({ symbol, tradingSymbol: fut.trading_symbol, candles });
         }

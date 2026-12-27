@@ -9,7 +9,7 @@
 
 import type { OiBuildupResponse, OiContractSnapshot } from "../frontend/src/utils/oiBuildup";
 import type { Candle, Env, FutureInfo, Symbol } from "./env";
-import { getHistoricalCandles, getIntradayCandles, getUpcomingFutures } from "./upstox";
+import { getHistoricalCandles, getIntradayCandles, getUpcomingFutures, mainContractError } from "./upstox";
 
 const oiOf = (c: Candle | undefined) => (c && c.oi > 0 ? c.oi : null);
 const HOUR_MS = 60 * 60 * 1000;
@@ -53,7 +53,7 @@ async function snapshot(env: Env, token: string, fut: FutureInfo): Promise<OiCon
 export async function computeOiBuildup(env: Env, token: string, symbol: Symbol): Promise<OiBuildupResponse> {
   try {
     const futs = await getUpcomingFutures(token, symbol, 2);
-    if (!futs.length) return { symbol, contracts: [], error: "No futures contract found" };
+    if (!futs.length) return { symbol, contracts: [], error: mainContractError(symbol) };
     return { symbol, contracts: await Promise.all(futs.map((f) => snapshot(env, token, f))) };
   } catch (e: any) {
     return { symbol, contracts: [], error: e?.message ?? "Could not load futures OI" };

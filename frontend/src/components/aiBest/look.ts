@@ -9,6 +9,8 @@ export const px = (n: number | null | undefined, d = 2) => (n === null || n === 
 export const pct = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)}%`);
 export const clock = (ms: number | null | undefined) => (ms === null || ms === undefined || !Number.isFinite(ms) ? "—" : new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }));
 export const dayClock = (ms: number) => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+/** Weekday, date and time in IST (e.g. "Thu, 24 Dec, 11:45 pm") -- for a time that may belong to another day. */
+export const dayTime = (ms: number) => new Date(ms).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 export const ago = (now: number, t: number | null | undefined) => (t === null || t === undefined ? "—" : `${Math.max(0, Math.round((now - t) / 60_000))} min ago`);
 
 export const VERDICT_LOOK: Record<Verdict, { bg: string; ring: string; text: string; label: string }> = {

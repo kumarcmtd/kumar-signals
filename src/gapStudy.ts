@@ -3,7 +3,7 @@
 import { cachePut, type Candle, type Env, type Symbol, UPSTOX_HIST_URL, upstoxJson } from "./env";
 import { getYahooQuote, GLOBAL_INSTRUMENTS } from "./globalMarkets";
 import { getCandlesForTF } from "./signals";
-import { getIntradayCandles, getNearestFuture, sortByTime } from "./upstox";
+import { getIntradayCandles, getNearestFuture, mainContractError, sortByTime } from "./upstox";
 
 // ---- Morning-window gap study (9:00-11:00 AM IST) ----
 // The overnight-impact card originally scored a gap by where the session
@@ -147,7 +147,7 @@ export function buildMorningSessions(daily: Candle[], bars30m: Candle[]): Mornin
 export async function computeGapStudy(env: Env, token: string, symbol: Symbol): Promise<GapStudyResponse> {
   const empty = { available: false, windowLabel: "9:00-11:00 AM", latest: null, global: null, sessions: [] as MorningGapSession[] };
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { ...empty, error: "No instrument found" };
+  if (!fut) return { ...empty, error: mainContractError(symbol) };
 
   const daily = await getCandlesForTF(env, token, fut, "1D");
   if ("error" in daily) return { ...empty, error: daily.error };

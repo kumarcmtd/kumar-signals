@@ -9,11 +9,14 @@ import { resampleCandles } from "../utils/candleResample";
 import { pickOption } from "../utils/aiBest/options";
 import { chargesFor, netRs, sellForNet, tradePlan } from "../utils/aiBest/target";
 import { bestScore, scoreClass } from "../utils/aiBest/score";
-import { newsCatalyst, newsEvents } from "../utils/aiBest/news";
+import { newsCatalyst, newsEvents, usableNews } from "../utils/aiBest/news";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BestIntel } from "../components/aiBest/BestIntel";
 import { weatherView, weatherCatalyst, type WxSnapshot } from "../utils/aiBest/weather";
 import { DEFAULT_SETTINGS, EMPTY_DAY, riskBlocks, sanitizeSettings } from "../utils/aiBest/risk";
 import { dayStateOf, resolveSignal, type BestSignal } from "../utils/aiBest/history";
-import { bestEngine } from "../utils/aiBest/engine";
+import { bestEngine, type BestView } from "../utils/aiBest/engine";
 import type { Setup } from "../utils/aiBest/kit";
 
 // Made-up prices and quotes throughout -- never results.
@@ -200,6 +203,42 @@ describe("engine", () => {
       const now = NOW - k * 7 * 60_000;
       expect(bestEngine({ ...input, now, chain: null, chainAt: null }).verdict).not.toBe("TRIGGERED");
     }
+  });
+});
+
+describe("news feed down = nothing was checked (never 'no news')", () => {
+  const m1 = market(20, NOW);
+  const input = { sym: "CRUDEOIL" as const, now: NOW, m1: m1.slice(-1800), c5: resampleCandles(m1, 5), c30: resampleCandles(m1, 30), chain: chain(m1[m1.length - 1].close, 50), chainAt: NOW - 20_000, news: [] as ScoredNewsArticle[], lot: 100, settings: DEFAULT_SETTINGS, day: EMPTY_DAY };
+  const text = (v: BestView) => renderToStaticMarkup(createElement(BestIntel, { v })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  test("the news service's { available: false } answer becomes 'no feed'; a working feed passes its stories on", () => {
+    expect(usableNews(undefined)).toBeUndefined();
+    expect(usableNews({ available: false, articles: [] })).toBeUndefined();
+    expect(usableNews({ available: true, articles: [] })).toEqual([]);
+    const a = [art("Pipeline outage cuts supply sharply", 5)];
+    expect(usableNews({ available: true, articles: a })).toBe(a);
+  });
+  test("no feed: DATA UNAVAILABLE in the backdrop, the story list and the data rows; an empty working feed keeps its wording", () => {
+    const down = bestEngine({ ...input, news: undefined });
+    const empty = bestEngine(input);
+    expect(down.newsFeed).toBe("unavailable");
+    expect(empty.newsFeed).toBe("ok");
+    expect(down.backdrop).toEqual({ dir: 0, label: "news feed unavailable — DATA UNAVAILABLE (nothing was checked)" });
+    expect(empty.backdrop.label).toMatch(/no material news in the last 6 h/);
+    expect(text(down)).toMatch(/News feed unavailable — no stories were checked \(DATA UNAVAILABLE\)/);
+    expect(text(down)).not.toMatch(/No crude stories|no material news/);
+    expect(text(empty)).toMatch(/No crude stories in the feed right now/);
+    expect(down.data.find((r) => r.label === "News feed")).toMatchObject({ ok: null, detail: "unavailable" });
+    expect(empty.data.find((r) => r.label === "News feed")).toMatchObject({ ok: true });
+  });
+  test("the trading result is identical either way: only the wording changes", () => {
+    const trade = (v: BestView) => JSON.stringify({ verdict: v.verdict, headline: v.headline, reasons: v.reasons, setups: v.setups, decision: v.decision, option: v.option, catalyst: v.catalyst, dir: v.backdrop.dir });
+    let compared = 0;
+    for (let k = 0; k < 30; k++) {
+      const now = NOW - k * 11 * 60_000;
+      expect(trade(bestEngine({ ...input, now, news: undefined }))).toBe(trade(bestEngine({ ...input, now })));
+      compared++;
+    }
+    expect(compared).toBe(30);
   });
 });
 

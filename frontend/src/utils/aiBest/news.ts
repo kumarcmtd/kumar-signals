@@ -9,6 +9,11 @@ import type { Bar } from "../strategy/series";
 import type { Catalyst } from "./impulse";
 import type { BestSym } from "./kit";
 
+/** The feed's stories, or undefined when there is no usable feed: the news service answers { available: false }
+ *  (with no stories) when every source failed -- that means "nothing was checked", never "no news". */
+export const usableNews = (d: { available: boolean; articles: ScoredNewsArticle[] } | undefined): ScoredNewsArticle[] | undefined =>
+  d && d.available !== false ? d.articles : undefined;
+
 export type NewsClass = "Extremely bullish" | "Strongly bullish" | "Moderately bullish" | "Neutral" | "Moderately bearish" | "Strongly bearish" | "Extremely bearish";
 export interface NewsEvent {
   headline: string;

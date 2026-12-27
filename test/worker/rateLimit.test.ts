@@ -92,34 +92,22 @@ test("a rate limit on the chain itself also stops the loop", async () => {
 });
 
 // Item 7
+// Standard contracts of the query's own family ("<ROOT> FUT dd MMM yy", an MCX_FO key), expiring 10 / 40 / 70 days
+// from now: only such records are ever used (upstox.ts isStandardFuture; mainContract.test.ts covers the rule).
+const inDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+const std = (q: string, key: string, days: number) => ({ instrument_key: `MCX_FO|${key}`, expiry: inDays(days), trading_symbol: `${q} FUT 19 JAN 27` });
 test("nearest and upcoming futures share one cached lookup", async () => {
-  mockFetch(() =>
-    json({
-      status: "success",
-      data: [
-        { instrument_key: "B", expiry: "2099-11-19", trading_symbol: "B FUT" },
-        { instrument_key: "A", expiry: "2099-10-19", trading_symbol: "A FUT" },
-        { instrument_key: "C", expiry: "2099-12-19", trading_symbol: "C FUT" },
-      ],
-    })
-  );
   const q = uniq("CRUDEOIL");
-  expect((await getNearestFuture("tok", q))?.instrument_key).toBe("A");
-  expect((await getUpcomingFutures("tok", q, 3)).map((f) => f.instrument_key)).toEqual(["A", "B", "C"]);
+  mockFetch(() => json({ status: "success", data: [std(q, "B", 40), std(q, "A", 10), std(q, "C", 70)] }));
+  expect((await getNearestFuture("tok", q))?.instrument_key).toBe("MCX_FO|A");
+  expect((await getUpcomingFutures("tok", q, 3)).map((f) => f.instrument_key)).toEqual(["MCX_FO|A", "MCX_FO|B", "MCX_FO|C"]);
   expect(calls).toHaveLength(1);
 });
 
 test("an expired contract in the list is skipped, so the cache rolls by itself", async () => {
-  mockFetch(() =>
-    json({
-      status: "success",
-      data: [
-        { instrument_key: "OLD", expiry: "2020-01-17", trading_symbol: "OLD FUT" },
-        { instrument_key: "NEXT", expiry: "2099-10-19", trading_symbol: "NEXT FUT" },
-      ],
-    })
-  );
-  expect((await getNearestFuture("tok", uniq("NATURALGAS")))?.instrument_key).toBe("NEXT");
+  const q = uniq("NATURALGAS");
+  mockFetch(() => json({ status: "success", data: [{ ...std(q, "OLD", 0), expiry: "2020-01-17" }, std(q, "NEXT", 10)] }));
+  expect((await getNearestFuture("tok", q))?.instrument_key).toBe("MCX_FO|NEXT");
 });
 
 test("an empty futures result is not cached", async () => {

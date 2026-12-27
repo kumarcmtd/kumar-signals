@@ -1,7 +1,7 @@
 // Level-2 order book (market depth) for the underlying future.
 
 import type { Symbol } from "./env";
-import { getNearestFuture } from "./upstox";
+import { getNearestFuture, mainContractError } from "./upstox";
 
 // ---- Market depth (Level 2 order book) for the underlying future ----
 // Reuses the exact same /v2/market-quote/quotes endpoint the option chain
@@ -87,6 +87,6 @@ export async function computeMarketDepth(token: string, symbol: Symbol): Promise
 
 async function fetchMarketDepth(token: string, symbol: Symbol): Promise<MarketDepthSnapshot | { error: string }> {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: "No instrument found" };
+  if (!fut) return { error: mainContractError(symbol) };
   return getFuturesDepth(token, fut.instrument_key, fut.trading_symbol);
 }

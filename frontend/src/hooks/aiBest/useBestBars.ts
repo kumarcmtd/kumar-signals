@@ -1,5 +1,9 @@
 // AI-BEST's 1-minute candles: one full load (the previous session + today), then every 15 seconds only the minutes
-// since the last one (a few hundred bytes, no Upstox call on the server). A new day, a new contract or a
+// since the last one (a reply of a few hundred bytes). That small reply is NOT free on the server: it still reads
+// today's minutes through the shared intraday cache (isolate memory 8 s, then the KV copy while under 15 s old), so
+// it can still trigger an Upstox call -- typically about one per contract every 15 seconds across all open pages and
+// the cron (server copies that miss the shared copy at the same moment can each call) -- and each successful Upstox
+// call rewrites the shared KV copy (one KV write). A new day, a new contract or a
 // 30-minute-old full load starts over, so the window never mixes contracts or drifts.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";

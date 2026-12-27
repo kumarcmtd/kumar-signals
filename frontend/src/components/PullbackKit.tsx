@@ -46,6 +46,20 @@ const ZONE_WORD: Record<ZoneState, string> = {
 
 const num = (n: number | null | undefined, d = 2) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(d) : "—");
 
+/** False when no timeframe had enough candles (every fetch failed, or no main contract was found). The engine still
+ *  returns a state, a 50/50 split and a confidence then, but they are formula defaults, not a read -- never show them. */
+export const pullbackHasData = (r: PullbackResult) => TF_ORDER.some((tf) => r.structures?.[tf]?.available === true);
+export const NO_LEVELS = "Levels unavailable — no candle data reached the engine on any timeframe (DATA UNAVAILABLE).";
+
+function NoPullbackData({ big = false }: { big?: boolean }) {
+  return (
+    <div className={`rounded-2xl bg-amber-50 border border-amber-200 ${big ? "px-4 py-3" : "px-3 py-2.5"}`}>
+      <p className={`${big ? "text-[14px]" : "text-[11px]"} font-bold text-amber-700`}>Pullback read unavailable — DATA UNAVAILABLE</p>
+      <p className="text-[10px] text-amber-700/80 mt-0.5 leading-snug">No candle data reached the engine on any timeframe, so there is no state, confidence or probability to show.</p>
+    </div>
+  );
+}
+
 /**
  * The compact status shown on the main tabs. Tapping it opens the full page --
  * this deliberately shows the answer and the three numbers a trader acts on,
@@ -74,6 +88,7 @@ export function PullbackStatusCard({ result, onOpen, loading, error }: {
   // than crashing the whole page shell.
   const s = STATE_STYLE[result.state];
   if (!s) return null;
+  if (!pullbackHasData(result)) return <NoPullbackData />;
   const { Icon } = s;
 
   return (
@@ -124,6 +139,7 @@ export function PullbackStatusCard({ result, onOpen, loading, error }: {
 export function StateBanner({ result }: { result: PullbackResult }) {
   const s = STATE_STYLE[result.state];
   if (!s) return null;
+  if (!pullbackHasData(result)) return <NoPullbackData big />;
   const { Icon } = s;
   return (
     <div className="rounded-2xl px-4 py-4" style={{ background: s.soft, border: `1.5px solid ${s.edge}` }}>
@@ -256,6 +272,9 @@ export function WhyPanel({ result }: { result: PullbackResult }) {
 }
 
 export function LevelsPanel({ result }: { result: PullbackResult }) {
+  if (!pullbackHasData(result)) {
+    return <p className="rounded-2xl bg-amber-50 border border-amber-200 px-3 py-2 text-[10.5px] font-bold text-amber-700">{NO_LEVELS}</p>;
+  }
   const rows: [string, string][] = [
     ["Bullish confirmation", result.bullishConfirmation],
     ["Bearish confirmation", result.bearishConfirmation],

@@ -59,9 +59,70 @@ export function bindSharedCache(env: Env): void {
   sharedKv = env.COMMODITY_KV;
 }
 
-function liveFutures(list: FutureInfo[]): FutureInfo[] {
+// ---- Main (standard) contract only ----
+// This list is the REFERENCE price feed for every page (the app's trades are MCX options; the future is only the
+// underlying). Upstox's search matches by name, and the mini / lite contracts share the name ("CRUDE OIL",
+// "NATURALGAS") and can share the expiry, so sorting by expiry alone could pick CRUDEOILM, NATGASMINI or NATGASLITE.
+// Only the standard contract of the exact symbol family is ever kept, and nothing is substituted when it is missing:
+// the pages then show MAIN CONTRACT NOT FOUND — DATA UNAVAILABLE with the reason (fail closed).
+export const NO_MAIN_CONTRACT = "MAIN CONTRACT NOT FOUND — DATA UNAVAILABLE";
+// The nearest standard contract is never more than one expiry cycle away. Largest gap between consecutive near
+// standard expiries in Upstox's instrument list (Dec 2026): Crude Oil 33 days (31/28/31/30/33, monthly near months),
+// Natural Gas 33 (28/29/30/33/28), Gold 62 (59/60/62/61/59, every two months), Silver 91 (61/61/60/91). The limit is
+// that gap plus about 12 days; a nearest contract further away means a nearer month is missing from the reply -- fail
+// closed rather than price the wrong month. Any other symbol gets the monthly limit.
+export const MAX_NEAREST_EXPIRY_DAYS: Readonly<Record<string, number>> = { CRUDEOIL: 45, NATURALGAS: 45, GOLD: 75, SILVER: 105 };
+const maxNearestDays = (root: string) => MAX_NEAREST_EXPIRY_DAYS[root] ?? 45;
+
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A standard MCX futures contract of exactly this symbol family ("CRUDEOIL FUT 19 JAN 27"), with a usable key and
+ *  expiry. Works on Upstox records and on the cached {instrument_key, expiry, trading_symbol} entries. */
+export function isStandardFuture(rec: unknown, root: string): rec is FutureInfo {
+  if (!rec || typeof rec !== "object") return false;
+  const r = rec as Record<string, unknown>;
+  const sym = typeof r.trading_symbol === "string" ? r.trading_symbol.trim() : "";
+  if (!new RegExp(`^${escapeRe(root)} FUT \\d{1,2} [A-Z]{3} \\d{2}$`).test(sym)) return false;
+  if (r.instrument_type !== undefined && r.instrument_type !== null && r.instrument_type !== "FUT") return false;
+  // When the record names its family, it must be this one ("NATGASMINI" / "CRUDEOILM" are not; spacing ignored).
+  for (const f of ["underlying_symbol", "asset_symbol"]) if (r[f] !== undefined && r[f] !== null && String(r[f]).toUpperCase().replace(/\s+/g, "") !== root) return false;
+  if (typeof r.instrument_key !== "string" || !/^MCX_FO\|\S+$/.test(r.instrument_key)) return false;
+  const exp = r.expiry;
+  if ((typeof exp !== "string" && typeof exp !== "number") || !Number.isFinite(+new Date(exp))) return false;
+  return true;
+}
+
+const byExpiry = (a: FutureInfo, b: FutureInfo) => +new Date(a.expiry) - +new Date(b.expiry);
+
+/** Standard, unexpired contracts, nearest first. */
+function liveFutures(list: FutureInfo[], root: string): FutureInfo[] {
   const now = Date.now();
-  return list.filter((f) => expiryStillLive(f.expiry, now));
+  return list.filter((f) => isStandardFuture(f, root) && expiryStillLive(f.expiry, now)).sort(byExpiry);
+}
+
+export type MainPick = { fut: FutureInfo; list: FutureInfo[]; reason: null } | { fut: null; list: FutureInfo[]; reason: string };
+
+/** The nearest valid unexpired standard contract (after filtering), or why there is none. Never a substitute. */
+export function pickMainFuture(list: unknown[], root: string, now: number, rejected: string[] = []): MainPick {
+  const std = list.filter((f): f is FutureInfo => isStandardFuture(f, root));
+  const live = std.filter((f) => expiryStillLive(f.expiry, now)).sort(byExpiry);
+  const fail = (reason: string): MainPick => ({ fut: null, list: [], reason });
+  if (!live.length) {
+    if (std.length) return fail(`every standard ${root} futures contract listed has expired`);
+    if (rejected.length) return fail(`Upstox listed only ${rejected.slice(0, 4).join(", ")}${rejected.length > 4 ? " …" : ""} — no standard ${root} FUT contract (mini and lite contracts are never used instead)`);
+    return fail(`Upstox returned no standard ${root} futures contract`);
+  }
+  const days = (+new Date(live[0].expiry) - now) / 86_400_000;
+  if (days > maxNearestDays(root)) return fail(`the nearest standard contract listed (${live[0].trading_symbol}) expires in ${Math.round(days)} days — a nearer month is missing from Upstox's reply`);
+  return { fut: live[0], list: live, reason: null };
+}
+
+// Why the last selection for a symbol failed (this isolate), for the pages' error text.
+const mainFailure = new Map<string, string>();
+// Contracts the last fetch left out for a symbol (mini, lite, malformed), named in that text.
+const rejectedAtFetch = new Map<string, string[]>();
+/** The page text when there is no main contract: "MAIN CONTRACT NOT FOUND — DATA UNAVAILABLE: <reason>". */
+export function mainContractError(query: string): string {
+  return `${NO_MAIN_CONTRACT}: ${mainFailure.get(query) ?? `no standard ${query} futures contract`}`;
 }
 
 export const UPSTOX_LOGIN_EXPIRED =
@@ -84,16 +145,23 @@ async function fetchFuturesList(token: string, query: string): Promise<FutureInf
     if (messages.length) throw new Error(`Upstox could not list the futures contracts: ${messages.join("; ")}`);
     return [];
   }
-  if (!json.data || !json.data.length) return [];
-  return [...json.data]
-    .sort((a: any, b: any) => +new Date(a.expiry) - +new Date(b.expiry))
+  if (!json.data || !json.data.length) {
+    rejectedAtFetch.set(query, []);
+    return [];
+  }
+  // Only the standard contract of this exact family survives (never a mini / lite one, never a malformed record).
+  const all: any[] = [...json.data];
+  rejectedAtFetch.set(query, all.filter((c) => !isStandardFuture(c, query)).map((c) => String(c?.trading_symbol ?? "a record without a trading symbol")));
+  return all
+    .filter((c) => isStandardFuture(c, query))
+    .sort(byExpiry)
     .map((c: any) => ({ instrument_key: c.instrument_key, expiry: c.expiry, trading_symbol: c.trading_symbol }));
 }
 
 async function getFuturesList(token: string, query: string): Promise<FutureInfo[]> {
   const mem = futuresListCache.get(query);
   if (mem && Date.now() - mem.at < FUTURES_MEM_TTL_MS) {
-    const live = liveFutures(mem.list);
+    const live = liveFutures(mem.list, query);
     if (live.length) return live;
   }
 
@@ -102,7 +170,8 @@ async function getFuturesList(token: string, query: string): Promise<FutureInfo[
     const raw = await sharedKv.get(kvKey).catch(() => null);
     if (raw) {
       try {
-        const live = liveFutures(JSON.parse(raw) as FutureInfo[]);
+        // Filtered again on read: an entry written before this check could hold a mini / lite contract.
+        const live = liveFutures(JSON.parse(raw) as FutureInfo[], query);
         if (live.length) {
           futuresListCache.set(query, { at: Date.now(), list: live });
           return live;
@@ -113,7 +182,7 @@ async function getFuturesList(token: string, query: string): Promise<FutureInfo[
     }
   }
 
-  const list = liveFutures(await fetchFuturesList(token, query));
+  const list = liveFutures(await fetchFuturesList(token, query), query);
   // An empty result is never cached: caching nothing would keep the whole app
   // dark for the full TTL after a single blip.
   if (list.length) {
@@ -123,8 +192,17 @@ async function getFuturesList(token: string, query: string): Promise<FutureInfo[
   return list;
 }
 
+/** The main contract (nearest valid unexpired standard contract) with the reason when there is none. */
+export async function getMainFuture(token: string, query: string): Promise<MainPick> {
+  const pick = pickMainFuture(await getFuturesList(token, query), query, Date.now(), rejectedAtFetch.get(query) ?? []);
+  if (pick.reason !== null) mainFailure.set(query, pick.reason);
+  else mainFailure.delete(query);
+  return pick;
+}
+
+/** The main contract, or null (fail closed: the callers then report mainContractError). */
 export async function getNearestFuture(token: string, query: string): Promise<FutureInfo | null> {
-  return (await getFuturesList(token, query))[0] ?? null;
+  return (await getMainFuture(token, query)).fut;
 }
 
 // The next few upcoming futures contracts (nearest first), for when the
@@ -134,7 +212,7 @@ export async function getNearestFuture(token: string, query: string): Promise<Fu
 // had already stopped listing even though the future itself hadn't expired
 // yet). Same cached list as getNearestFuture, so this costs no extra call.
 export async function getUpcomingFutures(token: string, query: string, count: number): Promise<FutureInfo[]> {
-  return (await getFuturesList(token, query)).slice(0, count);
+  return (await getMainFuture(token, query)).list.slice(0, count);
 }
 
 const DAILY_CANDLE_CACHE_TTL_SECONDS = 30 * 60;

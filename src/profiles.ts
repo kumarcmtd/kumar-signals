@@ -7,7 +7,7 @@ import { cachePut, type Candle, type Env, OPTION_SYMBOLS, type Symbol } from "./
 import { buildMorningSessions, GAP_STUDY_DAYS, getHistorical30mCandles, hist30mCacheKey } from "./gapStudy";
 import { fetchEnergyNews, type NewsFetchResult } from "./news";
 import { getCandlesForTF } from "./signals";
-import { getNearestFuture } from "./upstox";
+import { getNearestFuture, mainContractError } from "./upstox";
 
 // ---- Pullback vs Reversal ----
 // Computed HERE rather than on the phone, for two reasons. The six main tabs
@@ -226,7 +226,7 @@ async function computeTimeProfile(env: Env, token: string, symbol: Symbol): Prom
   };
 
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { ...empty, error: "No instrument found" };
+  if (!fut) return { ...empty, error: mainContractError(symbol) };
 
   const cacheKey = timeProfileCacheKey(fut.instrument_key);
   const cached = await env.COMMODITY_KV.get(cacheKey);

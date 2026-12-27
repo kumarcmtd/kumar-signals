@@ -5,7 +5,7 @@ import { resampleCandles } from "../frontend/src/utils/candleResample";
 import { analyzeCommodity, type PatternResult } from "../frontend/src/utils/chartPatterns";
 import { ALL_SYMBOLS, type Candle, type Env, type FutureInfo, OPTION_SYMBOLS, r2, type Symbol } from "./env";
 import { analyzeChain, nearestStrikes, resolveOptionChainAcrossFutures } from "./optionChain";
-import { getHistoricalCandles, getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture, getPriorDayBars } from "./upstox";
+import { getHistoricalCandles, getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture, getPriorDayBars, mainContractError } from "./upstox";
 
 interface TradeSignal {
   action: string;
@@ -124,8 +124,8 @@ export async function computeSignal(env: Env, token: string, symbol: Symbol): Pr
       currentPrice: 0,
       lastDate: "",
       pattern: { pattern: "-", direction: "neutral", entry: "-", stop: "-", target: "-", note: "", reliability: null },
-      trade: { action: "NO TRADE", note: "No instrument found" },
-      error: "No instrument found",
+      trade: { action: "NO TRADE", note: mainContractError(symbol) },
+      error: mainContractError(symbol),
     };
   }
   const candles = await getHistoricalCandles(env, token, fut.instrument_key);
@@ -220,7 +220,7 @@ export async function getCandlesForTF(env: Env, token: string, fut: FutureInfo, 
  */
 export async function computeHistory5m(env: Env, token: string, symbol: Symbol, now: number = Date.now()): Promise<{ tradingSymbol: string; candles: Candle[] } | { error: string }> {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: "No instrument found" };
+  if (!fut) return { error: mainContractError(symbol) };
   const prior = (await getPriorDayBars(env, token, fut.instrument_key, PRIOR_HISTORY_DAYS, 5)) ?? [];
   const today = (await getIntradayCandles(token, fut.instrument_key)) ?? [];
   const todayStart = today.length ? +new Date(today[0].date) : Infinity;
@@ -232,7 +232,7 @@ export async function computeHistory5m(env: Env, token: string, symbol: Symbol, 
 
 export async function computeScan(env: Env, token: string, symbol: Symbol, tf: string): Promise<(SignalCard & { timeframe: string }) | { error: string }> {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: "No instrument found" };
+  if (!fut) return { error: mainContractError(symbol) };
   const candles = await getCandlesForTF(env, token, fut, tf);
   if ("error" in candles) return candles;
   const signal = await buildSignalCard(token, symbol, fut, candles);
@@ -241,7 +241,7 @@ export async function computeScan(env: Env, token: string, symbol: Symbol, tf: s
 
 export async function computeCandles(env: Env, token: string, symbol: Symbol, tf: string): Promise<{ tradingSymbol: string; timeframe: string; candles: Candle[] } | { error: string }> {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: "No instrument found" };
+  if (!fut) return { error: mainContractError(symbol) };
   const candles = await getCandlesForTF(env, token, fut, tf);
   if ("error" in candles) return candles;
   return { tradingSymbol: fut.trading_symbol, timeframe: tf, candles };
@@ -262,7 +262,7 @@ interface PriceCard {
 
 async function computePriceCard(env: Env, token: string, symbol: Symbol): Promise<PriceCard | { symbol: Symbol; error: string }> {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { symbol, error: "No instrument found" };
+  if (!fut) return { symbol, error: mainContractError(symbol) };
   const candles = await getHistoricalCandles(env, token, fut.instrument_key);
   if (!candles || candles.length < 2) return { symbol, error: "Not enough historical data yet" };
   const last = candles[candles.length - 1];

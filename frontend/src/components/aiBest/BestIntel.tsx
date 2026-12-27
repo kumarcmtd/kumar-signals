@@ -8,6 +8,7 @@ import { ago } from "./look";
 
 function NewsList({ v }: { v: BestView }) {
   const list = v.news.slice(0, 8);
+  if (v.newsFeed === "unavailable") return <p className="text-[11.5px] font-semibold text-amber-700">News feed unavailable — no stories were checked (DATA UNAVAILABLE).</p>;
   if (!list.length) return <p className="text-[11.5px] font-semibold text-slate-500">No {v.sym === "CRUDEOIL" ? "crude" : "gas"} stories in the feed right now.</p>;
   return (
     <ul className="space-y-1.5">

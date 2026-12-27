@@ -65,6 +65,8 @@ export interface BestView {
   catalyst: Catalyst | null;
   backdrop: { dir: 1 | -1 | 0; label: string };
   news: NewsEvent[];
+  /** "unavailable" = no news feed reached the engine (every source failed or it did not load): nothing was checked. */
+  newsFeed: "ok" | "unavailable";
   weather: WxView | null;
   session: BestSession;
   data: DataRow[];
@@ -104,7 +106,8 @@ export function bestEngine(x: BestInput): BestView {
   const news = newsEvents(x.news, sym, now, fr.bars1, atr5 ?? NaN);
   const weather = sym === "NATURALGAS" ? weatherView(x.wx) : null;
   const catalyst = (weather ? weatherCatalyst(weather, now) : null) ?? newsCatalyst(news, now) ?? eiaCatalyst(sym, sess, now);
-  const backdrop = weather ? { dir: weather.dir, label: weather.summary } : crudeBackdrop(news, now);
+  const newsFeed: BestView["newsFeed"] = x.news ? "ok" : "unavailable";
+  const backdrop = weather ? { dir: weather.dir, label: weather.summary } : x.news ? crudeBackdrop(news, now) : { dir: 0 as const, label: "news feed unavailable — DATA UNAVAILABLE (nothing was checked)" };
   // Data health.
   const fresh1 = fr.asOf1 !== null && now - fr.asOf1 <= GATE.m1StaleMin * 60_000;
   const fresh5 = fr.asOf5 !== null && now - fr.asOf5 <= 10 * 60_000;
@@ -116,7 +119,7 @@ export function bestEngine(x: BestInput): BestView {
     sym === "CRUDEOIL" ? { label: "News feed", ok: x.news ? true : null, detail: x.news ? `${news.length} crude stor${news.length === 1 ? "y" : "ies"} (duplicates merged)` : "unavailable" } : { label: "Weather models", ok: weather && weather.latestAt !== null ? now - weather.latestAt <= 8 * 3600_000 : null, detail: weather?.latestAt ? `latest snapshot ${ago(now, weather.latestAt)}; ${weather.models.map((m) => m.name).join(" + ") || "no model"}` : (weather?.summary ?? "unavailable") },
     { label: "Lot size", ok: !!x.lot, detail: x.lot ? `${lot} (exchange instrument master)` : `${lot} (usual exchange lot — instrument master not loaded)` },
   ];
-  const base = { sym, now, price, asOf, vwap: Number.isFinite(vwapNow) ? vwapNow : null, atr1, atr5, day: day ? { dayHigh: day.dayHigh, dayLow: day.dayLow, pdh: day.pdh, pdl: day.pdl } : null, levels, context: fr.context, catalyst, backdrop, news, weather, session: sess, data, lot, lotFromExchange: !!x.lot };
+  const base = { sym, now, price, asOf, vwap: Number.isFinite(vwapNow) ? vwapNow : null, atr1, atr5, day: day ? { dayHigh: day.dayHigh, dayLow: day.dayLow, pdh: day.pdh, pdl: day.pdl } : null, levels, context: fr.context, catalyst, backdrop, news, newsFeed, weather, session: sess, data, lot, lotFromExchange: !!x.lot };
   if (price === null || atr5 === null || !(atr5 > 0)) return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: "DATA UNAVAILABLE — no live MCX candles", reasons: ["Without fresh candles nothing is scanned or suggested."], setups: [], decision: null, option: null };
   // Scan every fast frame.
   const setups = fr.fast.flatMap((f) => scanFrame(f, { levels, vwapAt: fr.vwapAt, atr5, catalyst })).sort(bestFirst);

@@ -1,6 +1,7 @@
-// AI-BEST Radar: everything behind one opportunity (layer A) and its manual trading information (layer B).
+// AI-BEST Radar: everything behind one opportunity (layer A) and its manual trading information (layer B). A
+// previous-session warning shows when it was detected and never gets T1 / T2 or manual trading information.
 
-import { checkIcon, clock, MARKET_NAME, px } from "./look";
+import { checkIcon, clock, dayTime, MARKET_NAME, px } from "./look";
 import type { TrackedOpp } from "../../utils/aiBestRadar/lifecycle";
 import type { ManualTrade } from "../../utils/aiBestRadar/manual";
 import { RadarTrade } from "./RadarTrade";
@@ -12,22 +13,22 @@ const Box = ({ k, v, tint }: { k: string; v: string; tint: string }) => (
   </p>
 );
 
-export function RadarDetail({ t, m, price }: { t: TrackedOpp; m: ManualTrade | undefined; price: number | null }) {
+export function RadarDetail({ t, m, price, pending = false }: { t: TrackedOpp; m: ManualTrade | undefined; price: number | null; pending?: boolean | string }) {
   const it = t.item;
   const ended = t.life === "INVALIDATED" || t.life === "COMPLETED";
   return (
     <div className="mt-1.5 space-y-1.5">
       <p className="rounded-xl bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700">
-        {t.id} · {MARKET_NAME[t.id.startsWith("NG") ? "NATURALGAS" : "CRUDEOIL"]} · {it.side === "CE" ? "bullish (CE)" : "bearish (PE)"} · {it.label} · {it.phase.toLowerCase()} · {t.life}: {STATUS_HELP[t.life]}
+        {pending ? (typeof pending === "string" ? pending : "ID after rebuild") : t.id} · {MARKET_NAME[t.id.startsWith("NG") ? "NATURALGAS" : "CRUDEOIL"]} · {it.side === "CE" ? "bullish (CE)" : "bearish (PE)"} · {it.label} · {t.carried ? `PREVIOUS SESSION — detected ${dayTime(it.detectedAt)} IST, before today's 09:00 open; not a new opportunity${ended ? ` · ${t.life}: ${STATUS_HELP[t.life]}` : ""}` : `${it.phase.toLowerCase()} · ${t.life}: ${STATUS_HELP[t.life]}`}
       </p>
       <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold text-slate-700 sm:grid-cols-4">
         <Box tint="bg-sky-50" k="Trigger" v={px(it.triggerPrice)} />
         <Box tint="bg-indigo-50" k="Current price" v={px(price)} />
         <Box tint="bg-rose-50" k="Invalidation" v={px(t.invalidation)} />
         <Box tint="bg-violet-50" k="Level" v={it.level ? px(it.level.price) : "—"} />
-        <Box tint="bg-amber-50" k="First seen (IST)" v={clock(t.firstSeen)} />
-        <Box tint="bg-amber-50" k="Confirmed (IST)" v={t.confirmedAt ? clock(t.confirmedAt) : "not yet"} />
-        <Box tint="bg-teal-50" k="T1 · T2 (after confirmation)" v={t.t1 !== null && t.t2 !== null ? `${px(t.t1)} · ${px(t.t2)}` : "—"} />
+        <Box tint="bg-amber-50" k={t.carried ? "Detected (IST)" : "First seen (IST)"} v={t.carried ? dayTime(it.detectedAt) : clock(t.firstSeen)} />
+        <Box tint="bg-amber-50" k="Confirmed (IST)" v={t.carried ? "— previous session" : t.confirmedAt ? clock(t.confirmedAt) : "not yet"} />
+        <Box tint="bg-teal-50" k="T1 · T2 (after confirmation)" v={t.carried ? "not tracked (previous session)" : t.t1 !== null && t.t2 !== null ? `${px(t.t1)} · ${px(t.t2)}` : "—"} />
         <Box tint="bg-slate-50" k="Timeframes" v={it.frames.map((f) => `${f}m`).join(" · ")} />
       </div>
       {t.note && <p className="text-[11px] font-bold text-slate-700">{`${ended ? (t.life === "COMPLETED" ? "✅" : "❌") : "📍"} ${t.note}${ended ? ` at ${clock(t.lifeAt)} IST` : ""}`}</p>}
@@ -66,7 +67,7 @@ export function RadarDetail({ t, m, price }: { t: TrackedOpp; m: ManualTrade | u
           </div>
         ))}
       </div>
-      {m ? <RadarTrade m={m} /> : <p className="text-[10.5px] font-semibold text-slate-500">{ended ? "Ended — no manual trading information." : "Manual trading information appears while the detectors report it."}</p>}
+      {m && !t.carried ? <RadarTrade m={m} /> : <p className="text-[10.5px] font-semibold text-slate-500">{t.carried ? "Previous-session warning — no manual trading information." : ended ? "Ended — no manual trading information." : "Manual trading information appears while the detectors report it."}</p>}
     </div>
   );
 }

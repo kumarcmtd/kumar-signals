@@ -24,6 +24,7 @@ import { BestFacts } from "../components/aiBest/BestFacts";
 import { V2Panel } from "../components/aiBest/V2Panel";
 import { RadarPanel } from "../components/aiBest/RadarPanel";
 import { useRadarLifecycle } from "../hooks/aiBest/useRadarLifecycle";
+import { usePaperLog } from "../hooks/aiBest/usePaperLog";
 import { checkIcon, MARKET_NAME } from "../components/aiBest/look";
 import { FEATURES } from "../config/features";
 
@@ -59,12 +60,13 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
   const settings = useAiBest((s) => s.settings);
   const signals = useAiBest((s) => s.signals);
   const v = m.view;
-  const tracked = useRadarLifecycle(sym, m.radar, m.bars1);
+  const tracked = useRadarLifecycle(sym, m.radarFeeds, m.radar, now);
   const fails = v.decision ? v.decision.checks.filter((c) => c.ok !== true) : [];
   // One rule for the page and the header: live only while the newest finished 1-minute candle ended within 3 min.
   const fresh = freshness(m.bars1.length ? m.bars1[m.bars1.length - 1].t : null, now);
   const stale = v.session.open && !m.loading && fresh.stale ? fresh : null;
   useReportAge(MARKET_NAME[sym], m.loading ? null : fresh);
+  usePaperLog(sym, FEATURES.AI_BEST_RADAR ? m.radar : null, tracked, m.radarFeeds?.contract ?? null, m.chain, m.chainAt, fresh.stale, now);
   return (
     <>
       {stale && (

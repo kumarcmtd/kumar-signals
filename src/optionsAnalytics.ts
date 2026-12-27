@@ -4,7 +4,7 @@
 import { type Direction, type Env, r2, type Symbol } from "./env";
 import { black76Greeks, computeMaxPain, type Greeks, impliedVolatility, RISK_FREE_RATE, yearsToExpiry } from "./greeks";
 import { analyzeChain, nearestStrikes, resolveOptionChainAcrossFutures } from "./optionChain";
-import { getHistoricalCandles, getNearestFuture } from "./upstox";
+import { getHistoricalCandles, getNearestFuture, mainContractError } from "./upstox";
 
 interface OptionLegAnalytics {
   ltp: number | null;
@@ -68,7 +68,7 @@ export async function computeOptionsAnalytics(env: Env, token: string, symbol: S
 
 async function computeOptionsAnalyticsUncached(env: Env, token: string, symbol: Symbol, pinnedStrikes: number[] = []): Promise<OptionsAnalytics | { error: string; rateLimited?: boolean }> {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: "No instrument found" };
+  if (!fut) return { error: mainContractError(symbol) };
 
   const candles = await getHistoricalCandles(env, token, fut.instrument_key);
   const spot = candles && candles.length ? candles[candles.length - 1].close : null;

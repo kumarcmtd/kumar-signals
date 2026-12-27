@@ -198,7 +198,7 @@ describe("lifecycle: lasting opportunity IDs and how each one ends", () => {
     tr = trackOpportunities(tr, [item({ triggerPrice: 100.2, origin: 99.6 }), item({ triggerPrice: 103, origin: 102.5, price: 103.2, invalidation: 102.2, detectedAt: T + 2 * M, confirmedAt: T + 3 * M })], [b1(T + 3 * M, 100.6, 100.3)], T + 4 * M, 1, "CRUDEOIL");
     expect(tr).toHaveLength(2);
     expect(new Set(tr.map((x) => x.id)).size).toBe(2);
-    expect(opportunityId("NATURALGAS", tr[0].item, 1)).toMatch(/^NG-/);
+    expect(opportunityId("NATURALGAS", tr[0].item)).toMatch(/^NG-/);
   });
   test("INVALIDATED when a finished candle trades through the invalidation; the same setup is not re-listed", () => {
     let tr = trackOpportunities([], [item({})], [], T + M, 1, "CRUDEOIL");
@@ -225,7 +225,7 @@ describe("lifecycle: lasting opportunity IDs and how each one ends", () => {
     tr = trackOpportunities(tr, [], [b1(T + M, 101.4, 100.2), b1(T + 2 * M, 102.4, 101.3)], T + 3 * M, 1, "CRUDEOIL");
     expect(tr[0].life).toBe("COMPLETED");
   });
-  test("a candle that hits both the stop and T2 counts as INVALIDATED; candles before it was shown never count", () => {
+  test("a candle that hits both the stop and T2 counts as INVALIDATED; candles before its detection candle ended never count", () => {
     let tr = trackOpportunities([], [item({})], [b1(T - 5 * M, 100.5, 98)], T + M, 1, "CRUDEOIL");
     expect(tr[0].life).toBe("CONFIRMED");
     tr = trackOpportunities(tr, [], [b1(T + M, 103, 99)], T + 2 * M, 1, "CRUDEOIL");
@@ -320,7 +320,7 @@ describe("evidence list, safety and the switch", () => {
     expect(mergeSignals([sweep], [], 1, "unknown").every((i) => !i.lowEvidence)).toBe(true);
   });
   test("the lifecycle and its hook keep everything in memory: no storage, no network, no records", () => {
-    for (const f of ["../utils/aiBestRadar/lifecycle.ts", "../hooks/aiBest/useRadarLifecycle.ts", "../utils/aiBestRadar/evidence.ts"]) {
+    for (const f of ["../utils/aiBestRadar/lifecycle.ts", "../utils/aiBestRadar/replay.ts", "../hooks/aiBest/useRadarLifecycle.ts", "../utils/aiBestRadar/evidence.ts"]) {
       const src = readFileSync(join(__dirname, f), "utf8");
       expect(src, f).not.toMatch(/localStorage|sessionStorage|fetch\(|upsert|persist|indexedDB|placeOrder/);
     }

@@ -13,7 +13,7 @@
 
 import { cachePut, type Candle, type Env, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
 import { intradayTime } from "./intradayTime";
-import { getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture } from "./upstox";
+import { getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture, mainContractError } from "./upstox";
 import { degreeDays, parseOpenMeteo } from "./weather";
 
 const IST_MS = 5.5 * 3600_000;
@@ -53,7 +53,7 @@ async function previousSession(env: Env, token: string, key: string, now: number
 
 export async function computeAiBestBars(env: Env, token: string, symbol: "CRUDEOIL" | "NATURALGAS", since: number | null, now = Date.now()) {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: "No instrument found" };
+  if (!fut) return { error: mainContractError(symbol) };
   const raw = await getIntradayCandles(token, fut.instrument_key);
   const today = raw ?? [];
   // When today's minutes came from the exchange (null = unknown): a candle counts as finished only if it ended by

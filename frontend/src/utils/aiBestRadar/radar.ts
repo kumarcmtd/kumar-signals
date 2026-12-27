@@ -7,7 +7,7 @@ import type { Candle, OptionsAnalytics } from "../../types";
 import type { ScoredNewsArticle } from "../newsScoring";
 import { DEFAULT_COSTS, TICK_SIZE, type CostModel } from "../strategy/costs";
 import { DEFAULT_LOT } from "../aiBest/engine";
-import { buildFrames, type Trend } from "../aiBest/frames";
+import { buildFrames, framesMemo, type FramesMemo, type Trend } from "../aiBest/frames";
 import type { BestSym, Side } from "../aiBest/kit";
 import { allLevels, dayLevels, istDay, zoneLevels } from "../aiBest/levels";
 import { newsCatalyst, newsEvents } from "../aiBest/news";
@@ -39,7 +39,35 @@ export interface RadarInput {
   lot: number | null;
   costs?: CostModel;
   settings: BestSettings;
+  /** Reuse between passes over the same feeds (the replay makes one per minute; see RadarMemo). */
+  memo?: RadarMemo;
 }
+
+/** What a caller making many passes over the same candle arrays can reuse: the finished 5-minute candles (they change
+ *  only when one more has finished) and the 5-minute side of the frames (FramesMemo). The arrays must not be changed
+ *  in place while it is in use. Results are the same as without it. */
+export interface RadarMemo {
+  frames: FramesMemo;
+  c5: { src: Candle[]; t: number[]; n: number; v: Candle[] } | null;
+}
+export const radarMemo = (): RadarMemo => ({ frames: framesMemo(), c5: null });
+
+/** completeCandles(x.c5, 5, x.c5FetchedAt, now), reused while the same candles have finished: for one array, the
+ *  candles that finished by a cut-off are fixed by their number (a later cut-off only adds candles). */
+function finished5(x: RadarInput, now: number): Candle[] {
+  const memo = x.memo;
+  if (!memo || !x.c5) return completeCandles(x.c5, 5, x.c5FetchedAt, now);
+  const cut = Math.min(now, x.c5FetchedAt ?? now);
+  const same = memo.c5 !== null && memo.c5.src === x.c5;
+  const t = same ? memo.c5!.t : x.c5.map((c) => Date.parse(c.date));
+  let n = 0;
+  for (const ti of t) if (ti + 5 * 60_000 <= cut) n++;
+  if (same && memo.c5!.n === n) return memo.c5!.v;
+  const v = completeCandles(x.c5, 5, x.c5FetchedAt, now);
+  memo.c5 = { src: x.c5, t, n, v };
+  return v;
+}
+
 export interface RadarView {
   sym: BestSym;
   now: number;
@@ -61,8 +89,8 @@ export function buildRadar(x: RadarInput): RadarView {
   const { sym, now } = x;
   const sess = bestSession(sym, now);
   const m1 = completeCandles(x.m1, 1, x.m1FetchedAt, now);
-  const c5 = completeCandles(x.c5, 5, x.c5FetchedAt, now);
-  const fr = buildFrames(m1, c5, x.c30, now);
+  const c5 = finished5(x, now);
+  const fr = buildFrames(m1, c5, x.c30, now, x.memo?.frames);
   const f5 = fr.fast.find((f) => f.tf === 5);
   const atr5 = f5 && f5.s.atr[f5.t] > 0 ? f5.s.atr[f5.t] : NaN;
   const last1 = fr.bars1[fr.bars1.length - 1];

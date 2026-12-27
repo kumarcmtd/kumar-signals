@@ -28,6 +28,7 @@ import {
 import { analyzeFlash } from "../utils/aiFlashEngine";
 import { EiaPanel, EconCalendarCardV2, TopEventsList } from "../components/NewsDashboardKit";
 import { NewsTradeDecisionCard } from "../components/NewsTradeDecisionCard";
+import { NO_LEVELS, pullbackHasData } from "../components/PullbackKit";
 import { useNewsTradeAI } from "../hooks/useNewsTradeAI";
 import { BreakingFlash, ImpactFeed, NewsVerdict } from "../components/news/NewsHero";
 import { NewsScanBar } from "../components/news/NewsScanBar";
@@ -221,6 +222,9 @@ export function AiNews() {
               <Target size={12} className="text-indigo-500" />
               Levels to watch
             </p>
+            {!pullbackHasData(pullback.data) ? (
+              <p className="mt-1.5 text-[10px] font-bold text-amber-700 leading-snug">{NO_LEVELS}</p>
+            ) : (
             <div className="mt-1.5 space-y-1">
               <p className="text-[10px] text-slate-600 leading-snug">
                 <span className="font-bold text-emerald-700">Confirms up:</span> {pullback.data.bullishConfirmation}
@@ -232,6 +236,7 @@ export function AiNews() {
                 <span className="font-bold text-amber-700">Wrong if:</span> {pullback.data.invalidation}
               </p>
             </div>
+            )}
           </div>
         )}
 
