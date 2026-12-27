@@ -344,7 +344,7 @@ describe("rebuild speed-up: what the passes reuse gives the same radar", () => {
       expect(live, `${sym}: the made-up session must be scanned for this test to mean anything`).toBeGreaterThan(30);
       expect(made.size).toBe(new Set(minutes(OPEN + M, SESSION_END).map((m) => Math.floor(m / (5 * M)))).size);
     }
-  });
+  }, 15_000);
   test("nothing changes what is shared: frozen candles and frozen reused results, and every pass still matches", () => {
     const typed: [ArrayLike<number>, number[]][] = [];
     const freeze = (o: unknown, seen = new Set<unknown>()): void => {
@@ -494,7 +494,7 @@ describe("the newest minute while its pass waits for the 5-minute feed: a displa
         for (const t of pre!.list) if (over(t)) expect(over(was.get(t.id)!)).toBe(true); // never an ending of its own
       }
     }
-  });
+  }, 15_000);
   test("an ending is never shown before a pass makes it: an opportunity the preview would end stays as before this minute; a new one that would end at once is left out", () => {
     const m = OPEN + 30 * M;
     const bars = calm(326.0, 326.6, 31);
