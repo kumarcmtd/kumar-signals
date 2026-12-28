@@ -3,6 +3,7 @@
 // JSON reader with its typed 1015 rate-limit error, and the json() helper.
 
 import { mcxSessionAt } from "../frontend/src/utils/mcxSession";
+import type { RowCheck } from "../frontend/src/types";
 
 export interface Env {
   COMMODITY_KV: KVNamespace;
@@ -96,6 +97,8 @@ export interface Candle {
   close: number;
   volume: number;
   oi: number;
+  /** Only on a bar built without some Upstox rows that candleRows.ts excluded as malformed. */
+  rowCheck?: RowCheck;
 }
 
 // MCX commodity trading session. The close is DST-aware (23:30 IST while the US

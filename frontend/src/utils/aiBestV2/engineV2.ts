@@ -16,7 +16,7 @@ import { riskBlocks, type BestSettings, type DayState } from "../aiBest/risk";
 import { bestSession } from "../aiBest/session";
 import { weatherCatalyst, weatherView, type BestWxPayload } from "../aiBest/weather";
 import { OPP_LABEL, type EngineId } from "./kit";
-import { completeCandles, reliability, type RelRow } from "./reliability";
+import { completeCandles, EXCLUDED_ROWS_LABEL, reliability, type RelRow } from "./reliability";
 import { bestDecision, dayBeforeFn, decideV2, openingRanges, scanV2, type OppDecision } from "./scanV2";
 import { THRESHOLDS } from "./thresholds";
 import { zonesV2, type ZoneV2 } from "./zones";
@@ -43,7 +43,7 @@ export interface V2Input {
   thresholds?: Record<EngineId, number | null>;
 }
 
-export type V2Status = "EXECUTABLE PAPER SIGNAL" | "PRICE CONFIRMED — EXECUTION BLOCKED" | "WATCH" | "EXTENDED — DO NOT CHASE" | "NO OPPORTUNITY" | "MCX CLOSED" | "DATA UNAVAILABLE";
+export type V2Status = "EXECUTABLE PAPER SIGNAL" | "PRICE CONFIRMED — EXECUTION BLOCKED" | "WATCH" | "EXTENDED — DO NOT CHASE" | "NO OPPORTUNITY" | "MCX CLOSED" | "DATA UNAVAILABLE" | "DATA INCOMPLETE";
 export interface V2View {
   sym: BestSym;
   now: number;
@@ -74,8 +74,11 @@ export function bestV2(x: V2Input): V2View {
   const price = last1?.c ?? last5?.c ?? NaN;
   const news = newsEvents(x.news, sym, now, fr.bars1, atr5);
   const wx = sym === "NATURALGAS" ? weatherView(x.wx) : null;
-  const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1TimeKnown: x.m1TimeKnown, m1Error: x.m1Error ?? null, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
+  const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1TimeKnown: x.m1TimeKnown, m1Error: x.m1Error ?? null, c5: x.c5, c30: x.c30, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
   const empty: V2View = { sym, now, price: Number.isFinite(price) ? price : null, atr5: Number.isFinite(atr5) ? atr5 : null, status: sess.open ? "DATA UNAVAILABLE" : "MCX CLOSED", headline: sess.open ? "DATA UNAVAILABLE — no complete MCX candles" : "MCX closed", reasons: [], byEngine: { A: null, B: null, C: null }, combined: null, all: [], zones: [], rel };
+  // Upstox rows excluded from today's or the previous session: no opportunity is shown at all (not only blocked).
+  const excluded = sess.open ? rel.find((r) => r.label === EXCLUDED_ROWS_LABEL && r.ok === false) : undefined;
+  if (excluded) return { ...empty, status: "DATA INCOMPLETE", headline: "DATA INCOMPLETE — no opportunity or plan from incomplete candles", reasons: [excluded.detail] };
   if (!f5 || !(atr5 > 0) || !Number.isFinite(price)) return empty;
   const t15 = fr.s15 ? fr.s15.bars.length - 1 : -1;
   const zones = zonesV2(f5.s, f5.t, fr.s15, t15, atr5);

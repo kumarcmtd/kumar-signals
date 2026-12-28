@@ -7,7 +7,7 @@
 // Day-end and by-hand exits count with whatever they made (the pages' own
 // reports leave them out of the win rate, which flatters it).
 
-import type { TradeLogEntry } from "../tradeLogCore";
+import { outcomeUnknown, type TradeLogEntry } from "../tradeLogCore";
 import { pageOfKey } from "../callMarks";
 import { rupeesFor, symbolForKey } from "../aiEdgeEngine";
 import { EST_COST_RS } from "../pageReport";
@@ -15,7 +15,9 @@ import { isPricedExit } from "../strategy/liveMonitor";
 import { verifiedEntryIds } from "../dedupeTradeLog";
 
 export type AuditSym = "CRUDEOIL" | "NATURALGAS";
-export type AuditState = "active" | "target" | "stop" | "other";
+// "incomplete": closed with an unknown result (data_unknown: an excluded candle minute in its life) -- neither a win,
+// a loss nor a day-end close, and never scored.
+export type AuditState = "active" | "target" | "stop" | "other" | "incomplete";
 
 export interface AuditCall {
   key: string;
@@ -41,7 +43,7 @@ export interface ArchivedEntry {
 }
 
 const stateOf = (e: TradeLogEntry): AuditState =>
-  !e.closed ? "active" : e.status === "target3_hit" || e.status === "stopped_after_t1" ? "target" : e.status === "sl_hit" ? "stop" : "other";
+  !e.closed ? "active" : outcomeUnknown(e) ? "incomplete" : e.status === "target3_hit" || e.status === "stopped_after_t1" ? "target" : e.status === "sl_hit" ? "stop" : "other";
 
 function tfOf(key: string): string {
   const last = key.split("-").pop() ?? "";
@@ -83,8 +85,9 @@ export function collectCalls(archived: ArchivedEntry[], logs: Record<string, Tra
         closedAt: e.closedAt,
         state,
         // Ai Happy calls closed with no real exit price are left out of the scores (reality audit fix 7);
-        // other pages keep their own booking.
-        netRs: state === "active" || (key.startsWith("HAPPY-") && !isPricedExit(e)) ? null : rupeesFor(e, sym) - EST_COST_RS[sym],
+        // other pages keep their own booking. A call of any page closed with an unknown result (data_unknown: an
+        // excluded candle minute in its life) has no result at all: left out, never booked at breakeven.
+        netRs: state === "active" || outcomeUnknown(e) || (key.startsWith("HAPPY-") && !isPricedExit(e)) ? null : rupeesFor(e, sym) - EST_COST_RS[sym],
         archived: a,
       });
     }
@@ -101,6 +104,8 @@ export interface AuditStats {
   closed: number;
   /** Closed with no real exit price (Ai Happy only): not scored. */
   unknown: number;
+  /** Of those, closed with an unknown result (data_unknown): not scored on any page. */
+  incomplete: number;
   wins: number;
   /** Wins out of closed calls, % (null with nothing closed). */
   winPct: number | null;
@@ -133,6 +138,7 @@ export function statsOf(calls: AuditCall[]): AuditStats {
     other: calls.filter((c) => c.state === "other").length,
     closed: closed.length,
     unknown: calls.filter((c) => c.state !== "active" && c.netRs === null).length,
+    incomplete: calls.filter((c) => c.state === "incomplete").length,
     wins: wins.length,
     winPct: closed.length ? Math.round((wins.length / closed.length) * 100) : null,
     netRs: Math.round(net),

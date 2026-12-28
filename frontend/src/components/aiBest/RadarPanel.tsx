@@ -17,6 +17,7 @@ import { AI_BEST_RADAR_FACTS } from "../../utils/aiBestRadar/factsRadar";
 import { checkIcon, clock, px } from "./look";
 import { RadarRow } from "./RadarRow";
 import { HEADLINE_LOOK, STATUS_LOOK } from "./radarLook";
+import { EXCLUDED_ROWS_LABEL } from "../../utils/aiBestV2/reliability";
 
 const NEW_ID = "ID in a moment";
 const TREND: Record<string, string> = { up: "⬆️ up", down: "⬇️ down", range: "↔️ range", unknown: "—" };
@@ -144,7 +145,7 @@ export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecyc
           <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-800">detection only — you decide</span>
           <span className="ml-auto text-[10.5px] font-bold text-slate-500">{v.status === "LIVE" ? `${n("CONFIRMED")} confirmed · ${n("DEVELOPING")} developing · ${n("EARLY")} early` : v.status}</span>
         </div>
-        {v.status !== "LIVE" && <p className="mt-2 rounded-2xl bg-white px-3 py-2 text-[12px] font-bold text-slate-600">{v.status === "MCX CLOSED" ? "MCX closed — the radar scans live 1-, 3-, 5- and 15-minute candles only." : "DATA UNAVAILABLE — no fresh MCX candles, so nothing is scanned."}</p>}
+        {v.status !== "LIVE" && <p className="mt-2 rounded-2xl bg-white px-3 py-2 text-[12px] font-bold text-slate-600">{v.status === "MCX CLOSED" ? "MCX closed — the radar scans live 1-, 3-, 5- and 15-minute candles only." : v.status === "DATA INCOMPLETE" ? (v.rel.find((r) => r.label === EXCLUDED_ROWS_LABEL)?.detail ?? "DATA INCOMPLETE") : "DATA UNAVAILABLE — no fresh MCX candles, so nothing is scanned."}</p>}
         {pending && (
           <p className="mt-2 rounded-2xl bg-sky-50 px-3 py-2 text-[11px] font-bold text-sky-900">
             ⏳ {b ? `Rebuilding today's radar from the 09:00 open, so IDs and outcomes match an unbroken session — checked up to ${clock(b.at)} of ${clock(b.upTo)} IST (${Math.max(0, Math.min(100, Math.round(((b.at - b.open) / Math.max(1, b.upTo - b.open)) * 100)))}%).` : "Waiting for the first tracking pass."} Current detections are shown without IDs or outcomes until then.

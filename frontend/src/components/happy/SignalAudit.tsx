@@ -17,6 +17,7 @@ const TONE: Record<SignalRow["outcome"], string> = {
   "T3 HIT": "bg-emerald-100 text-emerald-700",
   "DAY END": "bg-amber-100 text-amber-800",
   "CLOSED BY HAND": "bg-slate-100 text-slate-600",
+  "DATA INCOMPLETE": "bg-amber-50 text-amber-800 ring-1 ring-amber-300",
 };
 
 function Side({ k, s }: { k: string; s: SideScore }) {

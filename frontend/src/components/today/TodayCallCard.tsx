@@ -24,6 +24,7 @@ const STATUS: Record<TradeLogEntry["status"], { t: string; bg: string; fg: strin
   target3_hit: { t: "ALL TARGETS ✓", bg: "#D1FAE5", fg: "#065F46" },
   closed_manual: { t: "CLOSED", bg: "#F1F5F9", fg: "#475569" },
   closed_eod: { t: "DAY END", bg: "#E0E7FF", fg: "#3730A3" },
+  data_unknown: { t: "DATA INCOMPLETE — NOT COUNTED", bg: "#FEF3C7", fg: "#92400E" },
 };
 const when = (ms: number) => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 

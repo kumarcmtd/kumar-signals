@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { gateReply } from "../utils/candleQuality";
 import { api } from "./client";
 import { useAppStore } from "../store/appStore";
 import { refetchIntervalFor, queryFailed, PAUSED_RETRY_MS } from "../config/livePages";
@@ -77,12 +78,18 @@ export function useScan(symbol: InstrumentSymbol, tf: string, enabled: boolean) 
   });
 }
 
-export function useCandles(symbol: InstrumentSymbol, tf: string) {
+// Excluded Upstox rows (src/candleRows.ts): by default a reply whose newest bars carry a mark reaches the page as
+// {error: "DATA INCOMPLETE ..."} -- the reply the server already sends when it has no candles -- so every page and
+// panel takes the path it takes every morning before 09:00 (utils/candleQuality.ts). Only a consumer with its own
+// rule for the marks asks for them (`marked`): AI-Happy's 5-minute bars, AI-BEST, and the charts (which name the
+// excluded minutes). `select` runs per consumer, so one fetch serves both kinds.
+export function useCandles(symbol: InstrumentSymbol, tf: string, opts: { marked?: boolean } = {}) {
   return useQuery({
     queryKey: ["candles", symbol, tf],
     queryFn: () => api.candles(symbol, tf),
     staleTime: 10_000,
     refetchInterval: usePollInterval(tf === "1D" ? 60_000 : 15_000),
+    select: opts.marked ? undefined : gateReply(tf),
   });
 }
 
@@ -96,6 +103,7 @@ export function useDepthContextCandles(symbol: InstrumentSymbol) {
   return useQuery({
     queryKey: ["candles-depth-context", symbol],
     queryFn: () => api.candles(symbol, "15"),
+    select: gateReply("15"),
     staleTime: 55_000,
     refetchInterval: usePollInterval(60_000),
   });
@@ -326,6 +334,10 @@ export function usePullback(symbol: InstrumentSymbol) {
 
 // The Backtest Lab's candle history. Frozen data -- it only changes when a new
 // session completes -- so it is fetched once and never polled.
+// NOT withheld for excluded Upstox rows: this history ends at the previous close, and no consumer takes a live
+// signal from its newest bars -- those that combine it with the 5-minute bars use it only before those begin (20
+// days back, utils/strategy/live.ts finishedBars), the rest measure statistics over 90 days. Its marks are shown
+// by the page-wide banner (components/DataQualityBanner.tsx), never silently. AI-BEST reads them (reliability.ts).
 export function useHistory30m(symbol: InstrumentSymbol, enabled: boolean) {
   return useQuery({
     queryKey: ["history-30m", symbol],
@@ -336,10 +348,11 @@ export function useHistory30m(symbol: InstrumentSymbol, enabled: boolean) {
   });
 }
 
-export function useHistory5m(symbol: InstrumentSymbol) {
+export function useHistory5m(symbol: InstrumentSymbol, opts: { marked?: boolean } = {}) {
   return useQuery({
     queryKey: ["history-5m", symbol],
     queryFn: () => api.history5m(symbol),
+    select: opts.marked ? undefined : gateReply(5),
     staleTime: 30 * 60_000,
     refetchInterval: false,
   });
@@ -409,6 +422,7 @@ export function useSessionCandles(symbol: InstrumentSymbol, live: boolean) {
   return useQuery({
     queryKey: ["candles", symbol, "15"],
     queryFn: () => api.candles(symbol, "15"),
+    select: gateReply("15"),
     staleTime: 50_000,
     refetchInterval: live ? 60_000 : false,
   });

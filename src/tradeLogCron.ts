@@ -73,7 +73,8 @@ async function advanceOpenTradesForSymbol(
     if (fut5 !== undefined) return fut5;
     try {
       const fut = await getNearestFuture(token, symbol);
-      const c = fut ? await getCandlesForTF(env, token, fut, "5") : null;
+      // WITH the excluded-row marks: trackFuturesCall closes a call whose life reaches an excluded minute as unknown.
+      const c = fut ? await getCandlesForTF(env, token, fut, "5", { marked: true }) : null;
       fut5 = c && !("error" in c) ? c : null;
     } catch {
       fut5 = null;

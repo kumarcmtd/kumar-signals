@@ -15,6 +15,7 @@ import { chartTime } from "../components/aichart/chartStyle";
 import type { StarMark, ZoneBox } from "../components/aichart/primitives";
 import { CallDetail, CallList, Legend, LevelChips, MarksTable, StarBadge, type ScorePeriod } from "../components/aichart/ChartPanels";
 import type { Candle } from "../types";
+import { ExcludedRowsNote } from "../components/ExcludedRowsNote";
 
 // Ai-Chart: one big chart that answers "where is the price, what holds it,
 // and who called what" -- strong support (thick green), weak support (yellow),
@@ -76,8 +77,9 @@ export function AiChartPage() {
   useEffect(() => save("aichart.past", past), [past]);
   useEffect(() => save("aichart.period", period), [period]);
 
-  const live = useCandles(sym, "5");
-  const hist5 = useHistory5m(sym);
+  // Drawn from the marked candles (a chart, no call): excluded minutes are named under it (ExcludedRowsNote).
+  const live = useCandles(sym, "5", { marked: true });
+  const hist5 = useHistory5m(sym, { marked: true });
   const h30 = useHistory30m(sym, true);
   const tradeLogs = useAppStore((s) => s.tradeLogs);
 
@@ -228,6 +230,9 @@ export function AiChartPage() {
           ) : (
             <p className="text-[12px] text-slate-500 p-6 text-center">{live.isLoading || hist5.isLoading ? "Loading candles…" : "No candles yet — log in to Upstox for the day so the chart can load."}</p>
           )}
+        </div>
+        <div className="px-1">
+          <ExcludedRowsNote candles={c5} tf={5} />
         </div>
         {full && pick && (
           <div className="absolute bottom-3 left-3 max-w-[60%]">

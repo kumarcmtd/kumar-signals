@@ -5,6 +5,7 @@ import { type Direction, type Env, r2, type Symbol } from "./env";
 import { black76Greeks, computeMaxPain, type Greeks, impliedVolatility, RISK_FREE_RATE, yearsToExpiry } from "./greeks";
 import { analyzeChain, nearestStrikes, resolveOptionChainAcrossFutures } from "./optionChain";
 import { getHistoricalCandles, getNearestFuture, mainContractError } from "./upstox";
+import { gateBars } from "../frontend/src/utils/candleQuality";
 
 interface OptionLegAnalytics {
   ltp: number | null;
@@ -71,7 +72,10 @@ async function computeOptionsAnalyticsUncached(env: Env, token: string, symbol: 
   if (!fut) return { error: mainContractError(symbol) };
 
   const candles = await getHistoricalCandles(env, token, fut.instrument_key);
-  const spot = candles && candles.length ? candles[candles.length - 1].close : null;
+  // The newest daily close centres the strike window and prices the Greeks. When the newest daily rows were sent
+  // malformed and excluded, the close before them is NOT used in their place: the chain's own underlying price is
+  // (the existing fallback below).
+  const spot = candles && candles.length && !("error" in gateBars(candles, "1D")) ? candles[candles.length - 1].close : null;
 
   const { fut: optionFut, expiry: optionExpiry, chain, error, rateLimited } = await resolveOptionChainAcrossFutures(token, symbol, fut, spot, pinnedStrikes);
   const chainRes = { chain, error };

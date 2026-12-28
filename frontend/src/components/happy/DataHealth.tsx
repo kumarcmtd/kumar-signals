@@ -43,7 +43,8 @@ function Rows({ rows }: { rows: Row[] }) {
 }
 
 function useMarketRows(sym: HappySym, m: ValidatedMarket, now: number, open: boolean): Row[] {
-  const c5Q = useCandles(sym, "5");
+  // The same marked 5-minute bars as the decision, so the "Candles" row names an excluded row (not "not answering").
+  const c5Q = useCandles(sym, "5", { marked: true });
   const h30Q = useHistory30m(sym, true);
   const oQ = useOptionsAnalytics(sym);
   const c5 = c5Q.data?.candles;

@@ -12,7 +12,7 @@ import { useCandles, useHistory30m, useNewsFeed, useOptionsAnalytics } from "../
 import { useAiBest as useBestStore } from "../../store/aiBestStore";
 import { bestEngine, type BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
-import { resolveSignal, signalOf, type BestSignal } from "../../utils/aiBest/history";
+import { excludedSpans, resolveSignal, signalOf, type BestSignal } from "../../utils/aiBest/history";
 import type { BestSym } from "../../utils/aiBest/kit";
 import { TICK_SIZE } from "../../utils/strategy/costs";
 import type { Bar } from "../../utils/strategy/series";
@@ -46,7 +46,8 @@ export interface BestMarket {
 
 export function useBestMarket(sym: BestSym, now: number): BestMarket {
   const bars = useBestBars(sym);
-  const c5 = useCandles(sym, "5");
+  // With the excluded-row marks: AI-BEST applies its own, stricter rule (aiBestV2/reliability.ts bestDataQuality).
+  const c5 = useCandles(sym, "5", { marked: true });
   const h30 = useHistory30m(sym, true);
   const chain = useOptionsAnalytics(sym);
   const news = useNewsFeed();
@@ -105,6 +106,8 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
     [sym, bars.data, m1At, c5Raw, c5At, h30.data, newsArticles, wx.data],
   );
   const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
+  // Minutes the server excluded (malformed Upstox rows): an open paper signal that passes one becomes "unknown".
+  const excluded = useMemo(() => excludedSpans(bars.data?.candles), [bars.data]);
   // Record a new signal once (existing engine: TRIGGERED; V2: executable); replay the open ones of this market on
   // the finished 1-minute candles, each with its own rules.
   useEffect(() => {
@@ -118,10 +121,10 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
     if (fresh && sig2 && !signals.some((s) => s.id === sig2.id)) updates.push(sig2);
     for (const s of signals) {
       if (s.sym !== sym || s.status !== "open") continue;
-      const r = s.v2 ? resolveV2(s, bars1, now) : resolveSignal(s, bars1, now);
+      const r = s.v2 ? resolveV2(s, bars1, now, excluded) : resolveSignal(s, bars1, now, excluded);
       if (r.status !== "open") updates.push(r);
     }
     if (updates.length) upsert(updates);
-  }, [view, v2, bars1, signals, upsert, sym, costs, now]);
+  }, [view, v2, bars1, excluded, signals, upsert, sym, costs, now]);
   return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, lots: lots.data?.lots ?? null };
 }

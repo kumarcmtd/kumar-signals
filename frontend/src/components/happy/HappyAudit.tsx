@@ -79,6 +79,7 @@ function Live({ calls, since, ledgerOk, now }: { calls: AuditCall[]; since: numb
         <Tile k="Net ₹" v={signedRs(s.netRs)} tone={s.netRs >= 0 ? "text-emerald-600" : "text-rose-600"} />
         <Tile k="Losses in a row" v={s.maxLossStreak} />
       </div>
+      {s.incomplete > 0 && <p className="text-[11px] font-bold text-amber-800">{`${s.incomplete} call${s.incomplete === 1 ? "" : "s"} closed as DATA INCOMPLETE: an Upstox candle row inside the call's life was excluded, so the result is unknown. Not counted above as a win, a loss or a day-end close.`}</p>}
       {s.closed > 0 && <p className="text-[11px] text-slate-600">{`Average win ${s.avgWin === null ? "—" : signedRs(s.avgWin)} · average loss ${s.avgLoss === null ? "—" : signedRs(s.avgLoss)} · worst call ${s.worstRs === null ? "—" : signedRs(s.worstRs)}`}</p>}
       <Table title="By page (strategy)" rows={breakdown(list, (c) => c.page)} />
       <Table title="By timeframe" rows={breakdown(list, (c) => (c.tf === "—" ? "page's own" : c.tf))} />

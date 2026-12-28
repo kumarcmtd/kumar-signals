@@ -13,6 +13,7 @@ import type { EngineId, OppId } from "../aiBestV2/kit";
 import { istDay } from "./levels";
 import type { DayState } from "./risk";
 import { netRs } from "./target";
+import type { Candle } from "../../types";
 
 export type SignalStatus = "open" | "target" | "stop" | "time" | "breakeven" | "unknown";
 export interface BestSignal {
@@ -94,8 +95,19 @@ export function signalOf(v: BestView, validated: boolean, costs: CostModel, slip
   };
 }
 
+/** Minutes the server excluded as malformed Upstox rows (from the candles' marks): a signal whose open life passes
+ *  one before any exit could have been stopped or filled there, so its outcome is "unknown" -- never guessed. */
+export interface ExcludedSpan {
+  first: number;
+  last: number;
+}
+/** The excluded spans of a candle list (Candle.rowCheck). */
+export const excludedSpans = (c: readonly Candle[] | undefined): ExcludedSpan[] => (c ?? []).flatMap((x) => (x.rowCheck ? [{ first: x.rowCheck.first, last: x.rowCheck.last }] : []));
+/** True when bar `t` comes after an excluded minute inside the signal's open life (from `at`). */
+export const passedExcluded = (spans: readonly ExcludedSpan[], at: number, t: number) => spans.some((g) => g.last >= at && t > Math.max(g.first, at));
+
 /** Replays an open signal over 1-minute futures candles (started at or after its trigger). */
-export function resolveSignal(s: BestSignal, bars1: Bar[], now: number): BestSignal {
+export function resolveSignal(s: BestSignal, bars1: Bar[], now: number, excluded: readonly ExcludedSpan[] = []): BestSignal {
   if (s.status !== "open") return s;
   const d = s.side === "CE" ? 1 : -1;
   const price = (F: number, at: number) => {
@@ -107,6 +119,7 @@ export function resolveSignal(s: BestSignal, bars1: Bar[], now: number): BestSig
   for (const b of bars1) {
     if (b.t < s.at) continue;
     seen = true;
+    if (passedExcluded(excluded, s.at, b.t)) return { ...s, status: "unknown" };
     const end = b.t + 60_000;
     if (d * ((d === 1 ? b.l : b.h) - s.futStop) <= 0) return { ...s, status: "stop", exitAt: end, exitFut: s.futStop, pnlRs: -s.maxLossRs };
     if (d * ((d === 1 ? b.h : b.l) - s.futTarget) >= 0) return { ...s, status: "target", exitAt: end, exitFut: s.futTarget, pnlRs: s.netTargetRs };

@@ -5,6 +5,7 @@ import { expiryStillLive } from "../frontend/src/utils/mcxSession";
 import { resampleCandles } from "../frontend/src/utils/candleResample";
 import { cachePut, type Candle, type Env, type FutureInfo, UPSTOX_HIST_URL, UPSTOX_INTRADAY_URL, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
 import { markIntradayTime } from "./intradayTime";
+import { markRemovedRows, parseCandleRows, periodOf, removedRows, tagRemoved, type RemovedRow } from "./candleRows";
 
 // ---- Futures contract list ----
 // The nearest future was being looked up on EVERY request -- candles, options,
@@ -243,17 +244,9 @@ async function fetchHistoricalCandles(token: string, instrumentKey: string): Pro
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
   const json: any = await upstoxJson(res, "price history");
   if (json.status !== "success" || !json.data || !json.data.candles) return null;
-  const candles: Candle[] = json.data.candles.map((c: any[]) => ({
-    date: c[0],
-    open: c[1],
-    high: c[2],
-    low: c[3],
-    close: c[4],
-    volume: c[5] ?? 0,
-    oi: c[6] ?? 0,
-  }));
+  const { candles, removed } = parseCandleRows(json.data.candles, `daily price history ${instrumentKey}`);
   sortByTime(candles);
-  return candles;
+  return markRemovedRows(candles, removed, periodOf.day);
 }
 
 // Every timeframe on a page (15m, 30m, 60m, 240m) is built by RESAMPLING the
@@ -287,7 +280,10 @@ async function readSharedIntraday(instrumentKey: string): Promise<{ at: number; 
   if (!sharedKv) return null;
   try {
     const raw = await sharedKv.get(intradayKey(instrumentKey));
-    return raw ? (JSON.parse(raw) as { at: number; candles: Candle[] }) : null;
+    if (!raw) return null;
+    // `removed` is present only when the row check removed rows from that copy (older copies never have it).
+    const v = JSON.parse(raw) as { at: number; candles: Candle[]; removed?: RemovedRow[] };
+    return { at: v.at, candles: tagRemoved(v.candles, v.removed) };
   } catch {
     return null;
   }
@@ -302,7 +298,8 @@ async function fetchIntradayShared(token: string, instrumentKey: string): Promis
     const sentAt = Date.now();
     const fresh = await fetchIntradayCandles(token, instrumentKey);
     if (fresh && fresh.length && sharedKv) {
-      await cachePut(sharedKv, intradayKey(instrumentKey), JSON.stringify({ at: Date.now(), candles: fresh }), { expirationTtl: 3600 });
+      const removed = removedRows(fresh);
+      await cachePut(sharedKv, intradayKey(instrumentKey), JSON.stringify({ at: Date.now(), candles: fresh, ...(removed.length ? { removed } : {}) }), { expirationTtl: 3600 });
     }
     if (fresh) return markIntradayTime(fresh, sentAt);
   } catch (e) {
@@ -332,17 +329,9 @@ async function fetchIntradayCandles(token: string, instrumentKey: string): Promi
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
   const json: any = await upstoxJson(res, "price history");
   if (json.status !== "success" || !json.data || !json.data.candles) return null;
-  const candles: Candle[] = json.data.candles.map((c: any[]) => ({
-    date: c[0],
-    open: c[1],
-    high: c[2],
-    low: c[3],
-    close: c[4],
-    volume: c[5] ?? 0,
-    oi: c[6] ?? 0,
-  }));
+  const { candles, removed } = parseCandleRows(json.data.candles, `1-minute intraday ${instrumentKey}`);
   sortByTime(candles);
-  return candles;
+  return tagRemoved(candles, removed);
 }
 
 const HIST_INTRADAY_CACHE_TTL_SECONDS = 4 * 60 * 60;
@@ -374,17 +363,9 @@ async function fetchPriorMinutes(token: string, instrumentKey: string, toStr: st
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
   const json: any = await upstoxJson(res, "prior-day price history");
   if (json.status !== "success" || !json.data || !json.data.candles) return [];
-  const candles: Candle[] = json.data.candles.map((c: any[]) => ({
-    date: c[0],
-    open: c[1],
-    high: c[2],
-    low: c[3],
-    close: c[4],
-    volume: c[5] ?? 0,
-    oi: c[6] ?? 0,
-  }));
+  const { candles, removed } = parseCandleRows(json.data.candles, `prior-day 1-minute history ${instrumentKey}`);
   sortByTime(candles);
-  return candles;
+  return tagRemoved(candles, removed);
 }
 
 /**
@@ -419,7 +400,7 @@ export async function getPriorDayBars(env: Env, token: string, instrumentKey: st
     const minutes = await fetchPriorMinutes(token, instrumentKey, toStr, fmt(from));
     if (!minutes.length) return null;
     const bars: Record<string, Candle[]> = {};
-    for (const tf of PREBUCKETED_TFS) bars[tf] = resampleCandles(minutes, tf);
+    for (const tf of PREBUCKETED_TFS) bars[tf] = markRemovedRows(resampleCandles(minutes, tf), removedRows(minutes), periodOf.minutes(tf));
     priorBarsMem.set(cacheKey, { at: Date.now(), bars });
     await cachePut(env.COMMODITY_KV, cacheKey, JSON.stringify(bars), { expirationTtl: HIST_INTRADAY_CACHE_TTL_SECONDS });
     return bars[tfMinutes] ?? null;

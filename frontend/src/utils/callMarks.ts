@@ -3,7 +3,7 @@
 // of the candle that had just finished -- calls fire on finished candles).
 
 import type { Candle } from "../types";
-import type { TradeLogEntry } from "./tradeLogCore";
+import { outcomeUnknown, type TradeLogEntry } from "./tradeLogCore";
 import { engineForKey, MIN_SAMPLE, rupeesFor, symbolForKey } from "./aiEdgeEngine";
 import { verifiedEntryIds } from "./dedupeTradeLog";
 import { EST_COST_RS, outcomeOf, PAGE_KEY_FILTER } from "./pageReport";
@@ -126,6 +126,7 @@ export function callMarks(logs: Record<string, TradeLogEntry[]>, sym: ChartSym, 
 export function callResult(m: CallMark, sym: ChartSym): { text: string; rs: number | null; tone: "win" | "loss" | "flat" | "open" } {
   const e = m.entry;
   if (!e.closed) return { text: "Running", rs: null, tone: "open" };
+  if (outcomeUnknown(e)) return { text: "Data incomplete — result unknown, not counted", rs: null, tone: "flat" };
   const rs = Math.round((exitPriceFor(e) - e.entry) * LOT[sym]);
   const what: Record<string, string> = {
     target3_hit: "Target 3 hit",
@@ -172,6 +173,8 @@ export function pageScores(logs: Record<string, TradeLogEntry[]>, sym: ChartSym,
         continue;
       }
       if (since !== null && (e.closedAt ?? e.openedAt) < since) continue;
+      // An unknown result (data_unknown) is not a closed call to score.
+      if (outcomeUnknown(e)) continue;
       s.closed++;
       s.netRs += rupeesFor(e, sym) - EST_COST_RS[sym];
       const o = outcomeOf(e);

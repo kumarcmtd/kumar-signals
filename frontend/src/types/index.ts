@@ -13,6 +13,22 @@ export interface Candle {
   close: number;
   volume?: number;
   oi?: number;
+  /** Present ONLY on a bar built without some Upstox rows the server excluded as malformed (src/candleRows.ts):
+   *  how many, of which kind, and the first / last excluded minute. Clean bars never carry it. */
+  rowCheck?: RowCheck;
+}
+
+/** Upstox rows the server excluded from a bar, by kind (never repaired, never filled in). */
+export interface RowCheck {
+  /** No readable time, or a price that is not a number. */
+  missing: number;
+  /** An impossible candle (high/low do not contain open/close), or a volume / OI that is not a count. */
+  invalid: number;
+  /** A minute sent more than once with DIFFERENT values: every copy excluded. */
+  repeated: number;
+  /** Earliest and latest excluded minute (epoch ms) marked on this bar. */
+  first: number;
+  last: number;
 }
 
 export interface MarketStatus {

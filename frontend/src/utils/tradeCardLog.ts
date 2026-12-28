@@ -7,12 +7,17 @@
 //   stop first    -> LOSS (if one candle touches both, it counts as a LOSS --
 //                    we cannot tell which came first, so assume the worse)
 //   neither by the MCX close -> closed at the last price ("day end")
+//   a candle minute of the call's life excluded by the server as a malformed
+//   Upstox row before any of these -> UNKNOWN, for good: the stop or the target
+//   could have been hit in the missing minute, so no result is guessed and the
+//   call is left out of every score (utils/candleQuality.ts)
 // Measured in futures points and in R (multiples of the risk taken), because
 // the option premium depends on the strike and the day; the ₹ shown on the
 // page is an ATM estimate and says so. Nothing here is guessed: every number
 // comes from the logged call and the finished candles after it.
 
 import type { Candle } from "../types";
+import { excludedSpans, firstExcludedFrom } from "./candleQuality";
 
 export interface CardCall {
   id: string;
@@ -25,7 +30,7 @@ export interface CardCall {
   t1: number;
   reason: string;
   closed: boolean;
-  result: "target" | "stop" | "day_end" | "time_exit" | null;
+  result: "target" | "stop" | "day_end" | "time_exit" | "unknown" | null;
   exit: number | null;
   closedAt: string | null;
   pnlPts: number | null; // in the call's favour, futures points
@@ -38,10 +43,13 @@ export interface CardCall {
   /** The ATM option at the moment of the call: entry premium and the premium
    *  estimated (delta) at the stop / targets -- for the live call card. */
   opt?: { strike: number; entry: number; stop: number | null; t1: number | null; t2: number | null; delta: number | null };
+  /** Result "unknown": the first minute of the call's life the server excluded (ISO). No exit, P&L or R is kept. */
+  unknownAt?: string;
 }
 
 export const LOG_CAP = 150;
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const FIVE_MS = 5 * 60_000;
 
 function finish(c: CardCall, result: CardCall["result"], exit: number, at: string): CardCall {
   const up = c.side === "CE";
@@ -50,13 +58,32 @@ function finish(c: CardCall, result: CardCall["result"], exit: number, at: strin
   return { ...c, closed: true, result, exit: r2(exit), closedAt: at, pnlPts: pnl, r: risk > 0 ? Math.round((pnl / risk) * 100) / 100 : null };
 }
 
-/** Walk the finished 5-minute candles after the entry; close the call on target, stop or day end. */
+/** Closed for good with no result: no exit, P&L or R. Closed at the end of the 5-minute period holding the minute. */
+const unknownAt = (c: CardCall, minute: number): CardCall => ({
+  ...c,
+  closed: true,
+  result: "unknown",
+  exit: null,
+  closedAt: new Date(Math.floor(minute / FIVE_MS) * FIVE_MS + FIVE_MS).toISOString(),
+  pnlPts: null,
+  r: null,
+  unknownAt: new Date(minute).toISOString(),
+});
+
+/** Walk the finished 5-minute candles after the entry; close the call on target, stop or day end -- or, when its
+ *  life reaches a minute the server excluded, as "unknown": candles that ended before that minute are complete and
+ *  used as usual; the candle holding it, every later candle and the day-end close are not. A closed call is returned
+ *  unchanged, so a result -- "unknown" included -- is never worked out again, even once the excluded minute has
+ *  left the 2-hour rule or a later reply no longer has it. */
 export function advanceCall(call: CardCall, closed5: Candle[], dayOver: boolean): CardCall {
   if (call.closed) return call;
   const up = call.side === "CE";
   const after = closed5.filter((c) => Date.parse(c.date) >= Date.parse(call.openedAt)).sort((a, b) => a.date.localeCompare(b.date));
+  // The first minute of the call's life the server excluded (a row whose time could not be read: from the entry).
+  const gap = firstExcludedFrom(excludedSpans(closed5), Date.parse(call.openedAt));
   let c = call;
   for (const k of after) {
+    if (gap !== null && Date.parse(k.date) + FIVE_MS > gap) return unknownAt(c, gap);
     const best = up ? k.high - c.entry : c.entry - k.low;
     if (best > c.bestPts) c = { ...c, bestPts: r2(best) };
     const end = new Date(Date.parse(k.date) + 5 * 60_000).toISOString();
@@ -67,6 +94,8 @@ export function advanceCall(call: CardCall, closed5: Candle[], dayOver: boolean)
     if (c.exitByIso && Date.parse(end) >= Date.parse(c.exitByIso)) return finish(c, "time_exit", k.close, end);
   }
   if (dayOver) {
+    // An excluded minute after the last complete candle: the end of the day is not known either.
+    if (gap !== null) return unknownAt(c, gap);
     const last = after[after.length - 1];
     return finish(c, "day_end", last ? last.close : c.entry, last ? new Date(Date.parse(last.date) + 5 * 60_000).toISOString() : c.openedAt);
   }
@@ -114,6 +143,8 @@ export interface CardStats {
   wins: number; // target hit, or a day-end exit in profit
   losses: number;
   open: number;
+  /** Closed as "unknown" (an excluded candle minute in its life): not counted in any of the scores above. */
+  unknown: number;
   winRate: number | null; // % of closed
   totalR: number;
   totalPts: number;
@@ -131,7 +162,8 @@ export function cardStats(log: CardCall[]): CardStats {
     closed: done.length,
     wins: wins.length,
     losses: losses.length,
-    open: log.length - done.length,
+    open: log.filter((c) => !c.closed).length,
+    unknown: log.filter((c) => c.result === "unknown").length,
     winRate: done.length ? Math.round((wins.length / done.length) * 100) : null,
     totalR: Math.round(done.reduce((a, c) => a + (c.r ?? 0), 0) * 100) / 100,
     totalPts: r2(done.reduce((a, c) => a + (c.pnlPts ?? 0), 0)),

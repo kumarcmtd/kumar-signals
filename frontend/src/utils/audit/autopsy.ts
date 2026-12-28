@@ -5,7 +5,7 @@
 // It explains; it never changes a validated setting (any change must pass the
 // 10-year audit first).
 
-import type { TradeLogEntry } from "../tradeLogCore";
+import { outcomeUnknown, type TradeLogEntry } from "../tradeLogCore";
 import { liveNetRs } from "../strategy/liveMonitor";
 
 type Sym = "CRUDEOIL" | "NATURALGAS";
@@ -36,7 +36,8 @@ const mins = (ms: number) => {
 };
 
 export function autopsyOf(e: TradeLogEntry, sym: Sym): Autopsy | null {
-  if (!e.closed) return null;
+  // Unknown result (an excluded candle minute in its life): nothing to dissect -- never a loss.
+  if (!e.closed || outcomeUnknown(e)) return null;
   const net = liveNetRs(e, sym);
   const closedAt = e.closedAt ?? e.openedAt;
   const held = closedAt - e.openedAt;

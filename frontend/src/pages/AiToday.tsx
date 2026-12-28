@@ -12,7 +12,8 @@ import { RefreshCw, Target } from "lucide-react";
 import { useTodayFocus, TODAY_TFS, tfRecord, readTodaySymbol, TODAY_SYMBOL_KEY, type FocusSym } from "../hooks/useTodayFocus";
 import { marketPicture } from "../utils/marketPicture";
 import type { TfCall } from "../utils/todayPick";
-import { PLAN, planVerdict, actionable } from "../utils/playbook";
+import { PLAN, planVerdict, actionable, type PlanVerdict } from "../utils/playbook";
+import { DATA_INCOMPLETE } from "../utils/candleQuality";
 import { TodayCallCard } from "../components/today/TodayCallCard";
 import { SessionClock } from "../components/trust/SessionClock";
 import { StrategyLab } from "../components/trust/StrategyLab";
@@ -66,7 +67,11 @@ function Focus({ sym, setSym }: { sym: FocusSym; setSym: (s: FocusSym) => void }
   // The trader's plan for this market decides; other timeframes are background.
   const plan = PLAN[sym];
   const reads = TODAY_TFS.map(({ tf }, i) => ({ tf, optSide: f.analyses[i].optSide, decision: f.analyses[i].decision }));
-  const verdict = planVerdict(sym, reads, calls.find((c) => c.tf === plan.lead)?.record);
+  // Daily candles withheld (excluded Upstox rows): nothing is scored, so there is no plan -- said as DATA INCOMPLETE,
+  // never as "0 of 3 agree".
+  const verdict: PlanVerdict = f.dataIncomplete
+    ? { trade: false, side: null, agree: 0, of: plan.tfs.length, headline: `${DATA_INCOMPLETE} — no plan`, detail: f.dataIncomplete }
+    : planVerdict(sym, reads, calls.find((c) => c.tf === plan.lead)?.record);
   const planCalls = plan.tfs.map((tf) => calls.find((c) => c.tf === tf)!).reverse();
   const otherCalls = calls.filter((c) => !plan.tfs.includes(c.tf));
   const [showOthers, setShowOthers] = useState(false);
@@ -125,7 +130,7 @@ function Focus({ sym, setSym }: { sym: FocusSym; setSym: (s: FocusSym) => void }
             </ul>
           </div>
         ) : (
-          <p className="relative mt-2 text-[12px] text-white/85">Daily history is loading…</p>
+          <p className="relative mt-2 text-[12px] text-white/85">{f.dataIncomplete ?? "Daily history is loading…"}</p>
         )}
         <p className="relative mt-2 text-[11px] font-bold text-white/85">
           Trade Card: {card.verdict.headline}

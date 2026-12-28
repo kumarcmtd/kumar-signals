@@ -164,7 +164,8 @@ export function PageTradeReport({ engine, logs, note, keyFilter }: { engine: Eng
         )}
         <p className="text-[9.5px] text-slate-400 leading-snug">
           {`Net = the real exit premium minus the entry (time decay is already inside that premium), less estimated direct costs of ₹${EST_COST_RS.CRUDEOIL} Crude / ₹${EST_COST_RS.NATURALGAS} NG per call (spread, brokerage, taxes)`}
-          {r.duplicatesSkipped ? `; ${r.duplicatesSkipped} duplicate cop${r.duplicatesSkipped === 1 ? "y" : "ies"} from a second device not counted` : ""}.
+          {r.duplicatesSkipped ? `; ${r.duplicatesSkipped} duplicate cop${r.duplicatesSkipped === 1 ? "y" : "ies"} from a second device not counted` : ""}
+          {r.unknownSkipped ? `; ${r.unknownSkipped} call${r.unknownSkipped === 1 ? "" : "s"} with an unknown result (an Upstox candle row inside the call's life was excluded) not counted` : ""}.
           {note ? ` ${note}` : ""}
         </p>
       </div>

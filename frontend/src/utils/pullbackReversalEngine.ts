@@ -34,6 +34,7 @@
 
 import type { Candle } from "../types";
 import { emaLast, rsi, macd, adx, atr, superTrend, vwap, pivotPoints } from "./indicators";
+import { PIVOT_WITHHELD, previousSessionDaily } from "./previousSession";
 import { readPricePressure, type PricePressureRead } from "./marketPressure";
 import { findSwingPoints } from "./priceAction";
 
@@ -331,7 +332,7 @@ export function readStructure(tf: TfKey, candles: Candle[] | undefined): TfStruc
 
 interface RawLevel { price: number; source: string }
 
-function collectLevels(input: PullbackInput): RawLevel[] {
+function collectLevels(input: PullbackInput, prevSession: Candle | null): RawLevel[] {
   const out: RawLevel[] = [];
   const push = (price: number | null | undefined, source: string) => {
     if (typeof price === "number" && Number.isFinite(price) && price > 0) out.push({ price, source });
@@ -355,10 +356,9 @@ function collectLevels(input: PullbackInput): RawLevel[] {
     push(st?.value ?? null, "SuperTrend");
   }
 
-  const daily = input.dailyCandles;
-  if (daily && daily.length >= 2) {
-    const prev = daily[daily.length - 2];
-    const p = pivotPoints(prev);
+  // The daily levels: the previous session's daily candle, found by the caller (null: none).
+  if (prevSession) {
+    const p = pivotPoints(prevSession);
     push(p.pivot, "Daily pivot");
     push(p.s1, "Daily S1");
     push(p.s2, "Daily S2");
@@ -688,7 +688,12 @@ export function evaluatePullbackReversal(input: PullbackInput): PullbackResult {
   const atrValue = reference.length >= MIN_BARS_PER_TF ? atr(reference) ?? 0 : 0;
 
   // 2. Zones.
-  const zones = buildZones(collectLevels(input), price, atrValue, config.zoneAtrTolerance)
+  // The daily levels come from the previous SESSION's daily candle (utils/previousSession.ts), judged from every
+  // timeframe's candles -- not daily[length - 2], which during a session is the session two back. The daily candles
+  // are of the same futures contract as the timeframes (src/profiles.ts reads all of them for one contract). None when
+  // the session cannot be told, and the warnings say so (PIVOT_WITHHELD).
+  const prevSession = previousSessionDaily(input.dailyCandles, TF_ORDER.flatMap((tf) => input.timeframes[tf] ?? []));
+  const zones = buildZones(collectLevels(input, prevSession), price, atrValue, config.zoneAtrTolerance)
     .map((z) => ({ ...z, state: classifyZoneState(z, reference, price) }));
   const supportZones = zones.filter((z) => z.kind === "support").sort((a, b) => b.mid - a.mid);
   const resistanceZones = zones.filter((z) => z.kind === "resistance").sort((a, b) => a.mid - b.mid);
@@ -866,6 +871,7 @@ export function evaluatePullbackReversal(input: PullbackInput): PullbackResult {
   if (conflictDetected) warnings.push("The chart and the news disagree. That is why this reads UNCERTAIN rather than being forced one way.");
   if (majorFundamentalShock) warnings.push("A major fundamental headline is in play, which can override normal technical behaviour.");
   if (price === null) warnings.push("No live price is available, so distances to the levels above cannot be measured.");
+  if (input.dailyCandles?.length && !prevSession) warnings.push(`${PIVOT_WITHHELD}, so no daily pivot levels are used.`);
 
   const stateLabel = state === "still_bullish" ? "STILL BULLISH" : state === "bearish" ? "BEARISH" : "UNCERTAIN";
   const stateDetail =

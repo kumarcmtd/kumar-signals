@@ -54,15 +54,28 @@ export function candleHealth(sym: Sym, c5: Candle[], now: number, marketOpen: bo
   const n = win.length;
   const all = { missing: 0, invalid: 0, duplicates: 0, gaps: 0 };
   const recent = { missing: 0, invalid: 0, duplicates: 0, gaps: 0 };
+  /** Upstox rows the server excluded (src/candleRows.ts) inside the last 2 hours, by the kind they count as. */
+  const removedRecent = { missing: 0, invalid: 0, duplicates: 0 };
+  /** Candles of the last 2 hours whose own high/low/close do not fit (the check as before). */
+  let ownInvalidRecent = 0;
+  /** The candles already counted, by kind, so a candle with a bad value of its own AND a mark is counted once. */
+  type Kind = "missing" | "invalid" | "duplicates";
+  const countedAll: Record<Kind, Set<Candle>> = { missing: new Set(), invalid: new Set(), duplicates: new Set() };
+  const countedRecent: Record<Kind, Set<Candle>> = { missing: new Set(), invalid: new Set(), duplicates: new Set() };
   let jumps = 0;
   const seen = new Set<number>();
   let prev: { t: number; close: number } | null = null;
+  // 1. Each finished candle's own values -- the check exactly as before.
   for (let k = 0; k < n; k++) {
     const c = win[k];
     const isRecent = k >= n - RECENT;
     const bump = (what: keyof typeof all, by = 1) => {
       all[what] += by;
       if (isRecent) recent[what] += by;
+      if (what !== "gaps") {
+        countedAll[what].add(c);
+        if (isRecent) countedRecent[what].add(c);
+      }
     };
     const t = Date.parse(c.date);
     const vals = [c.open, c.high, c.low, c.close];
@@ -71,7 +84,10 @@ export function candleHealth(sym: Sym, c5: Candle[], now: number, marketOpen: bo
       continue;
     }
     const tol = c.close * 1e-4;
-    if (c.high < c.low - tol || Math.max(c.open, c.close) > c.high + tol || Math.min(c.open, c.close) < c.low - tol) bump("invalid");
+    if (c.high < c.low - tol || Math.max(c.open, c.close) > c.high + tol || Math.min(c.open, c.close) < c.low - tol) {
+      bump("invalid");
+      if (isRecent) ownInvalidRecent++;
+    }
     if (seen.has(t)) {
       bump("duplicates");
       continue;
@@ -82,6 +98,43 @@ export function candleHealth(sym: Sym, c5: Candle[], now: number, marketOpen: bo
       if (Math.abs(c.close / prev.close - 1) > JUMP[sym]) jumps++;
     }
     prev = { t, close: c.close };
+  }
+  // 2. Rows the server excluded (src/candleRows.ts, Candle.rowCheck) count like the bad values they had, so a
+  //    malformed Upstox row still stops signals for 2 hours, as it did when it reached the candle itself. A mark is
+  //    placed by the MINUTES it covers, not by the candle that carries it: a 5-minute block whose rows were ALL
+  //    excluded has no candle of its own, and its mark rides on the next candle of the day -- which may still be
+  //    forming -- or on an earlier one. So every candle's mark is read, the forming candle's included, and a mark
+  //    whose newest excluded minute falls inside the last 2 hours stops signals at once. The last 2 hours start at
+  //    the oldest of the last 24 finished candles (all of them when there are fewer), as for the candles above.
+  const recentFrom = n >= RECENT ? Date.parse(win[n - RECENT].date) : -Infinity;
+  const windowFrom = n >= WINDOW ? Date.parse(win[0].date) : -Infinity;
+  const read = new Set<Candle>();
+  for (const c of c5) {
+    const rc = c.rowCheck;
+    if (!rc || read.has(c)) continue;
+    read.add(c);
+    // A mark whose minutes cannot be read is treated as the newest possible (in force), never as old.
+    const lastMin = typeof rc.last === "number" && Number.isFinite(rc.last) ? rc.last : Infinity;
+    if (lastMin < windowFrom) continue;
+    const isRecent = lastMin >= recentFrom;
+    const asCount = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+    const mark = (what: Kind, count: number) => {
+      if (!count) return;
+      if (!countedAll[what].has(c)) {
+        all[what]++;
+        countedAll[what].add(c);
+      }
+      if (isRecent) {
+        removedRecent[what] += count;
+        if (!countedRecent[what].has(c)) {
+          recent[what]++;
+          countedRecent[what].add(c);
+        }
+      }
+    };
+    mark("missing", asCount(rc.missing));
+    mark("invalid", asCount(rc.invalid));
+    mark("duplicates", asCount(rc.repeated));
   }
   const last = done[done.length - 1];
   const lastAt = last ? Date.parse(last.date) + FIVE : null;
@@ -98,9 +151,13 @@ export function candleHealth(sym: Sym, c5: Candle[], now: number, marketOpen: bo
   const warn = (text: string) => issues.push({ level: "warning", text });
   if (!last) crit("No finished candles");
   else if (!fresh) crit(`Last candle closed ${ageMin} min ago — the feed looks stale`);
-  if (recent.missing) bad(`${recent.missing} candle${recent.missing > 1 ? "s" : ""} with missing prices in the last 2 hours`);
-  if (recent.invalid) bad(`${recent.invalid} impossible candle${recent.invalid > 1 ? "s" : ""} (high/low/close don't fit) in the last 2 hours`);
-  if (recent.duplicates) bad(`${recent.duplicates} duplicate candle${recent.duplicates > 1 ? "s" : ""} in the last 2 hours`);
+  // Said inside the stop's own reason, so the page and happyCron both show it. "(high/low/close don't fit)" only for
+  // a candle that itself does not fit (as before); an excluded row is described by the server's note instead.
+  const removed = (k: keyof typeof removedRecent, what: (n: number) => string) => (removedRecent[k] ? ` (the server excluded ${what(removedRecent[k])})` : "");
+  const rows = (n: number) => `${n} Upstox row${n > 1 ? "s" : ""}`;
+  if (recent.missing) bad(`${recent.missing} candle${recent.missing > 1 ? "s" : ""} with missing prices in the last 2 hours${removed("missing", (n) => `${n} malformed Upstox row${n > 1 ? "s" : ""}`)}`);
+  if (recent.invalid) bad(`${recent.invalid} impossible candle${recent.invalid > 1 ? "s" : ""}${ownInvalidRecent ? " (high/low/close don't fit)" : ""} in the last 2 hours${removed("invalid", (n) => `${rows(n)} with prices that do not fit, or a volume / OI that is not a count`)}`);
+  if (recent.duplicates) bad(`${recent.duplicates} duplicate candle${recent.duplicates > 1 ? "s" : ""} in the last 2 hours${removed("duplicates", (n) => `${n} repeated Upstox row${n > 1 ? "s" : ""}`)}`);
   if (recent.gaps > MAX_RECENT_GAPS) bad(`${recent.gaps} candles missing in the last 2 hours`);
   const older = (what: keyof typeof all) => all[what] - recent[what];
   if (older("missing") + older("invalid") + older("duplicates") > 0) warn(`Earlier today/yesterday: ${older("missing")} missing, ${older("invalid")} impossible, ${older("duplicates")} duplicate candles`);

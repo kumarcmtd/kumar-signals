@@ -13,7 +13,7 @@ import { verifiedEntryIds } from "../dedupeTradeLog";
 import { isPricedExit } from "../strategy/liveMonitor";
 import { spreadPct } from "../strategy/quotes";
 
-export type Outcome = "ACTIVE" | "SL HIT" | "T1 → COST" | "T2 → T1 STOP" | "T3 HIT" | "DAY END" | "CLOSED BY HAND";
+export type Outcome = "ACTIVE" | "SL HIT" | "T1 → COST" | "T2 → T1 STOP" | "T3 HIT" | "DAY END" | "CLOSED BY HAND" | "DATA INCOMPLETE";
 type Sym = "CRUDEOIL" | "NATURALGAS";
 
 export interface SignalRow {
@@ -58,6 +58,8 @@ const OUTCOME: Record<TradeLogEntry["status"], Outcome> = {
   target3_hit: "T3 HIT",
   closed_eod: "DAY END",
   closed_manual: "CLOSED BY HAND",
+  // An excluded candle minute in the call's life: no result (not scored: no exit price, so netRs stays null).
+  data_unknown: "DATA INCOMPLETE",
 };
 
 const tfLabel = (m: number) => (m >= 60 ? `${m / 60}h` : `${m}m`);

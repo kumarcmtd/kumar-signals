@@ -65,6 +65,9 @@ export interface LiveInput {
   c30?: Candle[];
   /** The server's long daily history (one candle a session): the daily trend is read from it. Absent = the older 30-minute window. */
   daily?: Candle[];
+  /** Set when the daily history was withheld (DATA INCOMPLETE: Upstox rows excluded from its newest candles,
+   *  utils/candleQuality.ts): the daily trend gives no reading, and this is the reason given. */
+  dailyWithheld?: string | null;
   marketOpen: boolean;
   minutesToClose: number | null;
   event: { name: string; minutesAway: number | null; minutesSince: number | null } | null;
@@ -174,9 +177,10 @@ export function finishedBars(c5: Candle[], c30: Candle[] | undefined, tf: number
  * given (null bars + a reason when it is too short to read the tested trend); otherwise finished candles
  * from the 5- and 30-minute feeds.
  */
-export function higherBars(input: Pick<LiveInput, "c5" | "c30" | "daily" | "now">, tf: number): { bars: Bar[] | null; short: string | null } {
+export function higherBars(input: Pick<LiveInput, "c5" | "c30" | "daily" | "dailyWithheld" | "now">, tf: number): { bars: Bar[] | null; short: string | null } {
   const htf = HIGHER_TF[tf];
   if (htf !== 1440 || input.daily === undefined) return { bars: finishedBars(input.c5, input.c30, htf, input.now), short: null };
+  if (input.dailyWithheld) return { bars: null, short: `Daily trend: ${input.dailyWithheld}` };
   const days = dailyBarsFrom(input.daily, input.now) ?? [];
   return days.length >= MIN_DAILY_FOR_TREND ? { bars: days, short: null } : { bars: null, short: `Daily trend needs ${MIN_DAILY_FOR_TREND} daily candles of history — only ${days.length} available` };
 }

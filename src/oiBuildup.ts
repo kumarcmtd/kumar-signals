@@ -10,6 +10,8 @@
 import type { OiBuildupResponse, OiContractSnapshot } from "../frontend/src/utils/oiBuildup";
 import type { Candle, Env, FutureInfo, Symbol } from "./env";
 import { getHistoricalCandles, getIntradayCandles, getUpcomingFutures, mainContractError } from "./upstox";
+import { gateMinutes } from "./candleRows";
+import { gateBars } from "../frontend/src/utils/candleQuality";
 
 const oiOf = (c: Candle | undefined) => (c && c.oi > 0 ? c.oi : null);
 const HOUR_MS = 60 * 60 * 1000;
@@ -21,6 +23,9 @@ async function snapshot(env: Env, token: string, fut: FutureInfo): Promise<OiCon
   ]);
   const base = { tradingSymbol: fut.trading_symbol, expiry: fut.expiry.slice(0, 10) };
   const days = daily ?? [];
+  // Price, OI and the previous close come from the newest minute and the newest daily bars: never from a feed
+  // whose newest rows Upstox sent malformed (the card shows the reason instead).
+  for (const g of [today && today.length ? gateMinutes(today) : [], days.length ? gateBars(days, "1D") : []]) if ("error" in g) throw new Error(g.error);
 
   if (today && today.length) {
     const last = today[today.length - 1];

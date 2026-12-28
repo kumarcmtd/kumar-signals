@@ -32,6 +32,7 @@ const RESULT: Record<NonNullable<CardCall["result"]> | "open", { t: string; bg: 
   stop: { t: "STOP HIT ✗", bg: "#FFE4E6", fg: "#9F1239" },
   time_exit: { t: "TIME EXIT", bg: "#E0E7FF", fg: "#3730A3" },
   day_end: { t: "DAY END", bg: "#E0E7FF", fg: "#3730A3" },
+  unknown: { t: "DATA INCOMPLETE — NOT COUNTED", bg: "#FEF3C7", fg: "#92400E" },
 };
 
 /** Premium at a futures price, from the call's own delta. */
@@ -52,7 +53,8 @@ export function toLogEntry(c: CardCall): TradeLogEntry | null {
     targets: [o.t1, t2, t2],
     stop: o.stop,
     targetsHit: [c.result === "target", false, false],
-    status: !c.closed ? "running" : c.result === "stop" ? "sl_hit" : c.result === "target" ? "stopped_after_t1" : "closed_eod",
+    // An unknown result (an excluded candle minute in the call's life) stays unknown: never a day-end close at cost.
+    status: !c.closed ? "running" : c.result === "unknown" ? "data_unknown" : c.result === "stop" ? "sl_hit" : c.result === "target" ? "stopped_after_t1" : "closed_eod",
     closed: c.closed,
     openedAt: Date.parse(c.openedAt),
     closedAt: c.closedAt ? Date.parse(c.closedAt) : null,

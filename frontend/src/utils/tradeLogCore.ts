@@ -25,7 +25,17 @@ import { isTradingWeekday, istParts, mcxCloseInstant } from "./mcxSession";
 // two reasons: P&L deliberately books closed_manual at breakeven, which would
 // erase the real result of every trade the session ended on; and the label
 // "Closed Manually" would claim a person did something nobody did.
-export type TradeLogStatus = "running" | "sl_hit" | "stopped_breakeven" | "stopped_after_t1" | "target3_hit" | "closed_manual" | "closed_eod";
+//
+// data_unknown: a server-followed call (an Ai Happy futures paper call, or a
+// Trade Card call shown as a log line) whose life reached a candle minute the
+// server excluded as a malformed Upstox row before any exit
+// (utils/candleQuality.ts). Its result cannot be known: it is closed for good,
+// has no exit price, and is left out of EVERY score -- never booked at
+// breakeven, never a win or a loss (outcomeUnknown below).
+export type TradeLogStatus = "running" | "sl_hit" | "stopped_breakeven" | "stopped_after_t1" | "target3_hit" | "closed_manual" | "closed_eod" | "data_unknown";
+
+/** Closed with no knowable result (data_unknown): every score and P&L must skip it. */
+export const outcomeUnknown = (e: Pick<TradeLogEntry, "status">): boolean => e.status === "data_unknown";
 
 export interface TradeLogEntry {
   id: string;
@@ -127,6 +137,8 @@ export interface SignalMeta {
   quotes?: QuoteStats;
   /** When the futures exit rule fired (the close is at the first live premium after it). */
   exitRuleAt?: number;
+  /** Closed as data_unknown: the first minute of the call's life the server excluded (epoch ms). */
+  dataUnknownAt?: number;
   /** The write was confirmed after the signal's 15-minute life: recorded, never pushed as a fresh call. */
   late?: boolean;
 }
@@ -154,11 +166,12 @@ export function effectiveStopFor(entry: TradeLogEntry): number {
 }
 
 export function liveLtpFor(options: OptionsAnalytics | undefined, strike: number, optSide: "CE" | "PE"): number | null {
-  if (!options || options.error) return null;
-  const row = options.rows.find((r) => r.strike === strike);
+  // An HTTP 200 {error} reply, or one without readable rows, gives no premium (never a crash): the open entry then waits.
+  if (!options || options.error || !Array.isArray(options.rows)) return null;
+  const row = options.rows.find((r) => r && r.strike === strike);
   if (!row) return null;
   const leg = optSide === "CE" ? row.call : row.put;
-  return leg.ltp;
+  return leg && typeof leg.ltp === "number" && Number.isFinite(leg.ltp) ? leg.ltp : null;
 }
 
 function makeId(proj: ProjLike, now: number): string {

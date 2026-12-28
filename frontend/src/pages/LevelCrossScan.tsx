@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DATA_INCOMPLETE } from "../utils/candleQuality";
 import { Waypoints, TrendingUp, TrendingDown, Info, Eye, Target, ChevronDown, ChevronRight, CandlestickChart, X, ShieldCheck, Lock } from "lucide-react";
 import { useLevelCrossScanner } from "../hooks/useLevelCrossScanner";
 import { useCandles } from "../api/hooks";
@@ -522,8 +523,10 @@ export function LevelCrossScan() {
 
       {scanner.anyLiveDataUnavailable && (
         <div className="card p-4 text-center">
-          <p className="text-sm font-bold text-rose-500">Live data unavailable</p>
-          <p className="text-xs text-[var(--color-muted)] mt-1">Option chain unreachable for one or both markets -- no entry, target, or stop loss is fabricated while this is down.</p>
+          <p className="text-sm font-bold text-rose-500">{scanner.incompleteNote ? DATA_INCOMPLETE : "Live data unavailable"}</p>
+          <p className="text-xs text-[var(--color-muted)] mt-1">
+            {scanner.incompleteNote ? `${scanner.incompleteNote} No level-cross call, entry, target or stop loss is given for that market while this lasts.` : "Option chain unreachable for one or both markets -- no entry, target, or stop loss is fabricated while this is down."}
+          </p>
         </div>
       )}
 

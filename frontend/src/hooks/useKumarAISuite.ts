@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { useCandles, useOptionsAnalytics } from "../api/hooks";
+import { incompleteOf } from "../utils/candleQuality";
+import { CHAIN_UNAVAILABLE, contractMismatch, dailyUsable, liveChainOf } from "../utils/dailyUsable";
 import { computeIndicatorSnapshot } from "../utils/indicators";
 import { detectCandlePattern, analyzeStructure } from "../utils/priceAction";
 import { analyzeTimeframe, type TimeframeAnalysis } from "../utils/timeframeEngine";
@@ -83,26 +85,42 @@ export function useKumarAISuite(symbol: KumarAiTradableSymbol, journalWinRate: n
   const c240 = useCandles(symbol, "240");
   const c1D = useCandles(symbol, "1D");
   const optionsQ = useOptionsAnalytics(symbol);
-  const { data: options, error: optionsError } = optionsQ;
 
   const queries = [c5, c10, c15, c30, c60, c240];
+  // Each input stops only what depends on it (as in useTimeframeSuite):
+  //  * the DAILY candles (every timeframe reads the previous session's pivot from them) are used only when usable
+  //    (utils/dailyUsable.ts: the latest request succeeded -- the copy kept after a failed refresh is not used -- they
+  //    fit, they are for the same contract as the intraday candles and end on the right session). Otherwise NO
+  //    timeframe is scored, no call can open, and the page shows the DATA INCOMPLETE reason;
+  //  * a timeframe whose own candles are withheld, or are for another contract, is not scored; the others are;
+  //  * the OPTION CHAIN is used only while live (latest request succeeded, readable): without it a SELL / STRONG SELL
+  //    waits (its OI check cannot be done) and no premium is projected or tracked -- `options` below is that live
+  //    chain, so the page projects and tracks from it only.
+  const daily = dailyUsable(c1D, queries);
+  const { chain, issue: chainIssue } = liveChainOf(optionsQ);
+  const options = chain ?? undefined;
+  const dailyIncomplete = daily.reason;
+  const chainDown = chain === null && optionsQ.status !== "pending";
   const loading = queries.some((q) => q.isLoading);
-  const liveDataUnavailable = !!optionsError || !!options?.error;
+  const liveDataUnavailable = chainDown || dailyIncomplete !== null;
   const isFetching = queries.some((q) => q.isFetching) || optionsQ.isFetching;
   const dataUpdatedAt = Math.max(...queries.map((q) => q.dataUpdatedAt), optionsQ.dataUpdatedAt);
   const refetchAll = () => Promise.all([...queries.map((q) => q.refetch()), c1D.refetch(), optionsQ.refetch()]);
 
   const snapshots = useMemo<KumarAiTimeframeSnapshot[]>(() => {
     return KUMAR_AI_TIMEFRAMES.map(({ tf, label }, i) => {
-      const candles = queries[i].data?.candles ?? [];
-      const analysis = analyzeTimeframe({
+      const withheld = dailyIncomplete ?? incompleteOf(queries[i].data) ?? contractMismatch(queries[i].data, daily);
+      const candles = withheld ? [] : (queries[i].data?.candles ?? []);
+      const scoredAnalysis = analyzeTimeframe({
         tf,
         label,
         candles,
-        dailyCandles: c1D.data?.candles,
-        options: liveDataUnavailable ? undefined : options,
+        dailyCandles: daily.candles ?? undefined,
+        options,
+        chainUnavailable: chain === null,
         journalWinRate,
       });
+      const analysis = withheld ? { ...scoredAnalysis, insufficient: withheld } : scoredAnalysis;
 
       if (candles.length < 30) {
         return { tf, label, analysis, ...EMPTY_SNAPSHOT_FIELDS };
@@ -143,7 +161,7 @@ export function useKumarAISuite(symbol: KumarAiTradableSymbol, journalWinRate: n
       // eslint-disable-next-line react-hooks/exhaustive-deps
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, c5.data, c10.data, c15.data, c30.data, c60.data, c240.data, c1D.data, options, liveDataUnavailable, journalWinRate]);
+  }, [symbol, c5.data, c10.data, c15.data, c30.data, c60.data, c240.data, daily.candles, dailyIncomplete, chain, journalWinRate]);
 
-  return { snapshots, options, loading, liveDataUnavailable, errorMessage: options?.error, isFetching, dataUpdatedAt, refetchAll };
+  return { snapshots, options, loading, liveDataUnavailable, errorMessage: dailyIncomplete ?? (chainDown ? `${CHAIN_UNAVAILABLE} (${chainIssue})` : undefined), dataIncomplete: dailyIncomplete, isFetching, dataUpdatedAt, refetchAll };
 }

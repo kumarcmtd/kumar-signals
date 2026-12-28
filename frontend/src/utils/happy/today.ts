@@ -2,7 +2,7 @@
 // (counted like every page's report: won = T2 / T3, stopped = stop before T1)
 // and the rupees per lot of the ones that closed.
 
-import type { TradeLogEntry } from "../tradeLogCore";
+import { outcomeUnknown, type TradeLogEntry } from "../tradeLogCore";
 import { rupeesFor } from "../aiEdgeEngine";
 import { verifiedEntryIds } from "../dedupeTradeLog";
 import { outcomeOf } from "../pageReport";
@@ -34,6 +34,8 @@ export function happyDay(logs: Record<string, TradeLogEntry[]>, day: string): Ha
         out.running++;
         continue;
       }
+      // Listed, but an unknown result (data_unknown) adds nothing to the day's rupees.
+      if (outcomeUnknown(e)) continue;
       const o = outcomeOf(e);
       if (o === "won") out.won++;
       else if (o === "stopped") out.stopped++;

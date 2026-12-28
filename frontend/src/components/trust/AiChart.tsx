@@ -12,6 +12,7 @@ import { findFvgs, plannedPath, trendChannel, whereNow } from "../../utils/chart
 import { atr } from "../../utils/indicators";
 import { keyLevels, type KeyLevels } from "../../utils/checklist";
 import type { Candle } from "../../types";
+import { ExcludedRowsNote } from "../ExcludedRowsNote";
 
 export interface ChartPlan {
   side: "CE" | "PE";
@@ -208,7 +209,8 @@ function Chart({ candles, plan, levels }: { candles: Candle[]; plan: ChartPlan |
 
 export function AiChart({ symbol, plan, levels }: { symbol: "CRUDEOIL" | "NATURALGAS"; plan: ChartPlan | null; levels: KeyLevels | null }) {
   const [tf, setTf] = useState<"15" | "60">("15");
-  const q = useCandles(symbol, tf);
+  // Marked candles: withheld ones would make this fall back to the "Market closed — last session" history.
+  const q = useCandles(symbol, tf, { marked: true });
   const live = q.data && "candles" in q.data && q.data.candles.length >= 20 ? q.data.candles.slice(tf === "15" ? -96 : -72) : null;
   // Market shut (or the live feed not up yet): draw the last session from the
   // cached 90-day 30-minute history instead of an empty box.
@@ -228,6 +230,7 @@ export function AiChart({ symbol, plan, levels }: { symbol: "CRUDEOIL" | "NATURA
         ))}
       </div>
       {candles && candles.length >= 20 ? <Chart candles={candles} plan={plan} levels={levels} /> : <p className="text-[11px] text-slate-500 p-4 text-center">{q.isLoading || hist.isLoading ? "Loading candles…" : "No candles yet — the chart appears once MCX data is in (from 9:00 AM)."}</p>}
+      {!fromHistory && <ExcludedRowsNote candles={candles} tf={tf} />}
       <div className="flex flex-wrap gap-x-2 gap-y-0.5 px-1 mt-1.5 text-[9px] font-bold text-slate-600">
         <span className="text-emerald-700">■ BUY zone (CE side)</span>
         <span className="text-rose-700">■ SELL zone (PE side)</span>

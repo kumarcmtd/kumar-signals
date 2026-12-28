@@ -21,6 +21,7 @@ const RESULT: Record<NonNullable<CardCall["result"]> | "open", { label: string; 
   stop: { label: "STOP ✗", cls: "bg-rose-100 text-rose-700" },
   day_end: { label: "DAY END", cls: "bg-slate-100 text-slate-700" },
   time_exit: { label: "TIME EXIT", cls: "bg-slate-100 text-slate-700" },
+  unknown: { label: "DATA INCOMPLETE", cls: "bg-amber-50 text-amber-800" },
   open: { label: "RUNNING", cls: "bg-amber-100 text-amber-800" },
 };
 
@@ -35,7 +36,7 @@ function Market({ sym, log: all }: { sym: Sym; log: CardCall[] }) {
       <div className="flex items-center gap-2">
         <p className="text-[13px] font-black text-slate-800">{NAME[sym]}</p>
         <p className="ml-auto text-[11px] font-bold text-slate-500">
-          {s.calls} calls · {s.open} running
+          {s.calls} calls · {s.open} running{s.unknown ? ` · ${s.unknown} unknown (not counted)` : ""}
         </p>
       </div>
       {s.closed === 0 ? (

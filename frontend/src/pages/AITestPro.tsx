@@ -6,6 +6,7 @@ import { useAppStore } from "../store/appStore";
 import { useTimeframeSuite } from "../hooks/useTimeframeSuite";
 import { useTradeLog, liveLtpFor, effectiveStopFor } from "../hooks/useTradeLog";
 import { findEliteSignal } from "../utils/eliteSignal";
+import { readableChain } from "../utils/dailyUsable";
 import { computePortfolioSummary } from "../utils/portfolioStats";
 import { summarizeTradeLogsByDay, rankSignalsByWinRate } from "../utils/tradeLogStats";
 import { flattenClosedTrades, computePerformanceStats } from "../utils/tradeLogPnl";
@@ -20,6 +21,7 @@ import { Link } from "react-router-dom";
 import { decisionLabelWithScore } from "../utils/timeframeEngine";
 import type { TimeframeAnalysis, Decision6 } from "../utils/timeframeEngine";
 import type { OptionsAnalytics, Candle } from "../types";
+import { isIncomplete } from "../utils/candleQuality";
 
 type TradableSymbol = "CRUDEOIL" | "NATURALGAS";
 const SYMBOLS: TradableSymbol[] = ["CRUDEOIL", "NATURALGAS"];
@@ -54,13 +56,15 @@ interface PremiumProjection {
 }
 
 function projectPremium(analysis: TimeframeAnalysis, options: OptionsAnalytics | undefined): PremiumProjection | null {
-  if (!options || options.error || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) {
+  // Only a live, readable chain (utils/dailyUsable.ts): an {error} reply or malformed rows give no projection, never a crash.
+  const chain = readableChain(options);
+  if (!chain || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) {
     return null;
   }
-  const row = options.rows.find((r) => r.strike === options.atmStrike) ?? options.rows[Math.floor(options.rows.length / 2)];
+  const row = chain.rows.find((r) => r.strike === chain.atmStrike) ?? chain.rows[Math.floor(chain.rows.length / 2)];
   if (!row) return null;
   const leg = analysis.optSide === "CE" ? row.call : row.put;
-  if (leg.ltp === null || leg.ltp <= 0) return null;
+  if (typeof leg.ltp !== "number" || !Number.isFinite(leg.ltp) || leg.ltp <= 0) return null;
   const DELTA = 0.5;
   const favMove = Math.abs(analysis.underlyingTargets[0] - analysis.underlyingEntry);
   const riskMove = Math.abs(analysis.underlyingEntry - analysis.underlyingStop);
@@ -131,10 +135,21 @@ export function AITestPro() {
   const current = board[symbol];
   const { data: signal } = useSignal(symbol);
 
-  const crudeOilProjections = useMemo(() => crudeOil.analyses.map((a) => projectPremium(a, crudeOil.options)), [crudeOil.analyses, crudeOil.options]);
-  const naturalGasProjections = useMemo(() => naturalGas.analyses.map((a) => projectPremium(a, naturalGas.options)), [naturalGas.analyses, naturalGas.options]);
-  useTradeLog("CRUDEOIL", crudeOil.analyses, crudeOilProjections, crudeOil.options);
-  const tradeLogs = useTradeLog("NATURALGAS", naturalGas.analyses, naturalGasProjections, naturalGas.options);
+  // Premium projections, paper calls and the live premium of an open entry use only the LIVE chain -- the one every
+  // analysis was scored with (useTimeframeSuite liveOptions: the latest request succeeded and it can be read). React
+  // Query keeps the last good chain when a refresh fails; that copy is not live data, so it projects nothing, opens
+  // nothing and moves nothing. A timeframe whose own candles are withheld is stopped by its `insufficient` reason
+  // alone -- the other timeframes keep their projections.
+  const crudeOilProjections = useMemo(
+    () => crudeOil.analyses.map((a) => projectPremium(a, crudeOil.liveOptions)),
+    [crudeOil.analyses, crudeOil.liveOptions],
+  );
+  const naturalGasProjections = useMemo(
+    () => naturalGas.analyses.map((a) => projectPremium(a, naturalGas.liveOptions)),
+    [naturalGas.analyses, naturalGas.liveOptions],
+  );
+  useTradeLog("CRUDEOIL", crudeOil.analyses, crudeOilProjections, crudeOil.liveOptions);
+  const tradeLogs = useTradeLog("NATURALGAS", naturalGas.analyses, naturalGasProjections, naturalGas.liveOptions);
   const projections = symbol === "CRUDEOIL" ? crudeOilProjections : naturalGasProjections;
 
   // tradeLogs is the WHOLE shared store (every page's keys -- ELITE-*,
@@ -154,7 +169,7 @@ export function AITestPro() {
 
   const allEntries = useMemo(
     () =>
-      SYMBOLS.flatMap((sym) => board[sym].analyses.map((a, i) => ({ symbol: sym, analysis: a, options: board[sym].options, proj: (sym === "CRUDEOIL" ? crudeOilProjections : naturalGasProjections)[i] }))),
+      SYMBOLS.flatMap((sym) => board[sym].analyses.map((a, i) => ({ symbol: sym, analysis: a, options: board[sym].liveOptions, proj: (sym === "CRUDEOIL" ? crudeOilProjections : naturalGasProjections)[i] }))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [crudeOil.analyses, naturalGas.analyses, crudeOilProjections, naturalGasProjections]
   );
@@ -386,9 +401,14 @@ export function AITestPro() {
       {current.liveDataUnavailable && (
         <GlassCard>
           <p className="text-sm font-bold text-[#FFC107] flex items-center justify-center gap-1.5">
-            <AlertTriangle size={14} /> Live data unavailable
+            <AlertTriangle size={14} /> {isIncomplete(current.errorMessage) ? "Live data incomplete" : "Live data unavailable"}
           </p>
           <p className="text-xs text-[#9AA4B2] mt-1 text-center">{current.errorMessage ?? "Option chain unreachable"} — no Entry, Target, Stop Loss, or Probability is fabricated.</p>
+        </GlassCard>
+      )}
+      {current.dataNote && (
+        <GlassCard>
+          <p className="text-xs font-semibold text-[#FFC107] text-center">{current.dataNote}</p>
         </GlassCard>
       )}
 
@@ -496,18 +516,18 @@ export function AITestPro() {
       </GlassCard>
 
       {/* OPTIONS CHAIN SUMMARY */}
-      {current.options && !current.options.error && (
+      {current.liveOptions && (
         <GlassCard title="Options Chain Summary">
           <div className="grid grid-cols-2 gap-2">
-            <StatChip label="PCR" value={current.options.pcr !== null ? current.options.pcr.toFixed(2) : "—"} />
-            <StatChip label="Max Pain" value={current.options.maxPain !== null ? `₹${current.options.maxPain}` : "—"} />
-            <StatChip label="Support" value={current.options.support !== null ? `₹${current.options.support}` : "—"} />
-            <StatChip label="Resistance" value={current.options.resistance !== null ? `₹${current.options.resistance}` : "—"} />
-            <StatChip label="ATM Strike" value={current.options.atmStrike !== null ? `${current.options.atmStrike}` : "—"} />
+            <StatChip label="PCR" value={current.liveOptions.pcr !== null ? current.liveOptions.pcr.toFixed(2) : "—"} />
+            <StatChip label="Max Pain" value={current.liveOptions.maxPain !== null ? `₹${current.liveOptions.maxPain}` : "—"} />
+            <StatChip label="Support" value={current.liveOptions.support !== null ? `₹${current.liveOptions.support}` : "—"} />
+            <StatChip label="Resistance" value={current.liveOptions.resistance !== null ? `₹${current.liveOptions.resistance}` : "—"} />
+            <StatChip label="ATM Strike" value={current.liveOptions.atmStrike !== null ? `${current.liveOptions.atmStrike}` : "—"} />
             <StatChip
               label="Chain Bias"
-              value={current.options.bias === "bullish" ? "Bullish" : current.options.bias === "bearish" ? "Bearish" : "Neutral"}
-              color={current.options.bias === "bullish" ? "#00E676" : current.options.bias === "bearish" ? "#FF4D4F" : undefined}
+              value={current.liveOptions.bias === "bullish" ? "Bullish" : current.liveOptions.bias === "bearish" ? "Bearish" : "Neutral"}
+              color={current.liveOptions.bias === "bullish" ? "#00E676" : current.liveOptions.bias === "bearish" ? "#FF4D4F" : undefined}
             />
           </div>
           <p className="text-[9px] text-[#9AA4B2] mt-2">Call/Put writing and OI buildup need a snapshot of OI change over time, which isn't stored — omitted rather than guessed.</p>
@@ -549,7 +569,7 @@ export function AITestPro() {
                 />
                 <IndicatorRow label="Bollinger Mid" value={c15Snap.bollinger?.middle.toFixed(2)} />
                 <IndicatorRow label="Volume (last bar)" value={c15.data?.candles?.length ? String(c15.data.candles[c15.data.candles.length - 1].volume ?? 0) : undefined} />
-                <IndicatorRow label="Open Interest" value={current.options?.rows.find((r) => r.strike === current.options?.atmStrike)?.call.oi?.toLocaleString("en-IN")} />
+                <IndicatorRow label="Open Interest" value={current.liveOptions?.rows.find((r) => r.strike === current.liveOptions?.atmStrike)?.call?.oi?.toLocaleString("en-IN")} />
               </tbody>
             </table>
           </div>
@@ -565,7 +585,7 @@ export function AITestPro() {
           const log = tradeLogs[key] ?? [];
           const latest = log[log.length - 1];
           const open = latest && !latest.closed ? latest : undefined;
-          const liveLtp = open ? liveLtpFor(current.options, open.strike, open.optSide) : null;
+          const liveLtp = open ? liveLtpFor(current.liveOptions, open.strike, open.optSide) : null;
           const cardKey = `${key}-${latest?.id ?? "none"}`;
           const isExplainOpen = explainKey === cardKey;
           return (

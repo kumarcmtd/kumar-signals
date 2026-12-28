@@ -4,6 +4,8 @@
 // with its result, plus the long-range picture from daily candles.
 
 import { useMemo } from "react";
+import { incompleteOf } from "../utils/candleQuality";
+import { contractMismatch, dailyUsable, liveChainOf, readableChain } from "../utils/dailyUsable";
 import { useCandles, useOptionsAnalytics } from "../api/hooks";
 import { analyzeTimeframe, type TimeframeAnalysis } from "../utils/timeframeEngine";
 import { useTradeLog } from "./useTradeLog";
@@ -39,8 +41,10 @@ export interface Projection {
 
 /** The ATM option priced at the call's futures levels, by the leg's own delta (0.5 if missing). */
 export function projectCall(a: TimeframeAnalysis, options: OptionsAnalytics | undefined): Projection | null {
-  if (!options || options.error || !a.optSide || a.underlyingEntry === null || a.underlyingStop === null || !a.underlyingTargets) return null;
-  const row = options.rows.find((r) => r.strike === options.atmStrike) ?? options.rows[Math.floor(options.rows.length / 2)];
+  // Only a readable chain (utils/dailyUsable.ts): an {error} reply or malformed rows give no projection, never a crash.
+  const chain = readableChain(options);
+  if (!chain || !a.optSide || a.underlyingEntry === null || a.underlyingStop === null || !a.underlyingTargets) return null;
+  const row = chain.rows.find((r) => r.strike === chain.atmStrike) ?? chain.rows[Math.floor(chain.rows.length / 2)];
   if (!row) return null;
   const leg = a.optSide === "CE" ? row.call : row.put;
   if (leg.ltp === null || leg.ltp <= 0) return null;
@@ -66,14 +70,29 @@ export function useTodayFocus(sym: FocusSym) {
   const c240 = useCandles(sym, "240");
   const c1D = useCandles(sym, "1D");
   const optionsQ = useOptionsAnalytics(sym);
-  const options = optionsQ.data && !optionsQ.data.error ? optionsQ.data : undefined;
+  // The chain only while live (utils/dailyUsable.ts: latest request succeeded, readable): without it a SELL waits (its
+  // OI check cannot be done) and no premium is projected or tracked.
+  const { chain } = liveChainOf(optionsQ);
+  const options = chain ?? undefined;
   const qs = [c5, c10, c15, c60, c240];
-  const daily = c1D.data && "candles" in c1D.data ? c1D.data.candles : [];
+  // The DAILY candles -- every timeframe's previous-session pivot, and the page's daily picture -- only when usable
+  // (utils/dailyUsable.ts: the latest request succeeded -- the copy kept after a failed refresh is not used -- they fit,
+  // they are for the same contract as the intraday candles and end on the right session). Otherwise no timeframe is
+  // scored, no call can open, the daily picture is empty and the page shows the DATA INCOMPLETE reason. A timeframe
+  // whose own candles are withheld, or are for another contract, is not scored; the others are.
+  const dailyUse = dailyUsable(c1D, qs);
+  const daily = dailyUse.candles ?? [];
+  const dailyIncomplete = dailyUse.reason;
 
   const analyses = useMemo<TimeframeAnalysis[]>(
-    () => TODAY_TFS.map(({ tf, label }, i) => analyzeTimeframe({ tf, label, candles: qs[i].data?.candles ?? [], dailyCandles: daily, options })),
+    () =>
+      TODAY_TFS.map(({ tf, label }, i) => {
+        const withheld = dailyIncomplete ?? incompleteOf(qs[i].data) ?? contractMismatch(qs[i].data, dailyUse);
+        const a = analyzeTimeframe({ tf, label, candles: withheld ? [] : (qs[i].data?.candles ?? []), dailyCandles: daily, options, chainUnavailable: chain === null });
+        return withheld ? { ...a, insufficient: withheld } : a;
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [c5.data, c10.data, c15.data, c60.data, c240.data, c1D.data, options],
+    [c5.data, c10.data, c15.data, c60.data, c240.data, dailyUse.candles, dailyIncomplete, chain],
   );
   const projections = useMemo(() => analyses.map((a) => projectCall(a, options)), [analyses, options]);
   const logs = useTradeLog(sym, analyses, projections, options, `TODAY-${sym}`);
@@ -83,6 +102,8 @@ export function useTodayFocus(sym: FocusSym) {
     logs,
     options,
     daily,
+    /** The DATA INCOMPLETE reason while the daily candles are withheld (then nothing is scored), else null. */
+    dataIncomplete: dailyIncomplete,
     candles: { "5": c5.data?.candles ?? [], "10": c10.data?.candles ?? [], "15": c15.data?.candles ?? [], "60": c60.data?.candles ?? [], "240": c240.data?.candles ?? [] } as Record<string, import("../types").Candle[]>,
     loading: qs.some((q) => q.isLoading),
     refetch: () => Promise.all([...qs, c1D, optionsQ].map((q) => q.refetch())),

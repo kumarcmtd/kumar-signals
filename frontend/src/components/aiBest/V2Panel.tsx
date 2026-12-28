@@ -22,6 +22,7 @@ const STATUS_LOOK: Record<string, string> = {
   "NO OPPORTUNITY": "from-sky-400 via-cyan-400 to-teal-400 text-white",
   "MCX CLOSED": "from-slate-300 to-slate-400 text-slate-800",
   "DATA UNAVAILABLE": "from-slate-300 to-slate-400 text-slate-800",
+  "DATA INCOMPLETE": "from-rose-200 to-rose-300 text-rose-950",
 };
 const ENGINE_TINT: Record<EngineId, string> = { A: "from-orange-50 to-amber-50 ring-orange-200", B: "from-sky-50 to-indigo-50 ring-sky-200", C: "from-fuchsia-50 to-pink-50 ring-fuchsia-200" };
 

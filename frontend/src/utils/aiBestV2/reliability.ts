@@ -4,9 +4,52 @@
 //   - no more than one missing minute in the last 30 minutes of the session;
 //   - fresh 1-minute (3 min) and 5-minute (10 min) candles;
 //   - a fresh option chain (2 min) whose quotes are sane (bid <= ask, both present near the money).
+//   - no Upstox candle row excluded from today's or the previous session's 1-, 5- or 30-minute candles (see
+//     bestDataQuality below: stricter than the shared 2-hour rule, and it also stops the display -- radar.ts,
+//     engineV2.ts and the existing engine show DATA INCOMPLETE instead of any opportunity or plan).
 // Non-critical, shown: lot size from the exchange list, weather snapshot age, news timestamps, API errors.
 
 import type { Candle, OptionsAnalytics } from "../../types";
+import { describeRows, mergeQuality, qualitySince, type CandleQuality } from "../candleQuality";
+
+const IST_MS = 5.5 * 3600_000;
+const DAY_MS = 86_400_000;
+const istDayOf = (ms: number) => Math.floor((ms + IST_MS) / DAY_MS);
+
+/** AI-BEST's own rule for Upstox rows the server excluded as malformed (src/candleRows.ts): ANY such row in today's
+ *  or the previous MCX session -- the sessions its levels, set-ups, plans and paper signals read -- stops it, for as
+ *  long as those sessions are in its data (so a row excluded late today also stops the whole of the next session).
+ *  The previous session is the newest IST day before today that has 1- or 5-minute candles. Older marks (the
+ *  20-day 5-minute and 90-day 30-minute history) are shown by the page-wide banner, not blocking.
+ *
+ *  Counting: the 1- and 5-minute candles are both built from Upstox's 1-minute rows, so one excluded row usually
+ *  marks a bar in each -- the count is the larger of the two, never their sum, and is "at least" that many when both
+ *  carry marks (they may be different rows). The 30-minute history is a separate Upstox reply and adds its own. */
+export function bestDataQuality(m1: readonly Candle[] | undefined, c5: readonly Candle[] | undefined, c30: readonly Candle[] | undefined, now: number): BestQuality {
+  const today = istDayOf(now);
+  let prev = -Infinity;
+  for (const list of [m1, c5]) {
+    for (const c of list ?? []) {
+      const d = istDayOf(Date.parse(c.date));
+      if (d < today && d > prev) prev = d;
+    }
+  }
+  const from = (Number.isFinite(prev) ? prev : today) * DAY_MS - IST_MS;
+  const q1 = qualitySince([m1], from);
+  const q5 = qualitySince([c5], from);
+  const minute = q1.rows >= q5.rows ? q1 : q5;
+  const all = mergeQuality([q1, q5, qualitySince([c30], from)]); // the time span of every marked bar
+  const q = mergeQuality([minute, qualitySince([c30], from)]);
+  return { ...q, first: all.first, last: all.last, atLeast: q1.rows > 0 && q5.rows > 0 };
+}
+export type BestQuality = CandleQuality & { atLeast: boolean };
+
+/** The label of the reliability row for excluded Upstox rows (radar.ts / engineV2.ts look it up). */
+export const EXCLUDED_ROWS_LABEL = "No Upstox candle rows excluded (today and the previous session)";
+
+/** "DATA INCOMPLETE — ..." for AI-BEST's views. */
+export const bestIncompleteText = (q: BestQuality, now: number) =>
+  `DATA INCOMPLETE — the server excluded ${q.atLeast ? "at least " : ""}${describeRows(q, now)} from the candles AI-BEST reads; nothing was repaired or filled in, so no opportunity or plan is shown until those sessions have left its data.`;
 
 export interface RelRow {
   label: string;
@@ -55,6 +98,9 @@ export interface RelInput {
   /** True when m1FetchedAt is the server's own data time (not the page's receive time minus a margin). */
   m1TimeKnown?: boolean;
   m1Error: string | null;
+  /** The 5- and 30-minute candles as received (with their excluded-row marks), for bestDataQuality. */
+  c5?: Candle[];
+  c30?: Candle[];
   last5End: number | null;
   chain: OptionsAnalytics | null | undefined;
   chainAt: number | null;
@@ -72,6 +118,8 @@ export function reliability(x: RelInput): RelRow[] {
   const cut = Math.min(x.now, x.m1FetchedAt ?? x.now);
   const forming = all.some((c) => Date.parse(c.date) < cut && Date.parse(c.date) + 60_000 > cut);
   const when = x.m1TimeKnown ? "the server's data time" : "the time received minus a 25 s server-cache margin";
+  const dq = bestDataQuality(all, x.c5, x.c30, x.now);
+  rows.push({ label: EXCLUDED_ROWS_LABEL, ok: dq.rows === 0, detail: dq.rows ? bestIncompleteText(dq, x.now) : "every row Upstox sent was a valid candle", critical: true });
   const dup = duplicateCount(all);
   rows.push({ label: "No repeated 1-minute candles", ok: dup === 0, detail: dup ? `${dup} repeated minute${dup > 1 ? "s" : ""} in the feed — the latest copy of each is used` : "one candle per minute", critical: false });
   rows.push({ label: "1-minute candles finished before they were fetched", ok: true, detail: `${forming ? "the newest candle was still forming when fetched — it is not used until it is complete" : "all fetched candles were complete"} (judged by ${when})`, critical: false });

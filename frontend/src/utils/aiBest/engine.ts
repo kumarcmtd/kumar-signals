@@ -18,6 +18,7 @@ import { riskBlocks, type BestSettings, type DayState } from "./risk";
 import { bestFirst, scanFrame } from "./scan";
 import { bestSession, eiaCatalyst, type BestSession } from "./session";
 import { weatherCatalyst, weatherView, type BestWxPayload, type WxView } from "./weather";
+import { bestDataQuality, bestIncompleteText } from "../aiBestV2/reliability";
 
 export const DEFAULT_LOT: Record<BestSym, number> = { CRUDEOIL: 100, NATURALGAS: 1250 };
 
@@ -119,8 +120,12 @@ export function bestEngine(x: BestInput): BestView {
     sym === "CRUDEOIL" ? { label: "News feed", ok: x.news ? true : null, detail: x.news ? `${news.length} crude stor${news.length === 1 ? "y" : "ies"} (duplicates merged)` : "unavailable" } : { label: "Weather models", ok: weather && weather.latestAt !== null ? now - weather.latestAt <= 8 * 3600_000 : null, detail: weather?.latestAt ? `latest snapshot ${ago(now, weather.latestAt)}; ${weather.models.map((m) => m.name).join(" + ") || "no model"}` : (weather?.summary ?? "unavailable") },
     { label: "Lot size", ok: !!x.lot, detail: x.lot ? `${lot} (exchange instrument master)` : `${lot} (usual exchange lot — instrument master not loaded)` },
   ];
+  // Upstox rows excluded from today's or the previous session's candles (the same rule as V2 and the radar).
+  const dq = bestDataQuality(x.m1, x.c5, x.c30, now);
+  data.push({ label: "Upstox candle rows", ok: dq.rows === 0, detail: dq.rows ? bestIncompleteText(dq, now) : "every row Upstox sent was a valid candle" });
   const base = { sym, now, price, asOf, vwap: Number.isFinite(vwapNow) ? vwapNow : null, atr1, atr5, day: day ? { dayHigh: day.dayHigh, dayLow: day.dayLow, pdh: day.pdh, pdl: day.pdl } : null, levels, context: fr.context, catalyst, backdrop, news, newsFeed, weather, session: sess, data, lot, lotFromExchange: !!x.lot };
   if (price === null || atr5 === null || !(atr5 > 0)) return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: "DATA UNAVAILABLE — no live MCX candles", reasons: ["Without fresh candles nothing is scanned or suggested."], setups: [], decision: null, option: null };
+  if (sess.open && dq.rows) return { ...base, verdict: "NO TRADE", headline: "NO TRADE — DATA INCOMPLETE", reasons: [bestIncompleteText(dq, now)], setups: [], decision: null, option: null };
   // Scan every fast frame.
   const setups = fr.fast.flatMap((f) => scanFrame(f, { levels, vwapAt: fr.vwapAt, atr5, catalyst })).sort(bestFirst);
   const picks = new Map<Side, OptionPick>();

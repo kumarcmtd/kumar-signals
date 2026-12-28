@@ -61,6 +61,7 @@ const RESULT: Record<string, string> = {
   sl_hit: "🛑 stop",
   closed_eod: "🔔 day end",
   closed_manual: "closed",
+  data_unknown: "⚠️ data incomplete — not counted",
 };
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
@@ -70,7 +71,8 @@ export function HappyToday({ today }: { today: HappyDay }) {
     <section className="rounded-3xl bg-white p-3.5 shadow-md space-y-2">
       <p className="text-[13px] font-black text-slate-800">😊 Ai Happy's calls today</p>
       {today.list.map(({ sym, e }) => {
-        const rs = e.closed ? rupeesFor(e, sym) : null;
+        const unknown = e.status === "data_unknown";
+        const rs = e.closed && !unknown ? rupeesFor(e, sym) : null;
         return (
           <div key={e.id} className="flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2">
             <StarBadge code="H" side={e.optSide} size={22} />
@@ -78,7 +80,7 @@ export function HappyToday({ today }: { today: HappyDay }) {
               <p className="text-[12px] font-black text-slate-800">{`${MARKET[sym].emoji} ${e.strike} ${e.optSide} · bought ${inr(e.entry)}`}</p>
               <p className="text-[10.5px] text-slate-500">{`${hhmm(e.openedAt)} · ${RESULT[e.status] ?? e.status}`}</p>
             </div>
-            <span className={`text-[12px] font-black ${rs === null ? "text-blue-600" : rs >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{rs === null ? "live" : signedRs(rs)}</span>
+            <span className={`text-[12px] font-black ${rs === null ? "text-blue-600" : rs >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{unknown ? "—" : rs === null ? "live" : signedRs(rs)}</span>
           </div>
         );
       })}

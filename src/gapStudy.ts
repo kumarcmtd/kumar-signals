@@ -4,6 +4,7 @@ import { cachePut, type Candle, type Env, type Symbol, UPSTOX_HIST_URL, upstoxJs
 import { getYahooQuote, GLOBAL_INSTRUMENTS } from "./globalMarkets";
 import { getCandlesForTF } from "./signals";
 import { getIntradayCandles, getNearestFuture, mainContractError, sortByTime } from "./upstox";
+import { markRemovedRows, parseCandleRows, periodOf, removedRows } from "./candleRows";
 
 // ---- Morning-window gap study (9:00-11:00 AM IST) ----
 // The overnight-impact card originally scored a gap by where the session
@@ -94,10 +95,9 @@ export async function getHistorical30mCandles(env: Env, token: string, instrumen
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
     const json: any = await upstoxJson(res, "prior-day price history");
     if (json.status !== "success" || !json.data || !json.data.candles) return [];
-    const candles: Candle[] = json.data.candles.map((c: any[]) => ({
-      date: c[0], open: c[1], high: c[2], low: c[3], close: c[4], volume: c[5] ?? 0, oi: c[6] ?? 0,
-    }));
-    sortByTime(candles);
+    const parsed = parseCandleRows(json.data.candles, `30-minute history ${instrumentKey}`);
+    sortByTime(parsed.candles);
+    const candles = markRemovedRows(parsed.candles, parsed.removed, periodOf.minutes(30));
     await cachePut(env.COMMODITY_KV, cacheKey, JSON.stringify(candles), { expirationTtl: GAP_STUDY_CACHE_TTL_SECONDS });
     return candles;
   } catch {
@@ -165,6 +165,13 @@ export async function computeGapStudy(env: Env, token: string, symbol: Symbol): 
   const lastDaily = daily.length ? daily[daily.length - 1] : null;
   const todayBars = await getIntradayCandles(token, fut.instrument_key);
   const firstBar = todayBars && todayBars.length ? todayBars[0] : null;
+  // Today's gap is measured from today's FIRST minute: if that minute (or any before the first one kept) was
+  // excluded, the next minute's open must not stand in for it.
+  if (todayBars && firstBar) {
+    if (removedRows(todayBars).some((r) => r.t === null || r.t <= Date.parse(firstBar.date))) {
+      return { ...empty, error: "DATA INCOMPLETE — Upstox sent today's opening minute malformed; it was excluded, so today's gap cannot be measured." };
+    }
+  }
 
   if (firstBar && lastDaily && lastDaily.close > 0 && firstBar.open > 0 && firstBar.date.slice(0, 10) !== lastDaily.date.slice(0, 10)) {
     latest = {

@@ -23,6 +23,9 @@
 //    "03:45" instead of "09:15". Resampled bars now carry the same +05:30 form
 //    as native ones, so the text and the instant agree.
 
+import type { RowCheck } from "../types";
+import { addRowCheck } from "./candleQuality";
+
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const SESSION_OPEN_MIN = 9 * 60;
 
@@ -35,6 +38,7 @@ export interface ResampleCandle {
   close: number;
   volume?: number;
   oi?: number;
+  rowCheck?: RowCheck;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -74,6 +78,9 @@ export function resampleCandles<C extends ResampleCandle>(candles: C[], minutesP
       // on that minute, not a real collapse to zero, so it never overwrites a
       // genuine reading.
       if (typeof c.oi === "number" && c.oi > 0) cur.oi = c.oi;
+      // A minute built without some excluded Upstox rows marks its whole bar (a new object: the minute's own
+      // mark is never changed). Clean minutes carry no mark, so clean bars come out exactly as before.
+      if (c.rowCheck) cur.rowCheck = addRowCheck(cur.rowCheck, c.rowCheck);
     }
   }
   if (cur) out.push(cur);

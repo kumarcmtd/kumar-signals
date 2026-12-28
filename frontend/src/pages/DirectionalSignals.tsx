@@ -22,6 +22,7 @@ const STATUS_LABEL: Record<TradeLogStatus, string> = {
   target3_hit: "Target 3 Hit",
   closed_manual: "Closed Manually",
   closed_eod: "Closed at Day End",
+  data_unknown: "Data incomplete — result unknown",
 };
 const STATUS_COLOR: Record<TradeLogStatus, string> = {
   running: "text-white/60",
@@ -31,6 +32,7 @@ const STATUS_COLOR: Record<TradeLogStatus, string> = {
   target3_hit: "text-[#22c55e]",
   closed_manual: "text-white/40",
   closed_eod: "text-white/40",
+  data_unknown: "text-amber-300",
 };
 
 function fmtLogTime(ms: number): string {

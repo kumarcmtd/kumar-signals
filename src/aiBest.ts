@@ -14,6 +14,7 @@
 import { cachePut, type Candle, type Env, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
 import { intradayTime } from "./intradayTime";
 import { getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture, mainContractError } from "./upstox";
+import { markRemovedRows, periodOf, removedRows } from "./candleRows";
 import { degreeDays, parseOpenMeteo } from "./weather";
 
 const IST_MS = 5.5 * 3600_000;
@@ -38,7 +39,9 @@ async function previousSession(env: Env, token: string, key: string, now: number
       // corrupt entry -- rebuild below
     }
   }
-  const minutes = await getHistoricalIntradayCandles(env, token, key, 5);
+  // Excluded Upstox rows are marked on the minutes BEFORE the slice and the cache, so the stored copy keeps them.
+  const fetched = await getHistoricalIntradayCandles(env, token, key, 5);
+  const minutes = markRemovedRows(fetched, removedRows(fetched), periodOf.minutes(1));
   const today = istDate(now);
   const before = minutes.filter((c) => istDate(Date.parse(c.date)) < today);
   const lastDay = before.length ? istDate(Date.parse(before[before.length - 1].date)) : null;
@@ -55,7 +58,9 @@ export async function computeAiBestBars(env: Env, token: string, symbol: "CRUDEO
   const fut = await getNearestFuture(token, symbol);
   if (!fut) return { error: mainContractError(symbol) };
   const raw = await getIntradayCandles(token, fut.instrument_key);
-  const today = raw ?? [];
+  // Each excluded Upstox row marks the next minute of the same day (Candle.rowCheck): AI-BEST's own rule reads the
+  // marks (frontend/src/utils/aiBestV2/reliability.ts). Clean minutes are passed on unchanged.
+  const today = raw ? markRemovedRows(raw, removedRows(raw), periodOf.minutes(1)) : [];
   // When today's minutes came from the exchange (null = unknown): a candle counts as finished only if it ended by
   // then, so the page never takes a candle that was still forming at the server for a finished one.
   const asOf = intradayTime(raw);

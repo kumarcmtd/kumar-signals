@@ -14,6 +14,7 @@ const END: Record<NonNullable<CardCall["result"]> | "open", { t: string; bg: str
   stop: { t: "STOP ✗", bg: "#FFE4E6", fg: "#9F1239" },
   day_end: { t: "DAY END", bg: "#E0E7FF", fg: "#3730A3" },
   time_exit: { t: "TIME EXIT", bg: "#E0E7FF", fg: "#3730A3" },
+  unknown: { t: "DATA INCOMPLETE", bg: "#FEF3C7", fg: "#92400E" },
   open: { t: "RUNNING", bg: "#FEF3C7", fg: "#92400E" },
 };
 
@@ -84,7 +85,7 @@ export function TrustRecord() {
         </div>
       )}
       <p className="text-[10px] text-slate-400 leading-snug">
-        Logged by the server the moment each call fired (also when the app is closed), followed on 5-min futures candles: target first = win, stop first = loss, both in one candle = loss. R = profit ÷ risk.
+        Logged by the server the moment each call fired (also when the app is closed), followed on 5-min futures candles: target first = win, stop first = loss, both in one candle = loss. R = profit ÷ risk.{s.unknown ? ` ${s.unknown} call${s.unknown === 1 ? "" : "s"} closed as DATA INCOMPLETE (an Upstox candle row inside the call's life was excluded): result unknown, not counted.` : ""}
       </p>
     </section>
   );

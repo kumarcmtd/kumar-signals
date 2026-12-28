@@ -18,6 +18,7 @@ const STATUS: Record<string, string> = {
   target3_hit: "Target 3",
   closed_eod: "Closed at the bell",
   closed_manual: "Closed",
+  data_unknown: "Data incomplete — not counted",
 };
 
 /** "Ai20-20 all day · Trend turn · all day (practice)" -> "Trend turn · all day". */

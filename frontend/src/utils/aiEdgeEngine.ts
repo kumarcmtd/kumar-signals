@@ -30,6 +30,7 @@
 
 import type { TradeLogEntry } from "../store/appStore";
 import { exitPriceFor } from "./tradeLogPnl";
+import { outcomeUnknown } from "./tradeLogCore";
 
 export type EdgeSymbol = "CRUDEOIL" | "NATURALGAS";
 
@@ -116,7 +117,8 @@ export function flattenEdgeTrades(tradeLogs: Record<string, TradeLogEntry[]>, si
     const symbol = symbolForKey(key);
     if (!engine || !symbol) continue;
     for (const e of entries) {
-      if (!e.closed) continue;
+      // An unknown result (data_unknown) has no rupees to count.
+      if (!e.closed || outcomeUnknown(e)) continue;
       const closedAt = e.closedAt ?? e.openedAt;
       if (sinceMs !== null && closedAt < sinceMs) continue;
       out.push({ key, engineId: engine.id, symbol, rupees: rupeesFor(e, symbol), closedAt, entry: e });

@@ -26,6 +26,8 @@ import { mcxSessionAt } from "../frontend/src/utils/mcxSession";
 import { scheduledEvents } from "../frontend/src/utils/timeProfileEngine";
 import { sessionBucketStart } from "../frontend/src/utils/candleResample";
 import { appendToLedger, cardRows } from "./ledger";
+import { gateBars } from "../frontend/src/utils/candleQuality";
+import { liveBarReason } from "../frontend/src/utils/liveBar";
 
 export const TRADE_CARD_LOG_KEY = "tradecard:log:v1";
 export type CardLogs = Partial<Record<"CRUDEOIL" | "NATURALGAS", CardCall[]>>;
@@ -80,6 +82,18 @@ export function cardTradeText(c: CardCall, opt: OptionHint | null): { title: str
 /** Push text when a Trade Card call ends. */
 export function cardCloseText(c: CardCall): { title: string; body: string } {
   const name = NAME[c.symbol];
+  // Closed as unknown (an excluded candle minute in its life): no price, P&L or result is claimed.
+  if (c.result === "unknown") {
+    return {
+      title: `⚠️ Result unknown: ${name} ${c.side} -- data incomplete`,
+      body: [
+        `An Upstox candle row inside this call's life${c.unknownAt ? ` (${istTime(c.unknownAt)} IST)` : ""} was excluded as malformed, so the tracker cannot tell whether the target or the stop came first.`,
+        "The call is closed for good as UNKNOWN and left out of the results. The app no longer follows it.",
+        "",
+        "Results: More -> Trade Report -> Trade Card.",
+      ].join("\n"),
+    };
+  }
   const pts = c.pnlPts ?? 0;
   const r = c.r ?? 0;
   const head =
@@ -141,18 +155,21 @@ export async function runTradeCardTracker(env: Env): Promise<string[]> {
         say("no futures contract.");
         continue;
       }
-      const c5 = await getCandlesForTF(env, token, fut, "5");
-      if ("error" in c5) {
+      // The 5-minute bars WITH their excluded-row marks: an open call whose life reaches an excluded minute is closed
+      // as "unknown" by advanceCall itself (utils/tradeCardLog.ts), whenever that is -- never left waiting and then
+      // scored on the incomplete bars once the 2-hour rule has passed. New calls take the shared rule (c5 below).
+      const c5m = await getCandlesForTF(env, token, fut, "5", { marked: true });
+      if ("error" in c5m) {
         say("no 5-minute candles.");
         continue;
       }
-      const closed5 = c5.filter((c) => Date.parse(c.date) < sessionBucketStart(now, 5));
+      const closed5m = c5m.filter((c) => Date.parse(c.date) < sessionBucketStart(now, 5));
 
       // 1. Settle the open call, if any.
       const before = JSON.stringify(log);
       const settled: CardCall[] = [];
       log = log.map((c) => {
-        const next = advanceCall(c, closed5, dayOver);
+        const next = advanceCall(c, closed5m, dayOver);
         if (!c.closed && next.closed) {
           pushes.push({ ...cardCloseText(next), priority: next.result === "stop" ? "urgent" : "high" });
           settled.push(next);
@@ -168,7 +185,11 @@ export async function runTradeCardTracker(env: Env): Promise<string[]> {
       const others = Object.entries(logs).filter(([k]) => k !== sym).flatMap(([, l]) => l ?? []);
       const guard = dayGuard([...log, ...others], sym, now);
       if (guard.blocked) say(`no new call: ${guard.reason}`);
-      if (!dayOver && !guard.blocked && !log.some((c) => !c.closed)) {
+      // New calls: no 5-minute bars while an excluded row is in force (the shared rule, utils/candleQuality.ts).
+      const c5 = gateBars(c5m, "5");
+      if ("error" in c5) say(`no new call: ${c5.error}`);
+      if (!dayOver && !guard.blocked && !log.some((c) => !c.closed) && !("error" in c5)) {
+        const closed5 = c5.filter((c) => Date.parse(c.date) < sessionBucketStart(now, 5));
         const [c15, c60, c240] = await Promise.all(["15", "60", "240"].map((tf) => getCandlesForTF(env, token, fut, tf)));
         if ("error" in c15 || "error" in c60 || "error" in c240) {
           say("15m/1h/4h candles did not load.");
@@ -263,7 +284,8 @@ export async function runTradeCardTracker(env: Env): Promise<string[]> {
  * a day and cached), and whether one of them fires on the latest finished
  * 30-minute candle.
  */
-async function provenSignal(env: Env, token: string, fut: Parameters<typeof getCandlesForTF>[2], sym: "CRUDEOIL" | "NATURALGAS", now: number) {
+/** Exported for its tests only. */
+export async function provenSignal(env: Env, token: string, fut: Parameters<typeof getCandlesForTF>[2], sym: "CRUDEOIL" | "NATURALGAS", now: number) {
   const day = new Date(now + 5.5 * 3600_000).toISOString().slice(0, 10);
   const key = `proven:v1:${sym}:${day}`;
   const history = await getHistorical30mCandles(env, token, fut.instrument_key, GAP_STUDY_DAYS);
@@ -279,8 +301,13 @@ async function provenSignal(env: Env, token: string, fut: Parameters<typeof getC
   }
   if (!proven.length) return null;
   const today = await getCandlesForTF(env, token, fut, "30");
+  // Only from today's 30-minute candle that has just closed, in today's own reply (frontend/src/utils/liveBar.ts). In
+  // the first minutes after 09:00, or when today's reply failed for ANY reason (not only DATA INCOMPLETE) or lacks
+  // that candle, the newest candle here would be the PREVIOUS session's last one (the history and the prior days in
+  // today's reply both end there) -- then no proven call.
+  if ("error" in today || liveBarReason(today, now) !== null) return null;
   const merged = new Map<string, (typeof history)[number]>();
-  for (const c of [...history, ...("error" in today ? [] : today)]) merged.set(c.date, c);
+  for (const c of [...history, ...today]) merged.set(c.date, c);
   const forming = sessionBucketStart(now, 30);
   const closed = [...merged.values()].filter((c) => Date.parse(c.date) < forming).sort((a, b) => a.date.localeCompare(b.date));
   return liveSignals(closed, proven)[0] ?? null;

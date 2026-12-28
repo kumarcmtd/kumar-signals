@@ -21,6 +21,7 @@ const ENDED: Record<string, string> = {
   sl_hit: "🛑 Stop hit",
   closed_eod: "🔔 Closed at day end",
   closed_manual: "Closed by hand",
+  data_unknown: "⚠️ Result unknown (data incomplete)",
 };
 
 export interface Seen {
@@ -40,7 +41,7 @@ export function happyAlertFor(sym: HappySym, prev: Seen | undefined, last: Trade
     const levels = g ? `futures stop ${g.stopU} · 1R ${g.targetsU[0]} → stop to cost · target ${g.targetsU[2]}` : `stop ${rs(last.stop)} · T1 ${rs(last.targets[0])}`;
     return { ...base, id: `happy-${last.id}-open`, title: `😄 Ai Happy paper test: ${leg}`, detail: `Paper entry ${rs(last.entry)} · ${levels}` };
   }
-  if (!prev.closed && last.closed) return { ...base, id: `happy-${last.id}-end`, title: `${ENDED[last.status] ?? "Closed"} — Ai Happy ${leg}`, detail: `Paper entry ${rs(last.entry)} · out at ${isPricedExit(last) ? rs(exitPriceFor(last)) : "no live price (not scored)"}` };
+  if (!prev.closed && last.closed) return { ...base, id: `happy-${last.id}-end`, title: `${ENDED[last.status] ?? "Closed"} — Ai Happy ${leg}`, detail: `Paper entry ${rs(last.entry)} · out at ${last.status === "data_unknown" ? "no result: an Upstox candle row inside the call's life was excluded (not scored)" : isPricedExit(last) ? rs(exitPriceFor(last)) : "no live price (not scored)"}` };
   if (!prev.t1 && last.targetsHit[0] && !last.closed) return { ...base, id: `happy-${last.id}-t1`, title: `🎯 ${last.manage === "futures" ? "1R reached" : "T1 hit"} — Ai Happy ${leg}`, detail: "Paper call: the stop moves to cost." };
   return null;
 }

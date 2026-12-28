@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DATA_INCOMPLETE } from "../utils/candleQuality";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Cpu,
@@ -51,6 +52,7 @@ const LOG_STATUS_LABEL: Record<TradeLogStatus, string> = {
   target3_hit: "Target 3 Hit",
   closed_manual: "Closed Manually",
   closed_eod: "Closed at Day End",
+  data_unknown: "Data incomplete — result unknown",
 };
 const LOG_STATUS_COLOR: Record<TradeLogStatus, string> = {
   running: "#38BDF8",
@@ -60,6 +62,7 @@ const LOG_STATUS_COLOR: Record<TradeLogStatus, string> = {
   target3_hit: "#22C55E",
   closed_manual: "#94A3B8",
   closed_eod: "#94A3B8",
+  data_unknown: "#F59E0B",
 };
 
 function fmtLogTime(ms: number): string {
@@ -691,10 +694,12 @@ export function KumarAI() {
       {current.liveDataUnavailable && (
         <div className="rounded-2xl p-4 text-center" style={{ background: "var(--ka-card)", border: "1px solid rgba(239,68,68,0.3)" }}>
           <p className="text-sm font-bold flex items-center justify-center gap-1.5" style={{ color: "#EF4444" }}>
-            <AlertTriangle size={14} /> Live data unavailable
+            <AlertTriangle size={14} /> {current.dataIncomplete ? DATA_INCOMPLETE : "Live data unavailable"}
           </p>
           <p className="text-xs mt-1" style={{ color: "var(--ka-muted)" }}>
-            {current.errorMessage ?? "Option chain unreachable"} — no entry, target, stop loss, or confidence is fabricated while this is down.
+            {current.dataIncomplete
+              ? `${current.dataIncomplete} No timeframe is scored and no entry, target, stop loss or confidence is given while this lasts.`
+              : `${current.errorMessage ?? "Option chain unreachable"} — no entry, target, stop loss, or confidence is fabricated while this is down.`}
           </p>
         </div>
       )}

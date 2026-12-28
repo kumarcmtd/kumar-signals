@@ -1,5 +1,6 @@
 import type { TradeLogEntry } from "../store/appStore";
 import { sessionDayKey } from "./tradeLogStats";
+import { outcomeUnknown } from "./tradeLogCore";
 
 export interface RealizedTrade {
   symbol: string;
@@ -18,7 +19,11 @@ export interface RealizedTrade {
 // stopped_breakeven, the Target 1 trailing level for stopped_after_t1, and
 // the full Target 3 level for target3_hit -- still an honest approximation
 // (exactly the level our own close logic acted on), never an invented number.
+//
+// data_unknown has NO exit: NaN, never the entry -- a caller that forgot to skip it (outcomeUnknown) then shows an
+// obviously broken number instead of quietly booking an unknowable result at breakeven.
 export function exitPriceFor(e: TradeLogEntry): number {
+  if (e.status === "data_unknown") return Number.NaN;
   if (typeof e.exitPrice === "number" && e.status !== "closed_manual") return e.exitPrice;
   switch (e.status) {
     case "target3_hit":
@@ -41,7 +46,8 @@ export function flattenClosedTrades(tradeLogs: Record<string, TradeLogEntry[]>):
     const symbol = key.slice(0, dash);
     const tf = key.slice(dash + 1);
     for (const e of entries) {
-      if (!e.closed) continue;
+      // A result that cannot be known (data_unknown) is not a realized trade.
+      if (!e.closed || outcomeUnknown(e)) continue;
       const exitPrice = exitPriceFor(e);
       out.push({ symbol, tf, entry: e, exitPrice, pnlPoints: Number((exitPrice - e.entry).toFixed(2)) });
     }

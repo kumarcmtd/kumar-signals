@@ -27,10 +27,12 @@ export function useTestV2Engine(journalWinRate: number | null) {
   // the last session's, so an "entry" then could never be bought. Calls
   // already running keep being tracked either way.
   const tradable = market?.isOpen === true;
-  const crudeProj = useMemo(() => crude.analyses.map((a) => (tradable ? projectPremium(a, crude.options) : null)), [crude.analyses, crude.options, tradable]);
-  const gasProj = useMemo(() => gas.analyses.map((a) => (tradable ? projectPremium(a, gas.options) : null)), [gas.analyses, gas.options, tradable]);
-  useTradeLog("CRUDEOIL", crude.analyses, crudeProj, crude.options);
-  const tradeLogs = useTradeLog("NATURALGAS", gas.analyses, gasProj, gas.options);
+  // Same keys as AI-Test Pro ("<symbol>-<tf>"), so the same rule: only the LIVE chain (useTimeframeSuite liveOptions)
+  // projects a premium, opens a paper call or moves an open one -- never the copy kept after a failed refresh.
+  const crudeProj = useMemo(() => crude.analyses.map((a) => (tradable ? projectPremium(a, crude.liveOptions) : null)), [crude.analyses, crude.liveOptions, tradable]);
+  const gasProj = useMemo(() => gas.analyses.map((a) => (tradable ? projectPremium(a, gas.liveOptions) : null)), [gas.analyses, gas.liveOptions, tradable]);
+  useTradeLog("CRUDEOIL", crude.analyses, crudeProj, crude.liveOptions);
+  const tradeLogs = useTradeLog("NATURALGAS", gas.analyses, gasProj, gas.liveOptions);
 
   return { crude, gas, tradeLogs };
 }

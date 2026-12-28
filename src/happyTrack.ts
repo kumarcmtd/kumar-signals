@@ -4,8 +4,13 @@
 // fired, the call is closed at the option's live premium on that tick -- a real price; with no live
 // premium it waits for the next tick, and with no futures candles nothing is decided. The spread seen at
 // each tick and the quote at exit are kept with the call, so the option model can be checked later.
+// Excluded Upstox rows (utils/candleQuality.ts): the exits are replayed only on the bars BEFORE the first bar that
+// holds or follows a minute of the call's life the server excluded. An exit on those bars is real; with none, the
+// result cannot be known -- the call is closed for good as "data_unknown", with no exit price, and is never scored.
+// A closed call is never stepped again, so nothing is decided later on incomplete bars (or after the 2-hour rule).
 
 import type { Candle } from "../frontend/src/types";
+import { excludedSpans, firstExcludedFrom } from "../frontend/src/utils/candleQuality";
 import { impliedVol, tradingYears } from "../frontend/src/utils/strategy/black76";
 import { futuresExit } from "../frontend/src/utils/strategy/futuresExit";
 import { addTick, quoteSnap } from "../frontend/src/utils/strategy/quotes";
@@ -33,6 +38,7 @@ export function legQuote(o: QuotedChain | null, strike: number, side: "CE" | "PE
 }
 
 const toBar = (c: Candle): Bar => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 });
+const FIVE = 5 * 60_000;
 
 /** One tick of a futures-tracked call. Returns the same entry when nothing changed. */
 export function trackFuturesCall(e: TradeLogEntry, c5: Candle[] | null, quote: LegQuote | null, expiry: string | null, now: number): TradeLogEntry {
@@ -42,8 +48,16 @@ export function trackFuturesCall(e: TradeLogEntry, c5: Candle[] | null, quote: L
   let next = e;
   if (ltp !== null) next = { ...next, highWaterMark: Math.max(next.highWaterMark ?? next.entry, ltp), signal: { ...next.signal!, quotes: addTick(next.signal!.quotes, ltp, quote!.bid, quote!.ask) } };
   if (!c5?.length) return next;
-  const st = futuresExit(plan, c5.map(toBar), sessionCloseFor(e.openedAt), now);
+  // The first minute of the call's life (from the 5-minute candle it was made in, futuresExit's entry candle) that the
+  // server excluded as a malformed row -- a row whose time could not be read counts from the start of the life.
+  const gap = firstExcludedFrom(excludedSpans(c5), Math.floor(plan.openedAt / FIVE) * FIVE);
+  const reached = gap !== null && gap <= now;
+  // Exits are read only on candles that ENDED by that minute, and "now" stops there too: a stop, the 1R step, the
+  // target or the timed exit counts only when it came before the excluded minute -- never on a candle after it.
+  const bars = reached ? c5.filter((c) => Date.parse(c.date) + FIVE <= gap) : c5;
+  const st = futuresExit(plan, bars.map(toBar), sessionCloseFor(e.openedAt), reached ? gap : now);
   if (st.atCost && !next.targetsHit[0]) next = { ...next, targetsHit: [true, next.targetsHit[1], next.targetsHit[2]] };
+  if (!st.exit && reached) return { ...next, status: "data_unknown", closed: true, closedAt: now, signal: { ...next.signal!, dataUnknownAt: gap } };
   if (!st.exit || ltp === null) return next;
   const F = c5[c5.length - 1].close;
   const T = tradingYears(now, expiry);

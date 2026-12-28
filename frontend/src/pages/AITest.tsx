@@ -61,7 +61,8 @@ export function AITest() {
   const { crude, gas, tradeLogs } = useTestV2Engine(journalWinRate);
   const board: Record<TradableSymbol, ReturnType<typeof useTimeframeSuite>> = { CRUDEOIL: crude, NATURALGAS: gas };
   const own = useMemo(() => ownLogs(tradeLogs), [tradeLogs]);
-  const liveFor = (sym: TradableSymbol, e: TradeLogEntry) => liveLtpFor(board[sym].options, e.strike, e.optSide);
+  // The live premium of a running call comes only from the LIVE chain (useTimeframeSuite liveOptions), as its tracking does.
+  const liveFor = (sym: TradableSymbol, e: TradeLogEntry) => liveLtpFor(board[sym].liveOptions, e.strike, e.optSide);
 
   const running = useMemo(
     () =>

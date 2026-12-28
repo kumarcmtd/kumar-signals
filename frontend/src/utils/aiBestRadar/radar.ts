@@ -15,7 +15,7 @@ import { pickOption, type OptionPick } from "../aiBest/options";
 import type { BestSettings } from "../aiBest/risk";
 import { bestSession, eiaCatalyst } from "../aiBest/session";
 import { weatherCatalyst, weatherView, type BestWxPayload } from "../aiBest/weather";
-import { completeCandles, reliability, type RelRow } from "../aiBestV2/reliability";
+import { completeCandles, EXCLUDED_ROWS_LABEL, reliability, type RelRow } from "../aiBestV2/reliability";
 import { dayBeforeFn, openingRanges } from "../aiBestV2/scanV2";
 import { zonesV2 } from "../aiBestV2/zones";
 import type { RadarItem } from "./kit";
@@ -71,7 +71,9 @@ function finished5(x: RadarInput, now: number): Candle[] {
 export interface RadarView {
   sym: BestSym;
   now: number;
-  status: "LIVE" | "MCX CLOSED" | "DATA UNAVAILABLE";
+  /** DATA INCOMPLETE: Upstox rows excluded from today's or the previous session (reliability.ts bestDataQuality) --
+   *  nothing is listed, and the lifecycle and the paper log pause (they run only while LIVE). */
+  status: "LIVE" | "MCX CLOSED" | "DATA UNAVAILABLE" | "DATA INCOMPLETE";
   price: number | null;
   atr5: number | null;
   items: RadarItem[];
@@ -98,8 +100,9 @@ export function buildRadar(x: RadarInput): RadarView {
   const price = last1?.c ?? last5?.c ?? NaN;
   const news = newsEvents(x.news, sym, now, fr.bars1, atr5);
   const wx = sym === "NATURALGAS" ? weatherView(x.wx) : null;
-  const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1TimeKnown: x.m1TimeKnown, m1Error: x.m1Error ?? null, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
+  const rel = reliability({ now, sessionOpen: sess.open, sessionStart: istDay(now) * 86_400_000 - IST + 9 * 3600_000, m1: x.m1, m1FetchedAt: x.m1FetchedAt, m1TimeKnown: x.m1TimeKnown, m1Error: x.m1Error ?? null, c5: x.c5, c30: x.c30, last5End: fr.asOf5, chain: x.chain, chainAt: x.chainAt, lotFromExchange: !!x.lot, weatherAt: wx ? wx.latestAt : undefined, newsKnown: { known: news.filter((e) => e.known).length, total: news.length } });
   const empty: RadarView = { sym, now, status: sess.open ? "DATA UNAVAILABLE" : "MCX CLOSED", price: Number.isFinite(price) ? price : null, atr5: Number.isFinite(atr5) ? atr5 : null, items: [], manual: {}, context: fr.context, catalyst: null, rel };
+  if (sess.open && rel.some((r) => r.label === EXCLUDED_ROWS_LABEL && r.ok === false)) return { ...empty, status: "DATA INCOMPLETE" };
   if (!sess.open || !f5 || !(atr5 > 0) || !Number.isFinite(price)) return empty;
   // Stale feed: the newest finished 1-minute candle ended more than 3 minutes ago -> nothing is scanned (old setups
   // are never shown as live).

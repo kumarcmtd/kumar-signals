@@ -6,6 +6,7 @@ import type { TradeLogEntry, TradeLogStatus } from "../../store/appStore";
 import { formatTipCard } from "../../utils/tipFormat";
 import type { Decision6, TimeframeAnalysis } from "../../utils/timeframeEngine";
 import type { OptionsAnalytics } from "../../types";
+import { readableChain } from "../../utils/dailyUsable";
 
 export type TradableSymbol = "CRUDEOIL" | "NATURALGAS";
 export const SYMBOLS: TradableSymbol[] = ["CRUDEOIL", "NATURALGAS"];
@@ -48,6 +49,7 @@ export const STATUS_LABEL: Record<TradeLogStatus, string> = {
   target3_hit: "Target 3 Hit",
   closed_manual: "Closed Manually",
   closed_eod: "Closed at Day End",
+  data_unknown: "Data incomplete — result unknown",
 };
 export const STATUS_HEX: Record<TradeLogStatus, string> = {
   running: "#334155",
@@ -57,6 +59,7 @@ export const STATUS_HEX: Record<TradeLogStatus, string> = {
   target3_hit: "#059669",
   closed_manual: "#64748B",
   closed_eod: "#64748B",
+  data_unknown: "#B45309",
 };
 
 export interface PremiumProjection {
@@ -73,11 +76,13 @@ export interface PremiumProjection {
 // live premium every timeframe shares. Only ever used to OPEN a trade line --
 // once a line exists, its own frozen numbers are what is shown and tracked.
 export function projectPremium(analysis: TimeframeAnalysis, options: OptionsAnalytics | undefined): PremiumProjection | null {
-  if (!options || options.error || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) return null;
-  const row = options.rows.find((r) => r.strike === options.atmStrike) ?? options.rows[Math.floor(options.rows.length / 2)];
+  // Only a readable chain (utils/dailyUsable.ts): an {error} reply or malformed rows give no projection, never a crash.
+  const chain = readableChain(options);
+  if (!chain || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) return null;
+  const row = chain.rows.find((r) => r.strike === chain.atmStrike) ?? chain.rows[Math.floor(chain.rows.length / 2)];
   if (!row) return null;
   const leg = analysis.optSide === "CE" ? row.call : row.put;
-  if (leg.ltp === null || leg.ltp <= 0) return null;
+  if (typeof leg.ltp !== "number" || !Number.isFinite(leg.ltp) || leg.ltp <= 0) return null;
   const DELTA = 0.5;
   const riskMove = Math.abs(analysis.underlyingEntry - analysis.underlyingStop);
   const entry = leg.ltp;

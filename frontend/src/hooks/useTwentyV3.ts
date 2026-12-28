@@ -23,6 +23,7 @@ import { buildTicket, pickStrike, type StrikeChoice } from "../utils/twentyV3/ti
 import { dayBudget, lotsFor } from "../utils/twentyV3/riskPlan";
 import { measureV3Async } from "../utils/twentyV3/recordClient";
 import { LAB_LOT, type LabSym } from "../utils/twentyLab";
+import { gateReply } from "../utils/candleQuality";
 
 /** Earlier rule sets' logs: a call still running there keeps being managed until it closes. */
 export const olderKeys = (sym: LabSym) => ENGINE_V3.olderKeys(sym);
@@ -44,6 +45,7 @@ export function useTwentyV3(sym: LabSym, def: EngineDef = ENGINE_V3) {
   const candlesQ = useQuery({
     queryKey: ["candles", sym, "5"],
     queryFn: () => api.candles(sym, "5"),
+    select: gateReply("5"), // excluded Upstox rows in the last 2 hours: no data (utils/candleQuality.ts)
     staleTime: 10_000,
     enabled: live,
     refetchInterval: live ? CANDLE_MS : false,

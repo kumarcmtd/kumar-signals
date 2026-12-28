@@ -1,7 +1,9 @@
+import { CHAIN_UNAVAILABLE } from "./dailyUsable";
 import type { Candle, Direction, OptionsAnalytics } from "../types";
 import { computeIndicatorSnapshot, rsi, stochasticRsi, obvTrend, pivotPoints, centralPivotRange } from "./indicators";
 import { detectCandlePattern, analyzeStructure, findSwingPoints } from "./priceAction";
 import { detectLiquiditySweep, premiumDiscountZone } from "./smc";
+import { PIVOT_WITHHELD, previousSessionDaily } from "./previousSession";
 import { detectBreakoutIgnition, type BreakoutIgnition } from "./breakoutIgnition";
 import { assessEntryQuality, type EntryQualityCheck } from "./entryQuality";
 
@@ -265,13 +267,20 @@ function scoreSupportResistance(candles: Candle[], dailyCandles: Candle[] | unde
       notes.push("Price trading below VWAP");
     }
   }
-  if (dailyCandles && dailyCandles.length >= 2) {
-    const prevDay = dailyCandles[dailyCandles.length - 2];
+  // The previous SESSION's daily candle (utils/previousSession.ts), not dailyCandles[length - 2]: the daily candles hold
+  // completed sessions only, so during a session that index is the session two back. The callers pass daily candles of
+  // the same futures contract as `candles` only (pages: utils/dailyUsable.ts; the server reads both for one contract).
+  // No pivot when the session cannot be told: the note says PIVOT_WITHHELD, first, so the pages that show only the
+  // first note of each category show it too.
+  const prevDay = previousSessionDaily(dailyCandles, candles);
+  if (prevDay) {
     const pivot = pivotPoints(prevDay);
     if (last > pivot.pivot) score += 5;
     else score -= 5;
     const cpr = centralPivotRange(prevDay);
     notes.push(`CPR ${cpr.bc.toFixed(1)}–${cpr.tc.toFixed(1)}, Pivot ${pivot.pivot.toFixed(1)}`);
+  } else if (dailyCandles?.length) {
+    notes.unshift(PIVOT_WITHHELD);
   }
   return { score: clamp100(score), notes };
 }
@@ -348,9 +357,12 @@ export function analyzeTimeframe(params: {
   candles: Candle[];
   dailyCandles?: Candle[];
   options?: OptionsAnalytics;
+  /** The caller could not get a live, readable option chain (utils/dailyUsable.ts liveChainOf): a SELL / STRONG SELL
+   *  then waits -- its OI check cannot be done, and it is never made without it. BUY calls never read the chain. */
+  chainUnavailable?: boolean;
   journalWinRate?: number | null;
 }): TimeframeAnalysis {
-  const { tf, label, candles, dailyCandles, options, journalWinRate } = params;
+  const { tf, label, candles, dailyCandles, options, chainUnavailable, journalWinRate } = params;
 
   const base: TimeframeAnalysis = {
     tf,
@@ -451,7 +463,8 @@ export function analyzeTimeframe(params: {
   } else if (decision === "SELL" || decision === "STRONG SELL") {
     if (!ignitionConfirmsSell && snap.rsi14 !== null && snap.rsi14 < 20) vetoes.push(`RSI ${snap.rsi14.toFixed(0)} < 20 (oversold)`);
     if (nearestSupPct !== null && nearestSupPct < 0.3) vetoes.push(`Strong support only ${nearestSupPct.toFixed(2)}% away`);
-    if (options && !options.error && options.bias === "bullish") vetoes.push("Chain shows heavy put writing (bullish OI bias)");
+    if (chainUnavailable) vetoes.push(CHAIN_UNAVAILABLE);
+    else if (options && !options.error && options.bias === "bullish") vetoes.push("Chain shows heavy put writing (bullish OI bias)");
     if (detectBullishDivergence(candles, closes)) vetoes.push("Bullish divergence — price lower low, RSI higher low");
   }
 

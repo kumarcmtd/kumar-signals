@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { incompleteBanner } from "../utils/candleQuality";
 import { usePortfolio } from "../api/hooks";
 import { computePortfolioSummary } from "../utils/portfolioStats";
 import { useHitScoreSuite } from "./useHitScoreSuite";
@@ -120,6 +121,14 @@ export function useLevelCrossScanner() {
   const ngLog = useEliteTradeLog(STABLE_KEY.NATURALGAS, best.NATURALGAS?.decision ?? null, best.NATURALGAS?.optSide ?? null, projections.NATURALGAS, naturalGas.options, meta(best.NATURALGAS));
 
   const anyLiveDataUnavailable = crudeOil.liveDataUnavailable || naturalGas.liveDataUnavailable;
+  // Daily candles withheld (excluded Upstox rows): that market is not scored at all; the banner says why, per market.
+  const incompleteNote = incompleteBanner(
+    [
+      { name: "Crude Oil", reason: crudeOil.dataIncomplete, unavailable: crudeOil.liveDataUnavailable },
+      { name: "Natural Gas", reason: naturalGas.dataIncomplete, unavailable: naturalGas.liveDataUnavailable },
+    ],
+    "option chain unreachable.",
+  );
 
   return {
     best,
@@ -131,5 +140,6 @@ export function useLevelCrossScanner() {
     forceCloseTradeLog,
     options: { CRUDEOIL: crudeOil.options, NATURALGAS: naturalGas.options },
     anyLiveDataUnavailable,
+    incompleteNote,
   };
 }

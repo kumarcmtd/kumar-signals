@@ -9,6 +9,7 @@ import { AiVerifyStrip } from "./AiVerifyStrip";
 import { NewsStrip } from "./NewsStrip";
 import { PriceMapStrip } from "./PriceMapStrip";
 import { PageReportStrip } from "../components/PageTradeReport";
+import { DataQualityBanner } from "../components/DataQualityBanner";
 
 export function AppShell({ children }: { children: ReactNode }) {
   // Mounted once here (not on any single page) so alerts keep firing across
@@ -27,6 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AiVerifyStrip />
         {/* Renders only on the six main tabs; null everywhere else. */}
         <PullbackStrip />
+        <DataQualityBanner />
         {children}
         {/* This page's own trade report (only on pages that make calls). */}
         <PageReportStrip />

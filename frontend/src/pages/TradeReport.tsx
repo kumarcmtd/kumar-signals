@@ -7,6 +7,7 @@ import { useTradeLog } from "../hooks/useTradeLog";
 import { useAppStore, type TradeLogEntry } from "../store/appStore";
 import { computePortfolioSummary } from "../utils/portfolioStats";
 import { exitPriceFor } from "../utils/tradeLogPnl";
+import { readableChain } from "../utils/dailyUsable";
 
 type TradableSymbol = "CRUDEOIL" | "NATURALGAS";
 const SYMBOLS: TradableSymbol[] = ["CRUDEOIL", "NATURALGAS"];
@@ -26,13 +27,15 @@ interface PremiumProjection {
 }
 
 function projectPremium(analysis: ReturnType<typeof useTimeframeSuite>["analyses"][number], options: ReturnType<typeof useTimeframeSuite>["options"]): PremiumProjection | null {
-  if (!options || options.error || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) {
+  // Only a readable chain (utils/dailyUsable.ts): an {error} reply or malformed rows give no projection, never a crash.
+  const chain = readableChain(options);
+  if (!chain || !analysis.optSide || analysis.underlyingEntry === null || analysis.underlyingStop === null || !analysis.underlyingTargets) {
     return null;
   }
-  const row = options.rows.find((r) => r.strike === options.atmStrike) ?? options.rows[Math.floor(options.rows.length / 2)];
+  const row = chain.rows.find((r) => r.strike === chain.atmStrike) ?? chain.rows[Math.floor(chain.rows.length / 2)];
   if (!row) return null;
   const leg = analysis.optSide === "CE" ? row.call : row.put;
-  if (leg.ltp === null || leg.ltp <= 0) return null;
+  if (typeof leg.ltp !== "number" || !Number.isFinite(leg.ltp) || leg.ltp <= 0) return null;
   const DELTA = 0.5;
   const favMove = Math.abs(analysis.underlyingTargets[0] - analysis.underlyingEntry);
   const riskMove = Math.abs(analysis.underlyingEntry - analysis.underlyingStop);
@@ -119,12 +122,14 @@ export function TradeReport() {
   const crudeOil = useTimeframeSuite("CRUDEOIL", journalSummary.winRate);
   const naturalGas = useTimeframeSuite("NATURALGAS", journalSummary.winRate);
 
-  const crudeOilProjections = useMemo(() => crudeOil.analyses.map((a) => projectPremium(a, crudeOil.options)), [crudeOil.analyses, crudeOil.options]);
-  const naturalGasProjections = useMemo(() => naturalGas.analyses.map((a) => projectPremium(a, naturalGas.options)), [naturalGas.analyses, naturalGas.options]);
+  // Same keys as AI-Test Pro ("<symbol>-<tf>"), so the same rule: only the LIVE chain (useTimeframeSuite liveOptions)
+  // projects a premium, opens a paper call or moves an open one -- never the copy kept after a failed refresh.
+  const crudeOilProjections = useMemo(() => crudeOil.analyses.map((a) => projectPremium(a, crudeOil.liveOptions)), [crudeOil.analyses, crudeOil.liveOptions]);
+  const naturalGasProjections = useMemo(() => naturalGas.analyses.map((a) => projectPremium(a, naturalGas.liveOptions)), [naturalGas.analyses, naturalGas.liveOptions]);
   // Drives the SAME shared trade log this page reads from -- keeps ticking
   // even if this is the only AI page currently open.
-  useTradeLog("CRUDEOIL", crudeOil.analyses, crudeOilProjections, crudeOil.options);
-  const tradeLogs = useTradeLog("NATURALGAS", naturalGas.analyses, naturalGasProjections, naturalGas.options);
+  useTradeLog("CRUDEOIL", crudeOil.analyses, crudeOilProjections, crudeOil.liveOptions);
+  const tradeLogs = useTradeLog("NATURALGAS", naturalGas.analyses, naturalGasProjections, naturalGas.liveOptions);
 
   const capital = Number(capitalInput) || 0;
   const riskPercent = Number(riskPctInput) || 0;

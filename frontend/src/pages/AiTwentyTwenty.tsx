@@ -53,6 +53,7 @@ const STATUS_LABEL: Record<TradeLogStatus, string> = {
   target3_hit: "Target 3 Hit",
   closed_manual: "Closed Manually",
   closed_eod: "Closed at Day End",
+  data_unknown: "Data incomplete — result unknown",
 };
 const STATUS_COLOR: Record<TradeLogStatus, string> = {
   running: "text-sky-600",
@@ -62,6 +63,7 @@ const STATUS_COLOR: Record<TradeLogStatus, string> = {
   target3_hit: "text-emerald-600",
   closed_manual: "text-slate-500",
   closed_eod: "text-slate-500",
+  data_unknown: "text-amber-700",
 };
 
 // Trade-log keys here are "TWENTY20-<SYMBOL>-<TF>" -- symbol is always one

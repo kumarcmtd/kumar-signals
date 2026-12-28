@@ -17,6 +17,7 @@ import { type Env, getMarketStatus, type Symbol } from "./env";
 import { NTFY_TOPIC_KV_KEY, sendNtfyNotification } from "./notify";
 import { computeOptionsAnalytics } from "./optionsAnalytics";
 import { getCandlesForTF } from "./signals";
+import { isIncomplete } from "../frontend/src/utils/candleQuality";
 import { getHistorical30mCandles, GAP_STUDY_DAYS } from "./gapStudy";
 import { readTradeLogKey } from "./tradeLogStore";
 import { getNearestFuture } from "./upstox";
@@ -63,15 +64,21 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         say("no futures contract found.");
         continue;
       }
-      const c5 = await getCandlesForTF(env, token, fut, "5");
+      // The 5-minute bars come WITH their excluded-row marks: AI-Happy's own data-quality rule (guards.ts
+      // candleHealth, inside liveDecision) counts them and keeps its 2-hour NO TRADE stop.
+      const c5 = await getCandlesForTF(env, token, fut, "5", { marked: true });
       if ("error" in c5) {
         say(`no 5-minute candles (${c5.error}).`);
         continue;
       }
+      // The 30-minute history ends at the previous close and is used only BEFORE the 5-minute bars begin (20 days
+      // back, live.ts finishedBars), so its excluded rows are old history: used as it is, as on the page.
       const c30 = configs.some((c) => c.tf >= 30) ? await getHistorical30mCandles(env, token, fut.instrument_key, GAP_STUDY_DAYS) : undefined;
       // The daily trend is read from the long daily history (cached per day); a failed fetch gives none -> no call.
       const dailyRes = configs.some((c) => HIGHER_TF[c.tf] === 1440) ? await getCandlesForTF(env, token, fut, "1D").catch(() => ({ error: "daily history failed" })) : undefined;
       const daily = dailyRes === undefined ? undefined : "error" in dailyRes ? [] : dailyRes;
+      // Withheld daily candles (DATA INCOMPLETE) give no daily trend either -- with that reason, not "too short".
+      const dailyWithheld = dailyRes !== undefined && "error" in dailyRes && isIncomplete(dailyRes.error) ? dailyRes.error : null;
       const optionsResult = await computeOptionsAnalytics(env, token, sym as Symbol);
       const options = "error" in optionsResult ? undefined : optionsResult;
       const key = happyKey(sym);
@@ -85,6 +92,7 @@ export async function runHappyCallCheck(env: Env, now: number = Date.now()): Pro
         c5,
         c30,
         daily,
+        dailyWithheld,
         marketOpen: true,
         minutesToClose: session.isOpen ? session.closeMin - session.minutes : null,
         event: ev ? { name: ev.name, minutesAway: ev.minutesAway, minutesSince: ev.minutesSince } : null,

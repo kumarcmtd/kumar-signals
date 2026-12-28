@@ -8,6 +8,7 @@
 // taken off the net. Duplicate copies of one call (two phones) are skipped.
 
 import type { TradeLogEntry } from "../store/appStore";
+import { outcomeUnknown } from "./tradeLogCore";
 import { engineForKey, rupeesFor, symbolForKey, type EdgeSymbol, type EngineDef } from "./aiEdgeEngine";
 import { verifiedEntryIds } from "./dedupeTradeLog";
 
@@ -54,6 +55,8 @@ export interface PageReport {
   /** The current run of wins or stop-losses (break-evens skipped), newest first. */
   streak: { kind: "won" | "stopped"; n: number } | null;
   duplicatesSkipped: number;
+  /** Closed with an unknown result (data_unknown: an excluded candle minute in the call's life): not counted. */
+  unknownSkipped: number;
 }
 
 const TF_LABEL: Record<string, string> = {
@@ -148,6 +151,7 @@ export function buildPageReport(
   const calls: ReportCall[] = [];
   let running = 0;
   let duplicatesSkipped = 0;
+  let unknownSkipped = 0;
   for (const [key, entries] of Object.entries(tradeLogs)) {
     if (!opts.scoped && engineForKey(key)?.id !== engine.id) continue;
     const symbol = symbolForKey(key);
@@ -164,6 +168,10 @@ export function buildPageReport(
       }
       const closedAt = e.closedAt ?? e.openedAt;
       if (since !== null && closedAt < since) continue;
+      if (outcomeUnknown(e)) {
+        unknownSkipped++;
+        continue;
+      }
       const rs = rupeesFor(e, symbol);
       calls.push({ key, symbol, group: groupLabel(key, symbol), entry: e, rs, netRs: rs - EST_COST_RS[symbol], outcome: outcomeOf(e), closedAt });
     }
@@ -210,5 +218,6 @@ export function buildPageReport(
     days,
     streak,
     duplicatesSkipped,
+    unknownSkipped,
   };
 }

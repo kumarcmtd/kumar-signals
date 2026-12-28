@@ -8,7 +8,7 @@ import type { CostModel } from "../strategy/costs";
 import type { Bar } from "../strategy/series";
 import type { BestSignal } from "../aiBest/history";
 import type { DayState } from "../aiBest/risk";
-import { dayStateOf } from "../aiBest/history";
+import { dayStateOf, type ExcludedSpan, passedExcluded } from "../aiBest/history";
 import { netRs } from "../aiBest/target";
 import { OPP_LABEL } from "./kit";
 import type { V2View } from "./engineV2";
@@ -57,7 +57,7 @@ export function signalV2Of(v: V2View, validated: boolean, costs: CostModel, slip
 }
 
 /** Replays an open V2 signal on 1-minute futures candles that started at or after it. */
-export function resolveV2(s: BestSignal, bars1: Bar[], now: number): BestSignal {
+export function resolveV2(s: BestSignal, bars1: Bar[], now: number, excluded: readonly ExcludedSpan[] = []): BestSignal {
   if (s.status !== "open") return s;
   const d = s.side === "CE" ? 1 : -1;
   const pnl = (F: number, at: number) => {
@@ -71,6 +71,7 @@ export function resolveV2(s: BestSignal, bars1: Bar[], now: number): BestSignal 
   for (const b of bars1) {
     if (b.t < s.at) continue;
     seen = true;
+    if (passedExcluded(excluded, s.at, b.t)) return { ...s, status: "unknown" };
     const end = b.t + 60_000;
     if (d * ((d === 1 ? b.l : b.h) - stop) <= 0) return { ...s, status: t1 ? "breakeven" : "stop", exitAt: end, exitFut: stop, pnlRs: pnl(stop, end) };
     if (d * ((d === 1 ? b.h : b.l) - s.futTarget) >= 0) return { ...s, status: "target", exitAt: end, exitFut: s.futTarget, pnlRs: pnl(s.futTarget, end) };

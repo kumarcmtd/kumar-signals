@@ -4,6 +4,8 @@ import { useAppStore } from "../store/appStore";
 import { useCandles, useScan } from "../api/hooks";
 import { TechnicalTableCard } from "../components/TechnicalTableCard";
 import { TechnicalAnalysisPanel } from "../components/TechnicalAnalysisPanel";
+import { ExcludedRowsNote } from "../components/ExcludedRowsNote";
+import { incompleteOf } from "../utils/candleQuality";
 
 const TIMEFRAMES: { value: "5" | "15" | "30" | "1D"; label: string }[] = [
   { value: "5", label: "5m" },
@@ -18,7 +20,12 @@ export function Charts() {
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
 
-  const { data: candleData, isLoading: candlesLoading, error: candlesError } = useCandles(selectedInstrument, selectedTimeframe);
+  // The chart is drawn from the marked candles and names any excluded minutes; the indicator panels below read
+  // the same reply through the default rule, so they are withheld while a mark is in force (utils/candleQuality.ts).
+  const { data: candleData, isLoading: candlesLoading, error: candlesError } = useCandles(selectedInstrument, selectedTimeframe, { marked: true });
+  const { data: panelData } = useCandles(selectedInstrument, selectedTimeframe);
+  const panelCandles = panelData && "candles" in panelData ? panelData.candles : undefined;
+  const panelWithheld = incompleteOf(panelData);
   const { data: scan } = useScan(selectedInstrument, selectedTimeframe, true);
 
   useEffect(() => {
@@ -118,14 +125,18 @@ export function Charts() {
         </div>
       )}
 
-      {candleData?.candles && <TechnicalAnalysisPanel candles={candleData.candles} />}
+      <ExcludedRowsNote candles={candleData?.candles} tf={selectedTimeframe} />
+
+      {panelWithheld && <p className="card p-3 text-[12px] font-semibold text-rose-800">{panelWithheld}</p>}
+
+      {panelCandles && <TechnicalAnalysisPanel candles={panelCandles} />}
 
       {/* Every standard indicator, in the form the public analysis sites quote
           them, so their numbers can be checked against ours. Reference only --
           none of it feeds a signal score. */}
-      {candleData?.candles && (
+      {panelCandles && (
         <TechnicalTableCard
-          candles={candleData.candles}
+          candles={panelCandles}
           timeframeLabel={TIMEFRAMES.find((t) => t.value === selectedTimeframe)?.label ?? selectedTimeframe}
         />
       )}

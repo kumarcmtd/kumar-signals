@@ -1,4 +1,5 @@
 import type { TradeLogEntry } from "../store/appStore";
+import { outcomeUnknown } from "./tradeLogCore";
 import { DECISION_LABEL, type Decision6 } from "./timeframeEngine";
 import { dayNumberToKey, sessionDayNumber } from "./mcxSession";
 
@@ -39,7 +40,8 @@ export function summarizeTradeLogsByDay(tradeLogs: Record<string, TradeLogEntry[
 
   for (const entries of Object.values(tradeLogs)) {
     for (const e of entries) {
-      if (!e.closed || e.closedAt === null) continue;
+      // An unknown result (data_unknown) is neither a target, a breakeven nor a stop: not counted at all.
+      if (!e.closed || e.closedAt === null || outcomeUnknown(e)) continue;
       const key = sessionDayKey(e.closedAt);
       const bucket = buckets.get(key) ?? { targetHit: 0, breakeven: 0, slHit: 0, total: 0 };
       if (e.status === "target3_hit" || e.status === "stopped_after_t1") bucket.targetHit += 1;
@@ -85,7 +87,7 @@ const SIGNAL_BUCKETS: { label: string; decisions: Decision6[] }[] = [
 // simply excluded rather than guessed at.
 export function rankSignalsByWinRate(entries: TradeLogEntry[]): SignalRanking[] {
   return SIGNAL_BUCKETS.map(({ label, decisions }) => {
-    const closed = entries.filter((e) => e.closed && e.decision && decisions.includes(e.decision));
+    const closed = entries.filter((e) => e.closed && !outcomeUnknown(e) && e.decision && decisions.includes(e.decision));
     let targetHit = 0;
     let breakeven = 0;
     let slHit = 0;

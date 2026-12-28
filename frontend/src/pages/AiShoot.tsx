@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DATA_INCOMPLETE, incompleteBanner } from "../utils/candleQuality";
 import { Rocket, TrendingUp, TrendingDown, Sparkles, Target, ShieldCheck, Layers, Eye, ChevronDown, Trash2 } from "lucide-react";
 import { useMarketStatus, usePortfolio } from "../api/hooks";
 import { computePortfolioSummary } from "../utils/portfolioStats";
@@ -38,6 +39,7 @@ const STATUS_LABEL: Record<TradeLogStatus, string> = {
   target3_hit: "Target 3 Hit",
   closed_manual: "Closed Manually",
   closed_eod: "Closed at Day End",
+  data_unknown: "Data incomplete — result unknown",
 };
 const STATUS_COLOR: Record<TradeLogStatus, string> = {
   running: "text-sky-600",
@@ -47,6 +49,7 @@ const STATUS_COLOR: Record<TradeLogStatus, string> = {
   target3_hit: "text-emerald-600",
   closed_manual: "text-slate-500",
   closed_eod: "text-slate-500",
+  data_unknown: "text-amber-700",
 };
 
 function fmtLogTime(ms: number): string {
@@ -362,6 +365,14 @@ export function AiShoot() {
   }, [tradeLogs]);
   const dayStats = useMemo(() => summarizeTradeLogsByDay(shootTradeLogsOnly), [shootTradeLogsOnly]);
   const anyLiveDataUnavailable = crudeOil.liveDataUnavailable || naturalGas.liveDataUnavailable;
+  // Daily candles withheld (excluded Upstox rows): that market is not scored at all; the banner says why, per market.
+  const incompleteNote = incompleteBanner(
+    [
+      { name: "Crude Oil", reason: crudeOil.dataIncomplete, unavailable: crudeOil.liveDataUnavailable },
+      { name: "Natural Gas", reason: naturalGas.dataIncomplete, unavailable: naturalGas.liveDataUnavailable },
+    ],
+    "option chain unreachable.",
+  );
 
   // Per-call history for this page's own SHOOT- trade logs (both symbols,
   // all four timeframes), newest first -- so every call this page ever made
@@ -420,8 +431,10 @@ export function AiShoot() {
 
       {anyLiveDataUnavailable && (
         <div className="rounded-2xl bg-white border border-rose-200 p-4 text-center shadow-sm">
-          <p className="text-sm font-bold text-rose-500">Live data unavailable</p>
-          <p className="text-xs text-slate-500 mt-1">Option chain unreachable for one or both markets — no entry, target, stop loss, or Hit Score is fabricated while this is down.</p>
+          <p className="text-sm font-bold text-rose-500">{incompleteNote ? DATA_INCOMPLETE : "Live data unavailable"}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {incompleteNote ? `${incompleteNote} No Hit Score, entry, target or stop loss is given for that market while this lasts.` : "Option chain unreachable for one or both markets — no entry, target, stop loss, or Hit Score is fabricated while this is down."}
+          </p>
         </div>
       )}
 
@@ -430,8 +443,10 @@ export function AiShoot() {
           <Sparkles size={28} className="mx-auto text-orange-400 animate-pulse" />
           <p className="text-base font-black text-slate-700">Wait... No Best Quality Calls Yet Now</p>
           <p className="text-xs text-slate-500 px-4">
-            Still scanning both markets across all four timeframes (15m/30m/1H/4H) every poll — nothing has cleared the {HIT_SCORE_MIN}+ Hit Score bar yet. This page is working correctly; it simply
-            never shows a call until one is genuinely the best of the best. Check back shortly.
+            {incompleteNote
+              ? `${DATA_INCOMPLETE}: a market whose candles are incomplete is not scored at all (see above), so no call can show for it until complete candles return.`
+              : <>Still scanning both markets across all four timeframes (15m/30m/1H/4H) every poll — nothing has cleared the {HIT_SCORE_MIN}+ Hit Score bar yet. This page is working correctly; it simply
+            never shows a call until one is genuinely the best of the best. Check back shortly.</>}
           </p>
         </section>
       ) : (

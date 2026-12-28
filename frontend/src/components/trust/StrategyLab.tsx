@@ -13,6 +13,8 @@ import { STRATEGIES } from "../../utils/strategies";
 import { computeEngineEdges } from "../../utils/aiEdgeEngine";
 import { sessionBucketStart } from "../../utils/candleResample";
 import type { Candle } from "../../types";
+import { isIncomplete } from "../../utils/candleQuality";
+import { liveBarReason } from "../../utils/liveBar";
 
 type Sym = "CRUDEOIL" | "NATURALGAS";
 const NAME: Record<Sym, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
@@ -26,8 +28,16 @@ function Market({ sym }: { sym: Sym }) {
   const history = hist.data && "candles" in hist.data ? (hist.data.candles as Candle[]) : null;
 
   const result = useMemo(() => (history && history.length > 200 ? testAll(history) : null), [history]);
+  // A live setup only from today's 30-minute candle that has just closed, in today's own reply (utils/liveBar.ts).
+  // Before 09:30 IST, at weekends, or while today's candles are loading, failed or withheld (excluded Upstox rows),
+  // the newest candle here would be the PREVIOUS session's last one -- then no setup is shown, and the reason is.
+  const why = useMemo(
+    () => liveBarReason(today.data ? ("candles" in today.data ? today.data.candles : { error: String((today.data as { error?: unknown }).error ?? "no candles in the reply") }) : undefined, Date.now()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [today.data, minute],
+  );
   const live = useMemo(() => {
-    if (!history || !result) return [];
+    if (!history || !result || why) return [];
     const todayBars = today.data && "candles" in today.data ? today.data.candles : [];
     const merged = new Map<string, Candle>();
     for (const c of [...history, ...todayBars]) merged.set(c.date, c);
@@ -35,7 +45,7 @@ function Market({ sym }: { sym: Sym }) {
     const closed = [...merged.values()].filter((c) => Date.parse(c.date) < forming).sort((a, b) => a.date.localeCompare(b.date));
     return liveSignals(closed, result.best.filter((s) => s.proven));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history, today.data, result, minute]);
+  }, [history, today.data, why, result, minute]);
 
   if (hist.isLoading) return <p className="text-[12px] text-slate-500 p-3">Testing {NAME[sym]} on 90 days…</p>;
   if (!result) return <p className="text-[12px] text-slate-500 p-3">{NAME[sym]}: not enough history to test yet.</p>;
@@ -58,7 +68,8 @@ function Market({ sym }: { sym: Sym }) {
       ))}
       {live.length === 0 && (
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-[12px] text-slate-600">
-          {proven.length ? `No proven ${NAME[sym]} setup on the last 30-min candle. Checked every 30 minutes.` : `No strategy passed the test for ${NAME[sym]} — no trade is the honest answer.`}
+          {(why && isIncomplete(why) ? why : null) ??
+            (proven.length ? (why ?? `No proven ${NAME[sym]} setup on the last 30-min candle. Checked every 30 minutes.`) : `No strategy passed the test for ${NAME[sym]} — no trade is the honest answer.`)}
         </p>
       )}
       <div className="rounded-xl border border-slate-100 overflow-hidden">
