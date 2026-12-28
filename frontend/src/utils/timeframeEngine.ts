@@ -422,6 +422,9 @@ export function analyzeTimeframe(params: {
   const volDeviation = volatility.score - 50; // negative when compressed
   const volContribution = dirLean === 0 ? 0 : Math.sign(dirLean) * volDeviation;
   let overallScore = clamp100(weightedDir + volContribution * (0.1 / 0.9) * 5); // 10% weight, scaled into the 0-100 range
+  // Compressing volatility may weaken the five categories' lean down to neutral (50), but never push the score
+  // past 50 into the opposite direction (a slightly bullish lean must not read as SELL, nor a bearish one as above 50).
+  if (dirLean * (overallScore - 50) < 0) overallScore = 50;
 
   overallScore = Math.round(clamp100(overallScore));
 
