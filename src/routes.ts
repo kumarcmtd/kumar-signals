@@ -371,7 +371,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
         if (url.pathname === "/api/trade-card/log") {
           if (request.method === "POST") return json({ report: await runTradeCardTracker(env) });
-          return json(await readCardLogs(env));
+          // Only GET reads the log: HEAD, OPTIONS and any other method never reach it.
+          if (request.method === "GET") return json(await readCardLogs(env));
+          return json({ error: "Method not allowed" }, 405);
         }
 
         // Runs the real MATCHED check on live data right now (it pushes if a
@@ -425,17 +427,20 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         }
 
         // Opportunity Radar: each market's recorded setups and their state changes (observations, not calls).
-        if (url.pathname === "/api/radar" && request.method === "GET") {
+        if (url.pathname === "/api/radar") {
+          if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
           return new Response(await readRadarJson(env), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
         }
 
         // Missed-move engine: each market's paper records (observations recorded every 5 min, never calls).
-        if (url.pathname === "/api/missed-move" && request.method === "GET") {
+        if (url.pathname === "/api/missed-move") {
+          if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
           return new Response(await readMissedJson(env), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
         }
 
         // The permanent call ledger: every call any page made, as it closed (never edited).
-        if (url.pathname === "/api/ledger" && request.method === "GET") {
+        if (url.pathname === "/api/ledger") {
+          if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
           const months = Math.min(24, Math.max(1, Number(url.searchParams.get("months")) || 4));
           return new Response(await readLedgerJson(env, months), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
         }

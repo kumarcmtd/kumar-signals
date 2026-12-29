@@ -19,6 +19,10 @@ test("reads of private data need the key", () => {
   assert.equal(requiresKey("GET", "/api/notify/topic"), true, "the ntfy topic is enough to subscribe to every alert");
   assert.equal(requiresKey("GET", "/api/trade-logs"), true);
   assert.equal(requiresKey("GET", "/api/portfolio"), true);
+  assert.equal(requiresKey("GET", "/api/ledger"), true);
+  assert.equal(requiresKey("GET", "/api/trade-card/log"), true);
+  assert.equal(requiresKey("GET", "/api/radar"), true, "the radar's paper records are private");
+  assert.equal(requiresKey("GET", "/api/missed-move"), true, "the missed-move paper records are private");
 });
 
 test("market-data reads stay open, so the app still loads before a key is entered", () => {
@@ -30,8 +34,13 @@ test("market-data reads stay open, so the app still loads before a key is entere
 
 test("method case and preflight/HEAD requests are handled", () => {
   assert.equal(requiresKey("post", "/api/trade-logs"), true);
-  assert.equal(requiresKey("OPTIONS", "/api/trade-logs"), false);
-  assert.equal(requiresKey("HEAD", "/api/trade-logs"), false);
+  // A private path needs the key for every method: HEAD and OPTIONS must not reach a route without it.
+  for (const p of SENSITIVE_READS) {
+    for (const m of ["HEAD", "OPTIONS", "head", "options", "PUT", "FOO"]) assert.equal(requiresKey(m, p), true, `${m} ${p}`);
+  }
+  // Open routes keep answering HEAD and OPTIONS without a key, as before.
+  assert.equal(requiresKey("OPTIONS", "/api/market-status"), false);
+  assert.equal(requiresKey("HEAD", "/api/candles"), false);
 });
 
 // ---------------------------------------------------------------------------

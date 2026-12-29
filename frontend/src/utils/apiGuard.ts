@@ -28,21 +28,29 @@
 export const ACCESS_KEY_HEADER = "X-App-Key";
 
 /**
- * GET routes that reveal private data. Everything else a GET returns is
- * market data anyone could see on a chart.
+ * Routes that reveal private data: every method on them needs the key. Everything
+ * else a GET returns is market data anyone could see on a chart.
  */
 // /api/trade-card/log is every call the Trade Card / Ai-Trust made -- the
 // app's signal output -- so it is not left open to scrapers.
-export const SENSITIVE_READS = new Set(["/api/trade-logs", "/api/ledger", "/api/portfolio", "/api/notify/topic", "/api/trade-card/log"]);
+// /api/radar and /api/missed-move are the owner's paper-trading records and
+// opportunity history, private by the owner's decision.
+export const SENSITIVE_READS = new Set(["/api/trade-logs", "/api/ledger", "/api/portfolio", "/api/notify/topic", "/api/trade-card/log", "/api/radar", "/api/missed-move"]);
 
 /** Does this request need the owner key (when one is configured)? */
 export function requiresKey(method: string, pathname: string): boolean {
+  // A private path needs the key for EVERY method, HEAD and OPTIONS included.
+  // HEAD is a GET without the body, and OPTIONS once reached a route that
+  // answered any method but POST with its data (/api/trade-card/log). The app
+  // calls its API from its own origin and sends no CORS headers, so no
+  // legitimate preflight ever needs these paths without the key.
+  if (SENSITIVE_READS.has(pathname)) return true;
   const m = method.toUpperCase();
   if (m === "OPTIONS" || m === "HEAD") return false;
   // Any method that writes. Includes POST /api/kumar-ai/analyze, which spends
   // the Workers AI quota.
   if (m !== "GET") return true;
-  return SENSITIVE_READS.has(pathname);
+  return false;
 }
 
 async function sha256(text: string): Promise<Uint8Array> {
