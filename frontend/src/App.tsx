@@ -35,6 +35,7 @@ import { lazy, Suspense } from "react";
 const AiChartPage = lazy(() => import("./pages/AiChartPage").then((m) => ({ default: m.AiChartPage })));
 const AiHappy = lazy(() => import("./pages/AiHappy").then((m) => ({ default: m.AiHappy })));
 const AiBest = lazy(() => import("./pages/AiBest").then((m) => ({ default: m.AiBest })));
+const AiCallReport = lazy(() => import("./pages/AiCallReport").then((m) => ({ default: m.AiCallReport })));
 import { LevelCrossScan } from "./pages/LevelCrossScan";
 import { AiOwn } from "./pages/AiOwn";
 import { AiUp } from "./pages/AiUp";
@@ -109,6 +110,14 @@ function App() {
               }
             />
           )}
+          <Route
+            path="/ai-call-report"
+            element={
+              <Suspense fallback={<p className="text-[12px] text-slate-500 p-6 text-center">Loading the call report…</p>}>
+                <AiCallReport />
+              </Suspense>
+            }
+          />
           <Route path="/level-cross-scan" element={<LevelCrossScan />} />
           <Route path="/ai-own" element={<AiOwn />} />
           <Route path="/ai-up" element={<AiUp />} />

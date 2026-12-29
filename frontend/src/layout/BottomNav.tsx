@@ -100,6 +100,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: "/ai-learn", label: "AI-Learn", icon: GraduationCap },
       { to: "/trade-report", label: "Trade Report", icon: BarChart3 },
+      { to: "/ai-call-report", label: "Call Report", icon: ClipboardCheck },
     ],
   },
   {
