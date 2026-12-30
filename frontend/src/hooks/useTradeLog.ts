@@ -31,7 +31,6 @@ interface AnalysisLike {
   decision: Decision6;
   insufficient?: string | null;
   optSide?: "CE" | "PE" | null;
-  meta?: TradeLogEntry["meta"];
 }
 
 // keyPrefix defaults to symbol (unchanged behavior for every existing
@@ -45,8 +44,7 @@ export function useTradeLog(
   analyses: AnalysisLike[],
   projections: (ProjLike | null)[],
   options: OptionsAnalytics | undefined,
-  keyPrefix: string = symbol,
-  exitQuote: "ltp" | "bid" = "ltp"
+  keyPrefix: string = symbol
 ) {
   const tradeLogs = useAppStore((s) => s.tradeLogs);
   const setTradeLog = useAppStore((s) => s.setTradeLog);
@@ -58,14 +56,13 @@ export function useTradeLog(
       const history = tradeLogs[key] ?? [];
       const last = history[history.length - 1];
       const open = last && !last.closed ? last : undefined;
-      const liveLtpForOpen = open ? liveLtpFor(options, open.strike, open.optSide, exitQuote) : null;
+      const liveLtpForOpen = open ? liveLtpFor(options, open.strike, open.optSide) : null;
       const proj = projections[i];
-      const duplicate = !open && !!a.meta?.label && history.some((entry) => entry.meta?.label === a.meta?.label);
-      const next = advanceTradeLog(history, { decision: a.decision, insufficient: a.insufficient ?? (duplicate ? "This exact setup trigger was already logged." : null), optSide: a.optSide, proj, liveLtpForOpen, meta: a.meta }, now);
+      const next = advanceTradeLog(history, { decision: a.decision, insufficient: a.insufficient, optSide: a.optSide, proj, liveLtpForOpen }, now);
       if (next !== history) setTradeLog(key, next);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyPrefix, analyses, projections, options, exitQuote]);
+  }, [keyPrefix, analyses, projections, options]);
 
   return tradeLogs;
 }
