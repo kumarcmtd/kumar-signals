@@ -65,7 +65,7 @@ export function useTradeLog(
       if (next !== history) setTradeLog(key, next);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyPrefix, analyses, projections, options]);
+  }, [keyPrefix, analyses, projections, options, exitQuote]);
 
   return tradeLogs;
 }
