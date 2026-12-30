@@ -129,6 +129,14 @@ function MarketCard({ v }: { v: BestView }) {
     explanation = "News / weather has a direction, but higher-timeframe technical confirmation is not clear.";
   }
 
+  const factors = [
+    { label: "15m–4h trend", dir: trend.dir },
+    { label: "VWAP", dir: vwap.dir },
+    { label: "1m / 3m / 5m setup", dir: setup.dir },
+    { label: isGas ? "weather / news" : "news", dir: catalystDir },
+  ];
+  const helping = factors.filter((item) => item.dir === 1).map((item) => item.label);
+  const against = factors.filter((item) => item.dir === -1).map((item) => item.label);
   const closed = !v.session.open;
   const lastHeadline = news.latest;
   return (
@@ -174,6 +182,8 @@ function MarketCard({ v }: { v: BestView }) {
         <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Overall read</p>
         <p className="mt-0.5 text-[13px] font-extrabold text-slate-900">{overall}</p>
         <p className="mt-0.5 text-[10.5px] font-medium leading-relaxed text-slate-600">{explanation}{closed && !warning ? " Market is closed; this is the last available context, not a live reading." : ""}</p>
+        <p className="mt-1 text-[10px] font-semibold leading-relaxed text-emerald-800">Helping: {helping.length ? helping.join(" · ") : "no clear bullish driver"}</p>
+        <p className="mt-0.5 text-[10px] font-semibold leading-relaxed text-rose-800">Against: {against.length ? against.join(" · ") : "no clear bearish factor"}</p>
       </div>
     </section>
   );
