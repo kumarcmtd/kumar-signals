@@ -31,6 +31,7 @@ interface AnalysisLike {
   decision: Decision6;
   insufficient?: string | null;
   optSide?: "CE" | "PE" | null;
+  meta?: TradeLogEntry["meta"];
 }
 
 // keyPrefix defaults to symbol (unchanged behavior for every existing
