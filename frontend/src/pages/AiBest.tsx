@@ -217,7 +217,7 @@ export function AiBest() {
           <span className="rounded-full bg-gradient-to-r from-blue-700 to-violet-700 px-3 py-1 text-white shadow-md">AI-Best</span>
         </nav>
         <h1 className="relative mt-2 text-[23px] font-black leading-tight tracking-tight text-slate-950">AI-BEST <span className="bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text font-semibold text-transparent">Energy Desk</span></h1>
-        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">OPTIONS ONLY: AI-BEST shows Crude Oil and Natural Gas CE / PE option contracts with premium entry, stop-loss and targets. Futures are reference prices only—not traded calls.</p>
+        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">OPTIONS ONLY: one objective — ₹{targetSettings.targetRs.toLocaleString("en-IN")} {targetSettings.mode === "net" ? "net" : "gross"} per lot on the selected MCX CE / PE option. The target is calculated in option-premium rupees using the actual lot size; futures are reference prices only.</p>
         <div className="relative mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-black">
           <span className="rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-amber-950">⚡ 1m · 3m · 5m</span>
           <span className="rounded-full border border-indigo-200 bg-indigo-100 px-2.5 py-1 text-indigo-950">🎯 Live option chain</span>
