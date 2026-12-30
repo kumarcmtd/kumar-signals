@@ -44,6 +44,10 @@ export interface BestMarket {
   lots: Record<string, number | null> | null;
   /** Origin, exchange timestamp and latest refresh failure for the dedicated one-minute feed. */
   feed: AiBestFeedStatus | null;
+  /** Manually refresh the dedicated one-minute feed. */
+  refresh: () => Promise<unknown>;
+  /** Whether the dedicated one-minute feed is currently fetching. */
+  refreshing: boolean;
 }
 
 export function useBestMarket(sym: BestSym, now: number, record = true, includeExtras = true): BestMarket {
@@ -129,5 +133,5 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
     }
     if (updates.length) upsert(updates);
   }, [view, v2, bars1, excluded, signals, upsert, sym, costs, now, record]);
-  return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, lots: lots.data?.lots ?? null, feed: bars.data?.feed ?? null };
+  return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, lots: lots.data?.lots ?? null, feed: bars.data?.feed ?? null, refresh: () => bars.refetch(), refreshing: bars.isFetching };
 }
