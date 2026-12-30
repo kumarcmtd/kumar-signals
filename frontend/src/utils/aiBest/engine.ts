@@ -142,7 +142,7 @@ export function bestEngine(x: BestInput): BestView {
   const go = trig.filter((d) => d.pass).sort((p, q) => q.score.total - p.score.total)[0];
   if (go) {
     const o = go.plan!;
-    return { ...base, verdict: "TRIGGERED", headline: `BUY ${option(go.setup.side).chosen!.label} — ${SETUP_LABEL[go.setup.id]} (${go.setup.tf}m), score ${go.score.total} (${go.score.cls})`, reasons: [`Target Rs ${o.netRs.toLocaleString("en-IN")} net, max loss Rs ${o.maxLossRs.toLocaleString("en-IN")}, exit by ${o.timeExitMin} min.`], setups, decision: go, option: option(go.setup.side) };
+    return { ...base, verdict: "TRIGGERED", headline: `BUY ${option(go.setup.side).chosen!.label} — ${SETUP_LABEL[go.setup.id]} (${go.setup.tf}m), score ${go.score.total} (${go.score.cls})`, reasons: [`Target Rs ${o.netRs.toLocaleString("en-IN")} net, max loss Rs ${o.maxLossRs.toLocaleString("en-IN")}, exit by ${o.timeExitMin} min.`], setups, decision: go, decisions: trig, option: option(go.setup.side) };
   }
   const best = trig.sort((p, q) => q.score.total - p.score.total)[0];
   if (best) {
