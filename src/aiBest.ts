@@ -70,6 +70,7 @@ export async function computeAiBestBars(env: Env, token: string, symbol: "CRUDEO
   const remembered = getIntradayFeedStatus(fut.instrument_key);
   const feed = {
     source: remembered?.source ?? (raw ? "UPSTOX" as const : "UNAVAILABLE" as const),
+    contract: fut.trading_symbol,
     dataAt: remembered?.dataAt ?? asOf,
     checkedAt: remembered?.checkedAt ?? now,
     lastAttemptAt: remembered?.lastAttemptAt ?? now,
