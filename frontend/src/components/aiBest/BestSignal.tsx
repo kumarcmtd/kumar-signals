@@ -56,7 +56,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
         {v.verdict !== "CLOSED" && opt && p && d && !stale && (
           <>
             <p className="mt-2 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 px-2.5 py-1.5 text-[13px] font-black text-indigo-800">
-              🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness} · delta {opt.delta ?? "—"} · IV {opt.ivPct ?? "—"}% · spread {opt.spreadPct ?? "—"}%</span>
+              🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness}{expanded ? ` · delta ${opt.delta ?? "—"} · IV ${opt.ivPct ?? "—"}% · spread ${opt.spreadPct ?? "—"}%` : ""}</span>
             </p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} />
