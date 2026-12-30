@@ -144,24 +144,25 @@ function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
               Premium move +{call.premiumMove.toFixed(2)} points · modelled net ₹{Math.round(call.netRs).toLocaleString("en-IN")} for {call.lots} lot{call.lots === 1 ? "" : "s"}
             </p>
           )}
-          {call.probability && (
-            <div className="mt-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-              {call.probability.probabilityPct !== null ? (
-                <>
-                  <p className="text-[11px] font-black text-indigo-900">Observed T1-before-stop rate: {call.probability.probabilityPct}%</p>
-                  <p className="text-[9px] font-semibold text-slate-500">
-                    {call.probability.wins}/{call.probability.samples} completed {call.probability.label} calls · 95% range {call.probability.lower95Pct}–{call.probability.upper95Pct}%
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-[10.5px] font-black text-slate-700">Probability not calibrated yet</p>
-                  <p className="text-[9px] font-semibold text-slate-500">
-                    {call.probability.samples}/{call.probability.samples + call.probability.needed} completed live-option outcomes · collecting at least 30 before showing a percentage.
-                  </p>
-                </>
-              )}
-            </div>
+
+        </div>
+      )}
+      {(call.kind === "active" || call.kind === "blocked") && call.probability && (
+        <div className="mt-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+          {call.probability.probabilityPct !== null ? (
+            <>
+              <p className="text-[11px] font-black text-indigo-900">Observed T1-before-stop rate: {call.probability.probabilityPct}%</p>
+              <p className="text-[9px] font-semibold text-slate-500">
+                {call.probability.wins}/{call.probability.samples} completed {call.probability.label} calls · 95% range {call.probability.lower95Pct}–{call.probability.upper95Pct}%
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-[10.5px] font-black text-slate-700">Probability not calibrated yet</p>
+              <p className="text-[9px] font-semibold text-slate-500">
+                {call.probability.samples}/{call.probability.samples + call.probability.needed} completed live-option outcomes · collecting at least 30 before showing a percentage.
+              </p>
+            </>
           )}
         </div>
       )}
