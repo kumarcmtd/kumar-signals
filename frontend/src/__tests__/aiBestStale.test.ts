@@ -161,7 +161,7 @@ describe("AI-BEST page wiring", () => {
     expect(page).toContain("SIMPLE VIEW");
     expect(page).toContain("Expand details");
     expect(page).toContain("Minimise");
-    expect(page).toMatch(/<RadarPanel[^>]*expanded=\\{showDetails\\}/);
-    expect(page).toMatch(/<BestSignal[^>]*expanded=\\{showDetails\\}/);
+    expect(page).toContain("<RadarPanel v={m.radar} tracked={tracked} expanded={showDetails} />");
+    expect(page).toContain("<BestSignal v={v} stale={stale} expanded={showDetails} />");
   });
 });
