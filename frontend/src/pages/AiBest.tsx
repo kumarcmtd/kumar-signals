@@ -183,8 +183,8 @@ export function AiBest() {
     }
   };
   // Keep both markets available for the overview. Only the selected market records paper signals.
-  const crudeMarket = useBestMarket("CRUDEOIL", now, sym === "CRUDEOIL");
-  const gasMarket = useBestMarket("NATURALGAS", now, sym === "NATURALGAS");
+  const crudeMarket = useBestMarket("CRUDEOIL", now, sym === "CRUDEOIL", sym === "CRUDEOIL");
+  const gasMarket = useBestMarket("NATURALGAS", now, sym === "NATURALGAS", sym === "NATURALGAS");
   return (
     <div className="-mx-4 -mt-4 min-h-screen space-y-4 bg-[#F4F7FB] px-3 pb-6 pt-3 text-slate-800">
       <header className="relative overflow-hidden rounded-[26px] border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4 text-white shadow-lg">
