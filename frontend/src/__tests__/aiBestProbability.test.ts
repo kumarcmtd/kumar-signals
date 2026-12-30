@@ -19,6 +19,8 @@ function entry(side: "CE" | "PE", setupId: string, i: number, status: OptionPape
     t3: 145,
     qty: 100,
     lots: 1,
+    targetRs: 2000,
+    targetMode: "net",
     openedAt: 1,
     lastBid: status === "target" ? 120 : 90,
     lastBidAt: 2,
@@ -32,10 +34,11 @@ function entry(side: "CE" | "PE", setupId: string, i: number, status: OptionPape
 describe("AI-BEST empirical option target probability", () => {
   test("withholds a percentage until at least 30 completed outcomes exist", () => {
     const rows = Array.from({ length: 12 }, (_, i) => entry("PE", "rapidContinuation", i, i < 8 ? "target" : "stop"));
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation");
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
     expect(result.probabilityPct).toBeNull();
     expect(result.samples).toBe(12);
     expect(result.needed).toBe(18);
+    expect(result.unknownSamples).toBe(0);
   });
 
   test("uses setup-specific outcomes and excludes still-running calls", () => {
@@ -44,9 +47,10 @@ describe("AI-BEST empirical option target probability", () => {
       entry("PE", "rapidContinuation", 99, "running"),
       entry("PE", "breakdown", 100, "target"),
     ];
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation");
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
     expect(result.scope).toBe("setup");
     expect(result.samples).toBe(40);
+    expect(result.unknownSamples).toBe(0);
     expect(result.wins).toBe(28);
     expect(result.probabilityPct).toBe(69);
     expect(result.lower95Pct).toBeLessThan(result.probabilityPct!);
@@ -62,6 +66,7 @@ describe("AI-BEST empirical option target probability", () => {
     const result = estimateTargetProbability(rows, "PE", "rapidContinuation");
     expect(result.scope).toBe("side");
     expect(result.samples).toBe(30);
+    expect(result.unknownSamples).toBe(1);
     expect(result.wins).toBe(15);
     expect(result.probabilityPct).toBe(50);
   });
