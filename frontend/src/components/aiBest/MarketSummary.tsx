@@ -20,7 +20,7 @@ function trendDirection(v: BestView): { dir: Direction; text: string } {
   const known = v.context.filter((item) => item.trend !== "unknown");
   const up = known.filter((item) => item.trend === "up").length;
   const down = known.filter((item) => item.trend === "down").length;
-  const dir: Direction = known.length >= 2 && up !== down ? (up > down ? 1 : -1) : 0;
+  const dir: Direction = known.length >= 2 && (up > known.length / 2 || down > known.length / 2) ? (up > down ? 1 : -1) : 0;
   const labels = v.context.map((item) => {
     const tf = item.tf >= 60 ? `${item.tf / 60}h` : `${item.tf}m`;
     const mark = item.trend === "up" ? "↑" : item.trend === "down" ? "↓" : item.trend === "range" ? "↔" : "—";
@@ -72,7 +72,9 @@ function dataWarning(v: BestView): string | null {
   if (incomplete) return "Data incomplete · technical read paused";
   const one = v.data.find((item) => item.label === "1-minute candles");
   const five = v.data.find((item) => item.label === "5-minute candles");
+  const weather = v.data.find((item) => item.label === "Weather models");
   if (one?.ok === false || five?.ok === false) return "Candle data is stale or unavailable · current read paused";
+  if (v.sym === "NATURALGAS" && weather?.ok === false) return "Weather snapshot is stale · current catalyst read paused";
   return null;
 }
 
