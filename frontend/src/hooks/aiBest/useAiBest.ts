@@ -28,9 +28,7 @@ import { mayRecord } from "../../utils/aiBest/freshness";
 import { usableNews } from "../../utils/aiBest/news";
 import type { OptionsAnalytics } from "../../types";
 import { useBestBars } from "./useBestBars";
-import { useTradeLog } from "../useTradeLog";
-import type { TradeLogEntry } from "../../utils/tradeLogCore";
-import { estimateTargetProbability, type TargetProbability } from "../../utils/aiBest/probability";
+import { estimateTargetProbability, type OptionPaperRecord, type TargetProbability } from "../../utils/aiBest/probability";
 
 export interface BestMarket {
   view: BestView;
@@ -45,8 +43,8 @@ export interface BestMarket {
   /** The shared option chain (the radar paper log reads its quotes; no extra request). */
   chain: OptionsAnalytics | null;
   chainAt: number | null;
-  /** Forward paper outcomes monitored using the selected option's real bid. */
-  optionLog: TradeLogEntry[];
+  /** AI-BEST-local forward paper outcomes monitored using selected-option bid quotes. */
+  optionPapers: OptionPaperRecord[];
   /** Empirical probability of the ₹2,000-per-lot target being touched before the initial stop. */
   targetProbability: TargetProbability | null;
   lots: Record<string, number | null> | null;
@@ -80,6 +78,9 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   const costs = useBestStore((s) => s.costs);
   const signals = useBestStore((s) => s.signals);
   const upsert = useBestStore((s) => s.upsert);
+  const optionPapers = useBestStore((s) => s.optionPapers);
+  const recordOptionPaper = useBestStore((s) => s.recordOptionPaper);
+  const updateOptionPaper = useBestStore((s) => s.updateOptionPaper);
   // Each engine has its own day book: their limits never mix.
   const day = useMemo(() => dayOf(signals, now, false), [signals, now]);
   const dayV2 = useMemo(() => dayOf(signals, now, true), [signals, now]);
@@ -130,10 +131,9 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   );
   const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
 
-  // AI20-20-style option paper tracking, but for every V1 price-triggered setup
-  // that has a fresh, usable contract and a complete plan. A failed score / timing
-  // gate does not erase the opportunity: it can still contribute to evidence for
-  // the trader's decision. Entry is ask+slippage; exits are marked at the live BID.
+  // AI20-20-style premium outcome journal, stored inside AI-BEST's own store.
+  // Entries use the selected option's ask + slippage; progress / exits use the
+  // selected contract's bid. This deliberately does NOT use the shared app trade log.
   const trackDecision = view.decision;
   const trackSetup = trackDecision?.setup;
   const trackOption = view.option?.chosen;
@@ -141,42 +141,87 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   const freshM1 = view.data.find((r) => r.label === "1-minute candles")?.ok === true;
   const freshChain = view.data.find((r) => r.label === "Option chain")?.ok === true;
   const cleanRows = view.data.find((r) => r.label === "Upstox candle rows")?.ok === true;
-  const trackable = !!record && view.session.open && freshM1 && freshChain && cleanRows && trackSetup?.stage === "TRIGGERED" && !!trackOption && !!trackPlan && trackPlan.target > trackPlan.buy;
-  const paperProjection = useMemo(() => {
-    if (!trackable || !trackSetup || !trackOption || !trackPlan) return null;
+  const trackable = !!record && view.session.open && freshM1 && freshChain && cleanRows &&
+    trackSetup?.stage === "TRIGGERED" && !!trackOption && !!trackPlan &&
+    trackPlan.target > trackPlan.buy && trackPlan.stop < trackPlan.buy;
+
+  const paperRecord = useMemo<OptionPaperRecord | null>(() => {
+    if (!trackable || !trackSetup || !trackOption || !trackPlan || trackSetup.triggerAt === null) return null;
     const move = trackPlan.target - trackPlan.buy;
+    const nowBid = trackOption.bid !== null && trackOption.bid !== undefined ? trackOption.bid : null;
     return {
+      id: `${sym}|${trackSetup.side}|${trackSetup.id}|${trackSetup.tf}|${trackSetup.triggerAt}`,
+      side: trackSetup.side,
+      setupId: trackSetup.id,
+      tf: trackSetup.tf,
+      triggerAt: trackSetup.triggerAt,
       strike: trackOption.strike,
-      optSide: trackSetup.side,
+      optionLabel: trackOption.label,
+      expiry: view.option?.expiry ?? "",
       entry: trackPlan.buy,
-      // T1 is the configured per-lot rupee objective. T2 / T3 are extension
-      // milestones in the same proportions used by AI20-20 (1.6x / 2.25x).
-      targets: [
-        trackPlan.target,
-        Number((trackPlan.buy + move * 1.6).toFixed(2)),
-        Number((trackPlan.buy + move * 2.25).toFixed(2)),
-      ] as [number, number, number],
       stop: trackPlan.stop,
+      target: trackPlan.target,
+      t2: Number((trackPlan.buy + move * 1.6).toFixed(2)),
+      t3: Number((trackPlan.buy + move * 2.25).toFixed(2)),
+      qty: trackPlan.qty,
+      lots: trackPlan.lots,
+      openedAt: now,
+      lastBid: nowBid,
+      lastBidAt: nowBid !== null ? chainAt : null,
+      highBid: nowBid ?? trackPlan.buy,
+      status: "running",
+      exitBid: null,
+      closedAt: null,
     };
-  }, [trackable, trackSetup, trackOption, trackPlan]);
-  const paperMeta = useMemo(() => trackable && trackSetup ? ({
-    label: `${trackSetup.side}|${trackSetup.id}|${trackSetup.tf}m|${trackSetup.triggerAt ?? "unknown"}`,
-    reasons: trackSetup.evidence.map((e) => `${e.ok === true ? "✓" : e.ok === false ? "×" : "?"} ${e.label}`),
-    confirmingTimeframes: [`${trackSetup.tf}m`],
-  }) : undefined, [trackable, trackSetup]);
-  const paperAnalyses = useMemo(() => [{
-    tf: "LIVE",
-    decision: (trackable ? (trackSetup?.side === "CE" ? "BUY" : "SELL") : "WAIT") as Decision6,
-    insufficient: trackable ? null : "No triggered setup with a fresh, usable option and complete plan.",
-    optSide: trackable ? trackSetup?.side ?? null : null,
-    meta: paperMeta,
-  }], [trackable, trackSetup, paperMeta]);
-  const paperChain = chainAt !== null && now - chainAt <= 120_000 ? chainData ?? undefined : undefined;
-  const allTradeLogs = useTradeLog(sym, paperAnalyses, [paperProjection], paperChain, `AIBEST-${sym}`, "bid");
-  const optionLog = allTradeLogs[`AIBEST-${sym}-LIVE`] ?? [];
+  }, [trackable, trackSetup, trackOption, trackPlan, sym, view.option?.expiry, now, chainAt]);
+
+  useEffect(() => {
+    if (record && paperRecord) recordOptionPaper(paperRecord);
+  }, [record, paperRecord, recordOptionPaper]);
+
+  // Advance every open AI-BEST paper entry from fresh executable bid quotes,
+  // even when its detector is no longer the current headline. If the session
+  // ends with a recent quote and T1 was not reached, mark a timed-out miss.
+  useEffect(() => {
+    for (const entry of optionPapers) {
+      if (entry.status !== "running" || entry.id.split("|")[0] !== sym) continue;
+      if (view.session.open && chainData && !chainData.error && chainAt !== null && now - chainAt <= 30_000) {
+        const row = chainData.rows.find((r) => r.strike === entry.strike);
+        const leg = row ? (entry.side === "CE" ? row.call : row.put) : null;
+        const bid = typeof leg?.bid === "number" && Number.isFinite(leg.bid) && leg.bid > 0 ? leg.bid : null;
+        if (bid !== null) {
+          const next = {
+            lastBid: bid,
+            lastBidAt: chainAt,
+            highBid: Math.max(entry.highBid, bid),
+            ...(bid >= entry.target
+              ? { status: "target" as const, exitBid: bid, closedAt: chainAt }
+              : bid <= entry.stop
+                ? { status: "stop" as const, exitBid: bid, closedAt: chainAt }
+                : {}),
+          };
+          if (next.lastBid !== entry.lastBid || next.lastBidAt !== entry.lastBidAt ||
+              next.highBid !== entry.highBid || next.status !== entry.status) {
+            updateOptionPaper(entry.id, next);
+          }
+        }
+      } else if (!view.session.open && now > entry.openedAt) {
+        // Only use a final bid seen close to the bell. If the page was away
+        // for too long, record UNKNOWN rather than fabricate an exit price.
+        const recent = entry.lastBid !== null && entry.lastBidAt !== null && now - entry.lastBidAt <= 5 * 60_000;
+        updateOptionPaper(entry.id, {
+          status: recent ? "time" : "unknown",
+          exitBid: recent ? entry.lastBid : null,
+          closedAt: now,
+        });
+      }
+    }
+  }, [optionPapers, chainData, chainAt, now, view.session.open, sym, updateOptionPaper]);
+
+  const marketOptionPapers = useMemo(() => optionPapers.filter((e) => e.id.startsWith(`${sym}|`)), [optionPapers, sym]);
   const targetProbability = useMemo(
-    () => trackSetup ? estimateTargetProbability(optionLog, trackSetup.side, trackSetup.id) : null,
-    [optionLog, trackSetup],
+    () => trackSetup ? estimateTargetProbability(marketOptionPapers, trackSetup.side, trackSetup.id) : null,
+    [marketOptionPapers, trackSetup],
   );
   // Minutes the server excluded (malformed Upstox rows): an open paper signal that passes one becomes "unknown".
   const excluded = useMemo(() => excludedSpans(bars.data?.candles), [bars.data]);
@@ -199,5 +244,5 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
     }
     if (updates.length) upsert(updates);
   }, [view, v2, bars1, excluded, signals, upsert, sym, costs, now, record]);
-  return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, optionLog, targetProbability, lots: lots.data?.lots ?? null, feed: bars.data?.feed ?? null, refresh: () => bars.refetch(), refreshing: bars.isFetching };
+  return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, optionPapers: marketOptionPapers, targetProbability, lots: lots.data?.lots ?? null, feed: bars.data?.feed ?? null, refresh: () => bars.refetch(), refreshing: bars.isFetching };
 }
