@@ -62,6 +62,8 @@ export interface BestView {
   context: { tf: number; trend: Trend }[];
   setups: Setup[];
   decision: Decision | null;
+  /** Every triggered fast setup and its independent gate results, so a failed side is never hidden. */
+  decisions?: Decision[];
   option: OptionPick | null;
   catalyst: Catalyst | null;
   backdrop: { dir: 1 | -1 | 0; label: string };
