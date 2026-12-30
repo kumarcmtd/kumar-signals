@@ -56,7 +56,7 @@ async function previousSession(env: Env, token: string, key: string, now: number
 
 export async function computeAiBestBars(env: Env, token: string, symbol: "CRUDEOIL" | "NATURALGAS", since: number | null, now = Date.now()) {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: mainContractError(symbol), tradingSymbol: null, candles: [], partial: since !== null, asOf: null, feed: null };
+  if (!fut) return { error: mainContractError(symbol) };
 
   let raw: Candle[] | null = null;
   let requestError: string | null = null;
