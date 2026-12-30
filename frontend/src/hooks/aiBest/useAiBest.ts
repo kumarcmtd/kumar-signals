@@ -44,7 +44,7 @@ export interface BestMarket {
   lots: Record<string, number | null> | null;
 }
 
-export function useBestMarket(sym: BestSym, now: number, record = true): BestMarket {
+export function useBestMarket(sym: BestSym, now: number, record = true, includeExtras = true): BestMarket {
   const bars = useBestBars(sym);
   // With the excluded-row marks: AI-BEST applies its own, stricter rule (aiBestV2/reliability.ts bestDataQuality).
   const c5 = useCandles(sym, "5", { marked: true });
@@ -94,16 +94,16 @@ export function useBestMarket(sym: BestSym, now: number, record = true): BestMar
     [sym, now, m1Done, m1Error, c5Done, h30.data, chainData, chainAt, newsArticles, wx.data, lot, costs, settings, day],
   );
   const v2 = useMemo(
-    () => (FEATURES.AI_BEST_V2 ? bestV2({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: newsArticles, wx: wx.data, lot, costs, settings, day: dayV2 }) : null),
-    [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, newsArticles, wx.data, lot, costs, settings, dayV2],
+    () => (FEATURES.AI_BEST_V2 && includeExtras ? bestV2({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: newsArticles, wx: wx.data, lot, costs, settings, day: dayV2 }) : null),
+    [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, newsArticles, wx.data, lot, costs, settings, dayV2, includeExtras],
   );
   const radar = useMemo(
-    () => (FEATURES.AI_BEST_RADAR ? buildRadar({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: newsArticles, wx: wx.data, lot, costs, settings }) : null),
-    [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, newsArticles, wx.data, lot, costs, settings],
+    () => (FEATURES.AI_BEST_RADAR && includeExtras ? buildRadar({ sym, now, m1: bars.data?.candles, m1FetchedAt: m1At, m1TimeKnown, m1Error, c5: c5Raw, c5FetchedAt: c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, chain: chainData, chainAt, news: newsArticles, wx: wx.data, lot, costs, settings }) : null),
+    [sym, now, bars.data, m1At, m1TimeKnown, m1Error, c5Raw, c5At, h30.data, chainData, chainAt, newsArticles, wx.data, lot, costs, settings, includeExtras],
   );
   const radarFeeds = useMemo<RadarFeeds | null>(
-    () => (FEATURES.AI_BEST_RADAR ? { sym, contract: bars.data?.symbol ?? null, m1: bars.data?.candles, m1At, c5: c5Raw, c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, news: newsArticles, wx: wx.data } : null),
-    [sym, bars.data, m1At, c5Raw, c5At, h30.data, newsArticles, wx.data],
+    () => (FEATURES.AI_BEST_RADAR && includeExtras ? { sym, contract: bars.data?.symbol ?? null, m1: bars.data?.candles, m1At, c5: c5Raw, c5At, c30: h30.data && !h30.data.error ? h30.data.candles : undefined, news: newsArticles, wx: wx.data } : null),
+    [sym, bars.data, m1At, c5Raw, c5At, h30.data, newsArticles, wx.data, includeExtras],
   );
   const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
   // Minutes the server excluded (malformed Upstox rows): an open paper signal that passes one becomes "unknown".
