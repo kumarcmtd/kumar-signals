@@ -24,11 +24,11 @@ export interface AiBestFeedStatus {
 }
 
 export interface AiBestBarsResponse {
-  tradingSymbol: string | null;
-  candles: Candle[];
-  partial: boolean;
-  asOf: number | null;
-  feed: AiBestFeedStatus | null;
+  tradingSymbol?: string | null;
+  candles?: Candle[];
+  partial?: boolean;
+  asOf?: number | null;
+  feed?: AiBestFeedStatus | null;
   error?: string;
 }
 
