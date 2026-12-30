@@ -17,7 +17,7 @@ async function isolate(kv: KVNamespace) {
   const m = await import("../../src/upstox");
   const t = await import("../../src/intradayTime");
   m.bindSharedCache({ COMMODITY_KV: kv } as never);
-  return { ...m, intradayTime: t.intradayTime };
+  return { ...m, intradayTime: t.intradayTime, getIntradayFeedStatus: t.getIntradayFeedStatus };
 }
 
 test("fresh fetch, shared copy and the refused-Upstox fallback each carry their own data time", async () => {
@@ -29,12 +29,14 @@ test("fresh fetch, shared copy and the refused-Upstox fallback each carry their 
   const fresh = await a.getIntradayCandles("t", "K");
   expect(fresh).toHaveLength(2);
   expect(a.intradayTime(fresh)).toBe(t0);
+  expect(a.getIntradayFeedStatus("K")).toMatchObject({ source: "UPSTOX", dataAt: t0, lastError: null });
   // Another isolate 5 s later reuses the shared copy: its time is the copy's, not "now".
   vi.setSystemTime(t0 + 5_000);
   const b = await isolate(kv);
   const copy = await b.getIntradayCandles("t", "K");
   expect(copy).toEqual(fresh);
   expect(b.intradayTime(copy)).toBe(t0);
+  expect(b.getIntradayFeedStatus("K")).toMatchObject({ source: "SHARED_CACHE", dataAt: t0 });
   // Two minutes on, Upstox refuses: the 2-minute-old copy is served and says so.
   vi.setSystemTime(t0 + 2 * 60_000);
   vi.stubGlobal("fetch", vi.fn(async () => rateLimited()));
@@ -42,6 +44,7 @@ test("fresh fetch, shared copy and the refused-Upstox fallback each carry their 
   const stale = await c.getIntradayCandles("t", "K");
   expect(stale).toHaveLength(2);
   expect(c.intradayTime(stale)).toBe(t0);
+  expect(c.getIntradayFeedStatus("K")).toMatchObject({ source: "STALE_FALLBACK", dataAt: t0, lastError: expect.stringContaining("1015") });
   expect(c.intradayTime(null)).toBeNull();
   expect(c.intradayTime([])).toBeNull();
 });

@@ -4,7 +4,7 @@
 import { expiryStillLive } from "../frontend/src/utils/mcxSession";
 import { resampleCandles } from "../frontend/src/utils/candleResample";
 import { cachePut, type Candle, type Env, type FutureInfo, UPSTOX_HIST_URL, UPSTOX_INTRADAY_URL, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
-import { markIntradayTime } from "./intradayTime";
+import { markIntradayTime, setIntradayFeedStatus, type IntradayFeedStatus } from "./intradayTime";
 import { markRemovedRows, parseCandleRows, periodOf, removedRows, tagRemoved, type RemovedRow } from "./candleRows";
 
 // ---- Futures contract list ----
@@ -266,48 +266,154 @@ async function fetchHistoricalCandles(token: string, instrumentKey: string): Pro
 const INTRADAY_CACHE_TTL_MS = 8_000;
 const intradayCache = new Map<string, { at: number; promise: Promise<Candle[] | null> }>();
 
-// SHARED across every isolate (KV). Cloudflare runs many copies of this
-// Worker, and each used to call Upstox for itself -- 2 symbols x 4 timeframes
-// every 15 s from one phone, plus the Cron, was enough to trip Upstox's
-// Cloudflare rate limit (1015). Now any isolate reuses a copy under 15 s old,
-// and if Upstox refuses (rate limit, hiccup) a copy up to 10 minutes old is
-// served instead of an error -- prices a little behind beat a blank page.
+// SHARED across every isolate (KV). A stale fallback is still returned to non-AI-BEST consumers,
+// but AI-BEST receives an explicit STALE_FALLBACK status and never treats it as a live price.
 const INTRADAY_SHARED_FRESH_MS = 15_000;
 const INTRADAY_SHARED_STALE_MS = 10 * 60_000;
 const intradayKey = (instrumentKey: string) => `intraday1m:v1:${instrumentKey}`;
 
-async function readSharedIntraday(instrumentKey: string): Promise<{ at: number; candles: Candle[] } | null> {
+interface SharedIntraday {
+  at: number;
+  /** Exchange-fetch time, kept separate from the KV write time. */
+  dataAt: number;
+  candles: Candle[];
+  lastAttemptAt: number | null;
+  lastSuccessAt: number | null;
+  lastError: string | null;
+}
+
+async function readSharedIntraday(instrumentKey: string): Promise<SharedIntraday | null> {
   if (!sharedKv) return null;
   try {
     const raw = await sharedKv.get(intradayKey(instrumentKey));
     if (!raw) return null;
-    // `removed` is present only when the row check removed rows from that copy (older copies never have it).
-    const v = JSON.parse(raw) as { at: number; candles: Candle[]; removed?: RemovedRow[] };
-    return { at: v.at, candles: tagRemoved(v.candles, v.removed) };
+    const v = JSON.parse(raw) as {
+      at: number;
+      dataAt?: number;
+      candles: Candle[];
+      removed?: RemovedRow[];
+      lastAttemptAt?: number | null;
+      lastSuccessAt?: number | null;
+      lastError?: string | null;
+    };
+    if (!Number.isFinite(v.at) || !Array.isArray(v.candles) || !v.candles.length) return null;
+    return {
+      at: v.at,
+      dataAt: Number.isFinite(v.dataAt) ? v.dataAt! : v.at, // compatible with the previous cache shape
+      candles: tagRemoved(v.candles, v.removed),
+      lastAttemptAt: v.lastAttemptAt ?? v.dataAt ?? v.at,
+      lastSuccessAt: v.lastSuccessAt ?? v.dataAt ?? v.at,
+      lastError: v.lastError ?? null,
+    };
   } catch {
     return null;
   }
 }
 
-// Every list returned below is tagged with when its data came from the exchange (intradayTime.ts) -- the values
-// returned are unchanged; callers that need the data's age (AI-BEST) can read it.
+const errorMessage = (e: unknown) => String((e as Error)?.message ?? e ?? "Unknown Upstox refresh error").slice(0, 220);
+
+function setUnavailable(instrumentKey: string, error: string, now: number, shared: SharedIntraday | null) {
+  const status: IntradayFeedStatus = {
+    source: "UNAVAILABLE",
+    dataAt: shared?.dataAt ?? null,
+    checkedAt: now,
+    lastAttemptAt: now,
+    lastSuccessAt: shared?.lastSuccessAt ?? null,
+    lastError: error,
+  };
+  setIntradayFeedStatus(instrumentKey, status);
+  return status;
+}
+
+async function staleFallback(instrumentKey: string, shared: SharedIntraday, error: string, now: number): Promise<Candle[]> {
+  const status: IntradayFeedStatus = {
+    source: "STALE_FALLBACK",
+    dataAt: shared.dataAt,
+    checkedAt: now,
+    lastAttemptAt: now,
+    lastSuccessAt: shared.lastSuccessAt ?? shared.dataAt,
+    lastError: error,
+  };
+  setIntradayFeedStatus(instrumentKey, status);
+  // Persist only the diagnostic fields while retaining the ORIGINAL candle/data timestamps.
+  // Another Worker isolate can then explain why it is also serving the old copy.
+  if (sharedKv) {
+    const removed = removedRows(shared.candles);
+    await cachePut(sharedKv, intradayKey(instrumentKey), JSON.stringify({
+      at: shared.at,
+      dataAt: shared.dataAt,
+      candles: shared.candles,
+      ...(removed.length ? { removed } : {}),
+      lastAttemptAt: now,
+      lastSuccessAt: status.lastSuccessAt,
+      lastError: error,
+    }), { expirationTtl: 3600 });
+  }
+  return markIntradayTime(shared.candles, shared.dataAt, status);
+}
+
+// Every list returned below is tagged with its original exchange-fetch time. The status says whether
+// it came directly from Upstox, a recent shared copy, or an old fallback after an unsuccessful refresh.
 async function fetchIntradayShared(token: string, instrumentKey: string): Promise<Candle[] | null> {
   const shared = await readSharedIntraday(instrumentKey);
-  if (shared && Date.now() - shared.at < INTRADAY_SHARED_FRESH_MS) return markIntradayTime(shared.candles, shared.at);
+  const now = Date.now();
+  if (shared && now - shared.at < INTRADAY_SHARED_FRESH_MS) {
+    const status: IntradayFeedStatus = {
+      source: "SHARED_CACHE",
+      dataAt: shared.dataAt,
+      checkedAt: now,
+      lastAttemptAt: shared.lastAttemptAt,
+      lastSuccessAt: shared.lastSuccessAt,
+      lastError: shared.lastError,
+    };
+    setIntradayFeedStatus(instrumentKey, status);
+    return markIntradayTime(shared.candles, shared.dataAt, status);
+  }
+
+  const sentAt = Date.now();
   try {
-    const sentAt = Date.now();
     const fresh = await fetchIntradayCandles(token, instrumentKey);
-    if (fresh && fresh.length && sharedKv) {
-      const removed = removedRows(fresh);
-      await cachePut(sharedKv, intradayKey(instrumentKey), JSON.stringify({ at: Date.now(), candles: fresh, ...(removed.length ? { removed } : {}) }), { expirationTtl: 3600 });
+    const checkedAt = Date.now();
+    if (fresh && fresh.length) {
+      const status: IntradayFeedStatus = {
+        source: "UPSTOX",
+        dataAt: sentAt,
+        checkedAt,
+        lastAttemptAt: sentAt,
+        lastSuccessAt: sentAt,
+        lastError: null,
+      };
+      setIntradayFeedStatus(instrumentKey, status);
+      if (sharedKv) {
+        const removed = removedRows(fresh);
+        await cachePut(sharedKv, intradayKey(instrumentKey), JSON.stringify({
+          at: checkedAt,
+          dataAt: sentAt,
+          candles: fresh,
+          ...(removed.length ? { removed } : {}),
+          lastAttemptAt: sentAt,
+          lastSuccessAt: sentAt,
+          lastError: null,
+        }), { expirationTtl: 3600 });
+      }
+      return markIntradayTime(fresh, sentAt, status);
     }
-    if (fresh) return markIntradayTime(fresh, sentAt);
+
+    const reason = "Upstox returned no usable one-minute candles.";
+    if (shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS) {
+      return staleFallback(instrumentKey, shared, reason, checkedAt);
+    }
+    setUnavailable(instrumentKey, reason, checkedAt, shared);
+    return null;
   } catch (e) {
-    // Upstox refused (rate limit, outage). Fall back to a recent shared copy.
-    if (shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS) return markIntradayTime(shared.candles, shared.at);
+    const reason = errorMessage(e);
+    const checkedAt = Date.now();
+    if (shared && checkedAt - shared.at < INTRADAY_SHARED_STALE_MS) {
+      return staleFallback(instrumentKey, shared, reason, checkedAt);
+    }
+    setUnavailable(instrumentKey, reason, checkedAt, shared);
     throw e;
   }
-  return shared && Date.now() - shared.at < INTRADAY_SHARED_STALE_MS ? markIntradayTime(shared.candles, shared.at) : null;
 }
 
 export async function getIntradayCandles(token: string, instrumentKey: string): Promise<Candle[] | null> {
@@ -323,7 +429,6 @@ export async function getIntradayCandles(token: string, instrumentKey: string): 
     .catch(() => intradayCache.delete(instrumentKey));
   return promise;
 }
-
 async function fetchIntradayCandles(token: string, instrumentKey: string): Promise<Candle[] | null> {
   const url = `${UPSTOX_INTRADAY_URL}/${encodeURIComponent(instrumentKey)}/1minute`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });

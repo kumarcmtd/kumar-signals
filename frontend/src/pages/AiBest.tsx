@@ -24,6 +24,7 @@ import { BestFacts } from "../components/aiBest/BestFacts";
 import { V2Panel } from "../components/aiBest/V2Panel";
 import { RadarPanel } from "../components/aiBest/RadarPanel";
 import { MarketSummary } from "../components/aiBest/MarketSummary";
+import { FeedHealth } from "../components/aiBest/FeedHealth";
 import { CurrentCalls } from "../components/aiBest/CurrentCalls";
 import { useRadarLifecycle } from "../hooks/aiBest/useRadarLifecycle";
 import { usePaperLog } from "../hooks/aiBest/usePaperLog";
@@ -79,6 +80,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
           <p className="text-[11px] font-semibold text-amber-900">Nothing below is live: no opportunity is current, every trade plan is hidden and nothing can be recorded until fresh candles arrive.</p>
         </div>
       )}
+      <FeedHealth feed={m.feed} fresh={fresh} />
       <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <div className="min-w-0">
           <p className="text-[11px] font-black text-slate-800">SIMPLE VIEW</p>

@@ -13,6 +13,25 @@ import type { MorningGapRecord } from "../utils/overnightGapEngine";
 import type { TimeProfile, ClaimResult, ScheduledEvent, EventProfile } from "../utils/timeProfileEngine";
 import type { PullbackResult } from "../utils/pullbackReversalEngine";
 
+export interface AiBestFeedStatus {
+  source: "UPSTOX" | "SHARED_CACHE" | "STALE_FALLBACK" | "UNAVAILABLE";
+  contract: string | null;
+  dataAt: number | null;
+  checkedAt: number;
+  lastAttemptAt: number | null;
+  lastSuccessAt: number | null;
+  lastError: string | null;
+}
+
+export interface AiBestBarsResponse {
+  tradingSymbol?: string | null;
+  candles?: Candle[];
+  partial?: boolean;
+  asOf?: number | null;
+  feed?: AiBestFeedStatus | null;
+  error?: string;
+}
+
 export interface EnergyDataResponse {
   available: boolean;
   crude: EiaScoreResult | null;
@@ -178,7 +197,7 @@ export const api = {
   missedMove: () => getJSON<Record<"CRUDEOIL" | "NATURALGAS", MissedStore | null>>("/missed-move"),
   /** AI-BEST's light 1-minute feed: the previous session and today, or only the minutes since `since`. */
   aiBestBars: (symbol: "CRUDEOIL" | "NATURALGAS", since?: number) =>
-    getJSON<{ tradingSymbol: string; candles: Candle[]; partial: boolean; asOf?: number | null; error?: string }>(`/ai-best/bars?symbol=${symbol}${since ? `&since=${since}` : ""}`),
+    getJSON<AiBestBarsResponse>(`/ai-best/bars?symbol=${symbol}${since ? `&since=${since}` : ""}`),
   /** AI-BEST: stored GFS / ECMWF degree-day snapshots (US gas basket). */
   aiBestWeather: () => getJSON<BestWxPayload>("/ai-best/weather"),
   /** AI-BEST: lot sizes from the exchange's instrument list. */
