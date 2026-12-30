@@ -221,10 +221,15 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
         )}
         {v.status === "LIVE" && (
           <div className="mt-2 grid grid-cols-1 gap-2">
-            {(["CE", "PE"] as const).map((side) => {
-              const t = best[side];
-              return <Hero key={side} t={t} side={side} m={t ? v.manual[t.item.key] : undefined} price={v.price} />;
+            {(["CE", "PE"] as const).filter((side) => !!best[side]).map((side) => {
+              const t = best[side]!;
+              return <Hero key={side} t={t} side={side} m={v.manual[t.item.key]} price={v.price} />;
             })}
+            {!best.CE && !best.PE && (
+              <p className="rounded-2xl bg-white/80 px-3 py-3 text-center text-[11.5px] font-semibold text-slate-600">
+                No confirmed setup right now. Early and developing ideas remain in Full Analysis.
+              </p>
+            )}
           </div>
         )}
         {v.status === "LIVE" && (
