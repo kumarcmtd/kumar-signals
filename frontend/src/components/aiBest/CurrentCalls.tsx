@@ -3,7 +3,7 @@ import type { BestSym } from "../../utils/aiBest/kit";
 import { freshness } from "../../utils/aiBest/freshness";
 
 type MarketCall =
-  | { kind: "active"; side: "CE" | "PE" }
+  | { kind: "active"; side: "CE" | "PE"; optionLabel: string; entry: number; stop: number; t1: number; target: number }
   | { kind: "none" }
   | { kind: "stale" }
   | { kind: "loading" }
@@ -16,13 +16,23 @@ function marketCall(m: BestMarket, now: number): MarketCall {
   const latest = m.bars1.length ? m.bars1[m.bars1.length - 1].t : null;
   if (freshness(latest, now).stale) return { kind: "stale" };
 
-  // Count only the visible V1 TRIGGERED setup when its option and complete risk plan exist.
-  // WATCH, V2 detections, radar ideas and stale / closed-market readings are not live calls here.
+  // A call exists only when V1 has a triggered setup, a selected live-chain option,
+  // and a complete premium-based risk plan. Underlying/futures direction alone is never a call.
   const decision = m.view.decision;
-  if (m.view.verdict !== "TRIGGERED" || !decision?.plan || !m.view.option?.chosen) {
+  const option = m.view.option?.chosen;
+  const plan = decision?.plan;
+  if (m.view.verdict !== "TRIGGERED" || !decision || !option || !plan) {
     return { kind: "none" };
   }
-  return { kind: "active", side: decision.setup.side };
+  return {
+    kind: "active",
+    side: decision.setup.side,
+    optionLabel: option.label,
+    entry: plan.buy,
+    stop: plan.stop,
+    t1: plan.t1,
+    target: plan.target,
+  };
 }
 
 function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
@@ -30,25 +40,26 @@ function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
   const name = isCrude ? "Crude Oil" : "Natural Gas";
   const border = isCrude ? "border-sky-200" : "border-orange-200";
   const accent = isCrude ? "text-blue-800" : "text-orange-800";
+  const active = call.kind === "active";
 
-  let badge = "0 CE · 0 PE";
-  let detail = "No confirmed AI-BEST V1 call right now.";
+  let badge = "NO OPTION CALL";
+  let detail = "No confirmed CE / PE option contract passes every check right now.";
   let tone = "bg-slate-100 text-slate-700";
-  if (call.kind === "active") {
-    badge = call.side === "CE" ? "1 CE CALL" : "1 PE PUT";
-    detail = "TRIGGERED · PAPER / WATCH ONLY";
+  if (active) {
+    badge = call.side === "CE" ? "BUY CE · OPTION" : "BUY PE · OPTION";
+    detail = "TRIGGERED · PAPER / MODELLED PLAN";
     tone = call.side === "CE" ? "bg-emerald-100 text-emerald-900" : "bg-rose-100 text-rose-900";
   } else if (call.kind === "stale") {
     badge = "STALE DATA";
-    detail = "Call count paused until fresh candles arrive.";
+    detail = "No option call is shown until fresh underlying candles arrive.";
     tone = "bg-amber-100 text-amber-950";
   } else if (call.kind === "loading") {
     badge = "CHECKING";
-    detail = "Waiting for the latest market data.";
+    detail = "Waiting for the latest market and option-chain data.";
     tone = "bg-sky-100 text-sky-900";
   } else if (call.kind === "closed") {
     badge = "MCX CLOSED";
-    detail = "No current-session call is counted.";
+    detail = "No current-session option call is counted.";
     tone = "bg-slate-100 text-slate-700";
   }
 
@@ -59,6 +70,17 @@ function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
         <span className={`shrink-0 rounded-full px-2 py-1 text-[9.5px] font-black ${tone}`}>{badge}</span>
       </div>
       <p className="mt-1 text-[10.5px] font-semibold leading-snug text-slate-600">{detail}</p>
+      {active && (
+        <div className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/70 p-2">
+          <p className="text-[11px] font-black leading-snug text-slate-900">{call.optionLabel}</p>
+          <div className="mt-1 grid grid-cols-2 gap-1.5">
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-600">Entry ₹{call.entry.toFixed(2)}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-rose-700">SL ₹{call.stop.toFixed(2)}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-600">T1 ₹{call.t1.toFixed(2)}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-emerald-700">Target ₹{call.target.toFixed(2)}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -72,18 +94,18 @@ export function CurrentCalls({ crude, gas, now }: { crude: BestMarket; gas: Best
   const allClosed = crudeCall.kind === "closed" && gasCall.kind === "closed";
 
   const headline = count > 0
-    ? `${count} CURRENT PAPER CALL${count === 1 ? "" : "S"}`
+    ? `${count} CURRENT OPTION CALL${count === 1 ? "" : "S"}`
     : allNoCall
-      ? "NO LIVE CALLS RIGHT NOW"
+      ? "NO OPTION CALLS RIGHT NOW"
       : allClosed
         ? "MCX SESSION CLOSED"
         : "WAITING FOR LIVE DATA";
 
   const subtitle = count > 0
-    ? "Current AI-BEST V1 triggered setup(s), after the live option and risk checks."
+    ? "Only confirmed CE / PE contracts with a fresh live option quote and complete premium-based risk plan are counted."
     : allNoCall
-      ? "No confirmed Crude Oil or Natural Gas CE / PE call is active at this moment."
-      : "Call counts stay paused for any market with stale, loading or closed-session data.";
+      ? "No Crude Oil or Natural Gas option contract currently passes every entry, liquidity and risk check."
+      : "Option calls remain paused for stale, loading or closed-session data.";
 
   return (
     <section className="overflow-hidden rounded-[24px] border border-indigo-200 bg-white shadow-md" aria-live="polite">
@@ -91,7 +113,7 @@ export function CurrentCalls({ crude, gas, now }: { crude: BestMarket; gas: Best
         <div className="flex items-center gap-2">
           <span className="text-[21px]" aria-hidden="true">{count > 0 ? "📣" : allNoCall ? "🔎" : "⏳"}</span>
           <div className="min-w-0">
-            <p className="text-[9px] font-black uppercase tracking-[0.17em] text-white/80">AI-BEST · CURRENT CALL STATUS</p>
+            <p className="text-[9px] font-black uppercase tracking-[0.17em] text-white/80">AI-BEST · OPTIONS ONLY · CURRENT CALLS</p>
             <h2 className="text-[17px] font-black leading-tight">{headline}</h2>
           </div>
           <span className="ml-auto rounded-full border border-white/30 bg-white/15 px-2 py-1 text-[10px] font-black">{count} / 2</span>
@@ -103,7 +125,7 @@ export function CurrentCalls({ crude, gas, now }: { crude: BestMarket; gas: Best
         <MarketCallCard sym="NATURALGAS" call={gasCall} />
       </div>
       <p className="px-3 pb-3 text-[9.5px] font-semibold leading-snug text-slate-500">
-        Counts include only a fresh AI-BEST V1 TRIGGERED setup with a usable option and complete risk plan. Paper / watch analysis only — this is not a broker order.
+        These are paper / modelled option plans, not broker orders. Futures prices are used only as underlying references; the traded instrument shown here is the CE / PE option.
       </p>
     </section>
   );

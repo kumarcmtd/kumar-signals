@@ -146,7 +146,7 @@ function MarketCard({ v }: { v: BestView }) {
           <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white/80">{isGas ? "🔥 NATURAL GAS · MCX" : "🛢️ CRUDE OIL · MCX"}</p>
             <p className="mt-0.5 text-[20px] font-black tracking-tight">{MARKET_NAME[v.sym]}</p>
-            <p className="text-[10px] font-semibold text-white/80">Technical · catalyst · fast setup</p>
+            <p className="text-[10px] font-semibold text-white/80">Reference direction · catalyst · option-side context</p>
           </div>
           <span className={`shrink-0 rounded-full px-2.5 py-1.5 text-[10px] font-black shadow-sm ${warning ? "bg-amber-100 text-amber-950" : overallDir === 1 ? "bg-emerald-100 text-emerald-900" : overallDir === -1 ? "bg-rose-100 text-rose-900" : "bg-white/90 text-slate-800"}`}>
             {warning ? "⚠ DATA CHECK" : overall}
@@ -207,7 +207,7 @@ export function MarketSummary({ crude, gas }: { crude: BestView; gas: BestView }
         <MarketCard v={gas} />
       </div>
       <p className="rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-[10px] font-medium leading-relaxed text-blue-900">
-        This is a context summary, not a BUY / SELL signal. Crude and Natural Gas have separate drivers and are assessed independently. Futures prices are underlying references for MCX options; option entries and exits still require a valid live option chain and all risk checks.
+        OPTIONS ONLY: this panel is context, not an entry call. Bullish / bearish direction is used only to assess CE / PE options. Futures prices are reference data—not instruments to buy or sell. An option call appears only after a fresh live option contract and all premium-based risk checks pass.
       </p>
     </section>
   );

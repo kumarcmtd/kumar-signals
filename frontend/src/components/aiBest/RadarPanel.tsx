@@ -210,7 +210,7 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
     <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="p-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h2 className="text-[16px] font-black text-indigo-900">📡 TOP CONFIRMED SETUPS</h2>
+          <h2 className="text-[16px] font-black text-indigo-900">📡 OPTION-SIDE WATCHLIST</h2>
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">PAPER · NOT VALIDATED</span>
           <span className="ml-auto text-[10.5px] font-bold text-slate-500">{v.status === "LIVE" ? (showDetails ? `${n("CONFIRMED")} confirmed · ${n("DEVELOPING")} developing · ${n("EARLY")} early` : `${confirmedCount} confirmed`) : v.status}</span>
         </div>
@@ -235,7 +235,7 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
         )}
         {v.status === "LIVE" && (
           <p className="mt-2 rounded-xl bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold leading-snug text-amber-900">
-            AI-BEST is detection-only and not validated for profitable entries. Futures prices are reference levels; option premiums are estimates. No order is placed.
+            REFERENCE MONITOR ONLY — not an option call and not validated for profitable entries. Futures prices are used only to assess CE / PE direction; premium figures are estimates. Only the main AI-BEST OPTIONS ONLY card can show a qualifying option call. No order is placed.
           </p>
         )}
         {showDetails && idless.size > 0 && (
