@@ -130,6 +130,21 @@ export function BestSignal({ v, stale = null, expanded = false, targetProbabilit
             <div className="mt-2">
               <PriceScale stop={p.stop} entry={p.buy} t1={p.t1} target={p.target} />
             </div>
+            {targetProbability && (
+              <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                {targetProbability.probabilityPct !== null ? (
+                  <>
+                    <p className="text-[12px] font-black text-indigo-900">Observed chance of main T1 before stop: {targetProbability.probabilityPct}%</p>
+                    <p className="text-[10px] font-semibold text-slate-500">{targetProbability.wins}/{targetProbability.samples} completed {targetProbability.label} calls · 95% range {targetProbability.lower95Pct}–{targetProbability.upper95Pct}%.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[11px] font-black text-slate-700">T1 probability is not calibrated yet</p>
+                    <p className="text-[10px] font-semibold text-slate-500">{targetProbability.samples}/30 completed live-bid outcomes. No percentage is displayed until the minimum sample is reached.</p>
+                  </>
+                )}
+              </div>
+            )}
 
             {expanded && (
               <div className="mt-2 grid grid-cols-2 gap-2">
