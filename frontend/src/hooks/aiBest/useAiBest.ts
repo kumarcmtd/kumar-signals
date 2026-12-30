@@ -44,7 +44,7 @@ export interface BestMarket {
   lots: Record<string, number | null> | null;
 }
 
-export function useBestMarket(sym: BestSym, now: number): BestMarket {
+export function useBestMarket(sym: BestSym, now: number, record = true): BestMarket {
   const bars = useBestBars(sym);
   // With the excluded-row marks: AI-BEST applies its own, stricter rule (aiBestV2/reliability.ts bestDataQuality).
   const c5 = useCandles(sym, "5", { marked: true });
@@ -111,6 +111,7 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
   // Record a new signal once (existing engine: TRIGGERED; V2: executable); replay the open ones of this market on
   // the finished 1-minute candles, each with its own rules.
   useEffect(() => {
+    if (!record) return;
     const updates: BestSignal[] = [];
     const slip = costs.slipTicks * TICK_SIZE[sym];
     // Never from stale candles (the engines block that already; this keeps it so if a rule ever changes).
@@ -125,6 +126,6 @@ export function useBestMarket(sym: BestSym, now: number): BestMarket {
       if (r.status !== "open") updates.push(r);
     }
     if (updates.length) upsert(updates);
-  }, [view, v2, bars1, excluded, signals, upsert, sym, costs, now]);
+  }, [view, v2, bars1, excluded, signals, upsert, sym, costs, now, record]);
   return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, lots: lots.data?.lots ?? null };
 }
