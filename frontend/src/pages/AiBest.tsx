@@ -185,6 +185,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
 
 export function AiBest() {
   const now = useTick();
+  const targetSettings = useAiBest((s) => s.settings);
   const [sym, setSym] = useState<BestSym>(() => {
     try {
       return localStorage.getItem(TAB_KEY) === "NATURALGAS" ? "NATURALGAS" : "CRUDEOIL";
