@@ -163,7 +163,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
       </BestFold>
       <BestFold icon="💡" tone="teal" title="How AI-BEST decides" open={showDetails}>
         <ul className="space-y-1 text-[11.5px] font-semibold text-slate-700">
-          <li>• Fast setups on finished 1-, 3- and 5-minute candles: support reversal, resistance rejection, breakout / breakdown and retest, VWAP reclaim / rejection, momentum expansion, catalyst impulse continuation. 15m-4h trends are context only.</li>
+          <li>• Fast setups on finished 1-, 3- and 5-minute candles: support reversal, resistance rejection, breakout / breakdown and retest, VWAP reclaim / rejection, momentum expansion, rapid 1m / 3m continuation breaks and catalyst impulse continuation. 15m-4h trends are context only.</li>
           <li>• {sym === "CRUDEOIL" ? "Crude: fresh material news (merged, rated, checked against the price reaction)" : "Natural Gas: an agreed GFS + ECMWF degree-day revision"} or the EIA report is the catalyst. It adds score; it never trades alone.</li>
           <li>• The option comes from the live chain: ATM or in the money, real bid and ask, spread, volume, open interest, delta from the live premium. No chain = NO TRADE.</li>
           <li>• Target ₹{settings.targetRs.toLocaleString("en-IN")} per lot {settings.mode === "net" ? "after brokerage, fees, taxes and slippage" : "before costs"}; the stop is the premium where the setup is wrong; reward : risk at least 1.2 : 1; a time exit; no entry in the last 30 minutes or just before the EIA report; daily loss and trade limits; no averaging, no chasing.</li>
