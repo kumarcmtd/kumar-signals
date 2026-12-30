@@ -21,6 +21,7 @@ export interface BarsState {
 const KEEP = 2400;
 const failedFeed = (error: string): AiBestFeedStatus => ({
   source: "UNAVAILABLE",
+  contract: null,
   dataAt: null,
   checkedAt: Date.now(),
   lastAttemptAt: Date.now(),
