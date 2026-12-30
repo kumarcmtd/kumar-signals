@@ -17,7 +17,7 @@ import { DEFAULT_LOT } from "../../utils/aiBest/engine";
 import { AI_BEST_RADAR_FACTS } from "../../utils/aiBestRadar/factsRadar";
 import { checkIcon, clock, px } from "./look";
 import { RadarRow } from "./RadarRow";
-import { HEADLINE_LOOK, STATUS_LOOK } from "./radarLook";
+import { HEADLINE_LOOK } from "./radarLook";
 import { EXCLUDED_ROWS_LABEL } from "../../utils/aiBestV2/reliability";
 
 const NEW_ID = "ID in a moment";
