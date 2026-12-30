@@ -44,6 +44,10 @@ export interface BestMarket {
   /** The shared option chain (the radar paper log reads its quotes; no extra request). */
   chain: OptionsAnalytics | null;
   chainAt: number | null;
+  /** Forward paper outcomes monitored using the selected option's real bid. */
+  optionLog: TradeLogEntry[];
+  /** Empirical probability of the ₹2,000-per-lot target being touched before the initial stop. */
+  targetProbability: TargetProbability | null;
   lots: Record<string, number | null> | null;
   /** Origin, exchange timestamp and latest refresh failure for the dedicated one-minute feed. */
   feed: AiBestFeedStatus | null;
