@@ -18,6 +18,8 @@ import { buildRadar } from "../utils/aiBestRadar/radar";
 import { radarSignals, type RadarScanCtx } from "../utils/aiBestRadar/scan";
 import { isLowEvidence, LOW_EVIDENCE } from "../utils/aiBestRadar/evidence";
 import { FEATURES } from "../config/features";
+import type { TrackedOpp } from "../utils/aiBestRadar/lifecycle";
+import { topConfirmedBySide } from "../utils/aiBestRadar/presentation";
 
 // AI-BEST Radar fixes: independent moves stay separate, lasting IDs and the full lifecycle, phases, catalysts that
 // need a price reaction, data quality and the switch. Hand-made signals and candles (never results); ATR5 = 1.
@@ -332,5 +334,45 @@ describe("evidence list, safety and the switch", () => {
     expect(page).toMatch(/<RadarPanel v=\{m\.radar\} tracked=\{tracked\} \/>/);
     const hook = readFileSync(join(__dirname, "../hooks/aiBest/useAiBest.ts"), "utf8");
     expect(hook).toMatch(/FEATURES\.AI_BEST_RADAR \? buildRadar\(/);
+  });
+});
+
+describe("AI-BEST simple view: only the top confirmed setup per side", () => {
+  const tracked = (
+    id: string,
+    side: "CE" | "PE",
+    life: "EARLY" | "DEVELOPING" | "CONFIRMED" | "EXTENDED" | "INVALIDATED" | "COMPLETED",
+    strength: number,
+    lowEvidence = false,
+    carried = false,
+  ) =>
+    ({
+      id,
+      life,
+      carried,
+      firstSeen: T,
+      confirmedAt: T,
+      item: { side, strength, lowEvidence },
+    }) as unknown as TrackedOpp;
+
+  test("ranks confirmed setups by evidence strength and excludes early, extended, low-evidence and previous-session rows", () => {
+    const picks = topConfirmedBySide([
+      tracked("ce-early", "CE", "DEVELOPING", 99),
+      tracked("ce-low", "CE", "CONFIRMED", 98, true),
+      tracked("ce-extended", "CE", "EXTENDED", 97),
+      tracked("ce-old", "CE", "CONFIRMED", 96, false, true),
+      tracked("ce-best", "CE", "CONFIRMED", 82),
+      tracked("ce-second", "CE", "CONFIRMED", 75),
+      tracked("pe-best", "PE", "CONFIRMED", 79),
+    ]);
+
+    expect(picks.CE?.id).toBe("ce-best");
+    expect(picks.PE?.id).toBe("pe-best");
+  });
+
+  test("returns no headline setup if a side has no current confirmed candidate", () => {
+    const picks = topConfirmedBySide([tracked("pe-early", "PE", "EARLY", 90)]);
+    expect(picks.CE).toBeUndefined();
+    expect(picks.PE).toBeUndefined();
   });
 });
