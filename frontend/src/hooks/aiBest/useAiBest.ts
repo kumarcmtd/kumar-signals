@@ -180,8 +180,8 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   }, [trackable, trackSetup, trackOption, trackPlan, sym, view.option?.expiry, now, chainAt]);
 
   useEffect(() => {
-    if (record && paperRecord) recordOptionPaper(paperRecord);
-  }, [record, paperRecord, recordOptionPaper]);
+    if (paperRecord) recordOptionPaper(paperRecord);
+  }, [paperRecord, recordOptionPaper]);
 
   // Advance every open AI-BEST paper entry from fresh executable bid quotes,
   // even when its detector is no longer the current headline. If the session
