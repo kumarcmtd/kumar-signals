@@ -44,6 +44,10 @@ export interface BestMarket {
   lots: Record<string, number | null> | null;
   /** Origin, exchange timestamp and latest refresh failure for the dedicated one-minute feed. */
   feed: AiBestFeedStatus | null;
+  /** Manually refresh the dedicated one-minute feed. */
+  refresh: () => Promise<unknown>;
+  /** Whether the dedicated one-minute feed is currently fetching. */
+  refreshing: boolean;
 }
 
 export function useBestMarket(sym: BestSym, now: number, record = true, includeExtras = true): BestMarket {
