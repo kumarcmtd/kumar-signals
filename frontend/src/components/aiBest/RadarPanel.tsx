@@ -5,9 +5,10 @@
 // no recorded signals, no BUY / SELL; the trader looks at the chart and decides. The paper log line at the bottom
 // only exports the real option quotes this device noted for each opportunity (utils/aiBestRadar/paper.ts).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { RadarLifecycle } from "../../hooks/aiBest/useRadarLifecycle";
 import type { RadarView } from "../../utils/aiBestRadar/radar";
+import type { ManualTrade } from "../../utils/aiBestRadar/manual";
 import { provisional, type TrackedOpp } from "../../utils/aiBestRadar/lifecycle";
 import { istStamp, PAPER_KEEP_DAYS } from "../../utils/aiBestRadar/paper";
 import { useBestPaper } from "../../store/aiBestPaperStore";
@@ -23,29 +24,89 @@ const NEW_ID = "ID in a moment";
 const TREND: Record<string, string> = { up: "⬆️ up", down: "⬇️ down", range: "↔️ range", unknown: "—" };
 const SHOW = 8;
 
-function Hero({ t, side, pending }: { t: TrackedOpp | undefined; side: "CE" | "PE"; pending: boolean | string }) {
-  const head = <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">{side === "CE" ? "📈 Bullish (CE)" : "📉 Bearish (PE)"}</p>;
+function Hero({
+  t,
+  side,
+  m,
+  price,
+}: {
+  t: TrackedOpp | undefined;
+  side: "CE" | "PE";
+  m: ManualTrade | undefined;
+  price: number | null;
+}) {
+  const label = side === "CE" ? "📈 CALL (CE)" : "📉 PUT (PE)";
+  const head = <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Top confirmed setup · {label}</p>;
   if (!t)
     return (
-      <div className="rounded-2xl bg-white/70 p-2.5 ring-1 ring-slate-200">
+      <div className="rounded-2xl bg-white/70 p-3 ring-1 ring-slate-200">
         {head}
-        <p className="text-[12px] font-bold text-slate-500">Nothing {side === "CE" ? "bullish" : "bearish"} forming right now.</p>
+        <p className="mt-1 text-[12px] font-bold text-slate-500">No confirmed {side === "CE" ? "CALL" : "PUT"} setup right now.</p>
       </div>
     );
+
   const it = t.item;
+  const optionReady = !!m?.optionUsable && !!m.option;
+  const premium = (v: number | null | undefined) => (v == null ? "—" : `₹${px(v)}`);
   return (
-    <div className="rounded-2xl bg-white p-2.5 shadow-sm ring-1 ring-slate-200">
-      {head}
-      <p className={`mt-0.5 rounded-xl px-2 py-1 text-[12.5px] font-black leading-tight ${HEADLINE_LOOK[it.headline]}`}>{it.headline}</p>
-      <p className="mt-1 text-[12px] font-black text-slate-900">{it.label}</p>
-      <p className="text-[10.5px] font-semibold text-slate-500">
-        <span className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${STATUS_LOOK[t.life]}`}>{t.life}</span> · {it.frames.map((f) => `${f}m`).join(" · ")} · strength {it.strength}
-      </p>
-      <p className="font-mono text-[9.5px] font-bold text-slate-500">
-        {pending ? (typeof pending === "string" ? pending : "ID after the rebuild") : t.id} · seen {clock(t.firstSeen)} IST
-      </p>
-      <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-slate-600">{it.why[0]}</p>
-      <p className="text-[10.5px] font-semibold text-slate-500">wrong beyond {px(t.invalidation)}</p>
+    <div className="rounded-2xl border border-indigo-100 bg-white p-3 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        {head}
+        <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[9.5px] font-black text-amber-900">PAPER · WATCH ONLY</span>
+      </div>
+      <p className={`mt-1 rounded-xl px-2 py-1.5 text-[12px] font-black leading-tight ${HEADLINE_LOOK[it.headline]}`}>{it.headline}</p>
+      <p className="mt-1 text-[12px] font-black text-slate-900">{it.label} · {it.frames.map((f) => `${f}m`).join(" / ")} timeframe</p>
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
+        <div className="rounded-xl bg-sky-50 px-2 py-1.5">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Trigger · future</p>
+          <p className="text-[14px] font-black text-slate-900">{px(it.triggerPrice)}</p>
+        </div>
+        <div className="rounded-xl bg-indigo-50 px-2 py-1.5">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Current · future</p>
+          <p className="text-[14px] font-black text-slate-900">{px(price)}</p>
+        </div>
+        <div className="rounded-xl bg-rose-50 px-2 py-1.5">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Stop / invalidation</p>
+          <p className="text-[14px] font-black text-slate-900">{px(m?.stop.fut ?? t.invalidation)}</p>
+        </div>
+        <div className="rounded-xl bg-emerald-50 px-2 py-1.5">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Targets · future</p>
+          <p className="text-[14px] font-black text-slate-900">{m ? `${px(m.t1.fut)} / ${px(m.t2.fut)}` : "—"}</p>
+          <p className="text-[9px] text-slate-500">T1 / T2 reference levels</p>
+        </div>
+      </div>
+      <div className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 to-cyan-50 p-2">
+        {optionReady && m ? (
+          <>
+            <p className="text-[11px] font-black text-indigo-900">OPTION PAPER PLAN · {m.option!.label}</p>
+            <p className="text-[9.5px] font-semibold text-slate-500">{m.option!.expiry} · bid ₹{premium(m.option!.bid)} / ask ₹{premium(m.option!.ask)}</p>
+            <div className="mt-1 grid grid-cols-2 gap-1.5">
+              <div className="rounded-lg bg-white px-2 py-1">
+                <p className="text-[9px] font-bold text-slate-500">Entry estimate</p>
+                <p className="text-[13px] font-black text-slate-900">{premium(m.entry.prem)}</p>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1">
+                <p className="text-[9px] font-bold text-slate-500">Stop estimate</p>
+                <p className="text-[13px] font-black text-rose-700">{premium(m.stop.prem)}</p>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1">
+                <p className="text-[9px] font-bold text-slate-500">T1 estimate</p>
+                <p className="text-[13px] font-black text-slate-900">{premium(m.t1.prem)}</p>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1">
+                <p className="text-[9px] font-bold text-slate-500">T2 estimate</p>
+                <p className="text-[13px] font-black text-emerald-700">{premium(m.t2.prem)}</p>
+              </div>
+            </div>
+            <p className="mt-1 text-[9.5px] font-semibold text-slate-500">Projected option premiums from the live chain — estimates, not fills.</p>
+          </>
+        ) : (
+          <>
+            <p className="text-[11px] font-black text-amber-900">OPTION PLAN NOT READY</p>
+            <p className="text-[10px] font-semibold text-amber-900">{m?.optionNote ?? "Waiting for a usable live option chain."}</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -112,7 +173,9 @@ function PaperLine() {
   );
 }
 
-export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecycle }) {
+export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tracked: RadarLifecycle; expanded?: boolean }) {
+  const [showDetails, setShowDetails] = useState(expanded);
+  useEffect(() => setShowDetails(expanded), [expanded]);
   // Until the session's tracking reaches now (the first minutes, or a rebuild after a reload), the current
   // detections are shown WITHOUT IDs or endings: an ID shown now could differ from the final one.
   const pending = v.status === "LIVE" && (tracked.building !== null || tracked.asOf === null);
@@ -131,7 +194,12 @@ export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecyc
   const done = today.filter(ended);
   const low = today.filter((t) => now(t) && t.item.lowEvidence);
   const previous = list.filter((t) => t.carried && (ended(t) || now(t)));
-  const best = (side: "CE" | "PE") => live.find((t) => t.item.side === side);
+  // Only genuinely confirmed, non-low-evidence setups enter the simple top cards. Strength ranks evidence;
+  // it is not a probability and never turns a detection into a validated trading edge.
+  const best = (side: "CE" | "PE") =>
+    live
+      .filter((t) => t.life === "CONFIRMED" && t.item.side === side && !t.item.lowEvidence)
+      .sort((a, b) => b.item.strength - a.item.strength || (b.confirmedAt ?? b.firstSeen) - (a.confirmedAt ?? a.firstSeen))[0];
   const n = (s: string) => live.filter((t) => t.life === s).length;
   const critical = v.rel.filter((r) => r.critical && r.ok !== true);
   const facts = AI_BEST_RADAR_FACTS.markets[v.sym];
@@ -141,8 +209,8 @@ export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecyc
     <section className="rounded-3xl bg-gradient-to-br from-cyan-500 via-indigo-500 to-fuchsia-500 p-[2px] shadow-xl">
       <div className="rounded-[22px] bg-gradient-to-b from-white to-indigo-50/60 p-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h2 className="text-[16px] font-black text-indigo-900">📡 Opportunity Radar</h2>
-          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-800">detection only — you decide</span>
+          <h2 className="text-[16px] font-black text-indigo-900">📡 TOP CONFIRMED SETUPS</h2>
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">PAPER · NOT VALIDATED</span>
           <span className="ml-auto text-[10.5px] font-bold text-slate-500">{v.status === "LIVE" ? `${n("CONFIRMED")} confirmed · ${n("DEVELOPING")} developing · ${n("EARLY")} early` : v.status}</span>
         </div>
         {v.status !== "LIVE" && <p className="mt-2 rounded-2xl bg-white px-3 py-2 text-[12px] font-bold text-slate-600">{v.status === "MCX CLOSED" ? "MCX closed — the radar scans live 1-, 3-, 5- and 15-minute candles only." : v.status === "DATA INCOMPLETE" ? (v.rel.find((r) => r.label === EXCLUDED_ROWS_LABEL)?.detail ?? "DATA INCOMPLETE") : "DATA UNAVAILABLE — no fresh MCX candles, so nothing is scanned."}</p>}
@@ -152,25 +220,39 @@ export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecyc
           </p>
         )}
         {v.status === "LIVE" && (
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <div className="mt-2 grid grid-cols-1 gap-2">
             {(["CE", "PE"] as const).map((side) => {
               const t = best(side);
-              return <Hero key={side} t={t} side={side} pending={t && idless.has(t) ? NEW_ID : pending} />;
+              return <Hero key={side} t={t} side={side} m={t ? v.manual[t.item.key] : undefined} price={v.price} />;
             })}
           </div>
+        )}
+        {v.status === "LIVE" && (
+          <p className="mt-2 rounded-xl bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold leading-snug text-amber-900">
+            AI-BEST is detection-only and not validated for profitable entries. Futures prices are reference levels; option premiums are estimates. No order is placed.
+          </p>
         )}
         {idless.size > 0 && (
           <p className="mt-2 text-[10.5px] font-semibold text-slate-500">
             ⏱️ {idless.size} new in the newest minute, shown without an ID: the tracking checks {idless.size === 1 ? "it" : "them"} again once the 5-minute candle has finished (about half a minute after each 5-minute mark), then gives an ID or drops {idless.size === 1 ? "it" : "them"}.
           </p>
         )}
+        {!showDetails && v.status === "LIVE" && (
+          <p className="mt-2 rounded-xl bg-white/80 px-2.5 py-2 text-[10.5px] font-semibold text-slate-500">
+            Developing and early ideas are hidden from this simple view. Use “Expand details” above to inspect every setup, evidence and audit result.
+          </p>
+        )}
+        {showDetails && (
+          <>
         <Section title="Live opportunities" list={live} v={v} startOpen pending={pending} idless={idless} />
         <Section title="Extended — do not chase" list={extended} v={v} startOpen={false} pending={pending} idless={idless} />
         <Section title="Recent outcomes (last 90 min)" list={done} v={v} startOpen={false} pending={pending} idless={idless} note="INVALIDATED = price traded through the invalidation · COMPLETED = T2 reached after confirmation. Kept on this device for today's session only — not a trade record." />
         <Section title="Previous session — not new opportunities" list={previous} v={v} startOpen={false} pending={pending} idless={idless} note="Detected at or before today's 09:00 open (a 00:00 time is the previous evening's last 15-minute candle). Checked with its original level against every candle since it was detected: INVALIDATED once broken. Never a headline, never T1 / T2, no manual trading information." />
         <Section title="Low-evidence setups" list={low} v={v} startOpen={false} pending={pending} idless={idless} note="Setup families that did worse than random minutes on the 2023-24 training data — shown for completeness." />
         {v.status === "LIVE" && !list.length && <p className="mt-2 text-[11.5px] font-semibold text-slate-500">No setup forming on 1m / 3m / 5m / 15m right now.</p>}
-        <div className="mt-2 space-y-0.5 text-[10.5px] font-semibold text-slate-600">
+        </>
+        )}
+        {showDetails && <div className="mt-2 space-y-0.5 text-[10.5px] font-semibold text-slate-600">
           <p>
             {checkIcon(critical.length === 0)} Data: {critical.length ? critical.map((r) => `${r.label} — ${r.detail}`).join("; ") : "fresh finished candles and chain"}
           </p>
@@ -192,7 +274,7 @@ export function RadarPanel({ v, tracked }: { v: RadarView; tracked: RadarLifecyc
           ) : (
             <p className="text-slate-500">🔬 Historical radar audit: not finished yet.</p>
           )}
-        </div>
+        </div>}
       </div>
     </section>
   );
