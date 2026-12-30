@@ -5,6 +5,7 @@ import { reversal } from "./reversal";
 import { breakout } from "./breakout";
 import { momentum, vwapCross } from "./momentum";
 import { impulse, type Catalyst } from "./impulse";
+import { rapidContinuation } from "./continuation";
 import type { FastFrame, Level, Setup } from "./kit";
 
 export interface ScanCtx {
@@ -18,7 +19,7 @@ export interface ScanCtx {
 export function scanFrame(f: FastFrame, ctx: ScanCtx): Setup[] {
   const out: (Setup | null)[] = [];
   for (const side of ["CE", "PE"] as const) {
-    out.push(reversal(f, side, ctx.levels, ctx.vwapAt), breakout(f, side, ctx.levels), vwapCross(f, side, ctx.vwapAt, ctx.atr5), momentum(f, side, ctx.vwapAt, ctx.atr5), impulse(f, side, ctx.catalyst, ctx.atr5));
+    out.push(reversal(f, side, ctx.levels, ctx.vwapAt), breakout(f, side, ctx.levels), vwapCross(f, side, ctx.vwapAt, ctx.atr5), momentum(f, side, ctx.vwapAt, ctx.atr5), impulse(f, side, ctx.catalyst, ctx.atr5), rapidContinuation(f, side, ctx.atr5));
   }
   return out.filter((x): x is Setup => x !== null);
 }

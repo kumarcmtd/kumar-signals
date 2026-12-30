@@ -62,6 +62,8 @@ export interface BestView {
   context: { tf: number; trend: Trend }[];
   setups: Setup[];
   decision: Decision | null;
+  /** Every triggered fast setup and its independent gate results, so a failed side is never hidden. */
+  decisions?: Decision[];
   option: OptionPick | null;
   catalyst: Catalyst | null;
   backdrop: { dir: 1 | -1 | 0; label: string };
@@ -140,18 +142,18 @@ export function bestEngine(x: BestInput): BestView {
   const go = trig.filter((d) => d.pass).sort((p, q) => q.score.total - p.score.total)[0];
   if (go) {
     const o = go.plan!;
-    return { ...base, verdict: "TRIGGERED", headline: `BUY ${option(go.setup.side).chosen!.label} — ${SETUP_LABEL[go.setup.id]} (${go.setup.tf}m), score ${go.score.total} (${go.score.cls})`, reasons: [`Target Rs ${o.netRs.toLocaleString("en-IN")} net, max loss Rs ${o.maxLossRs.toLocaleString("en-IN")}, exit by ${o.timeExitMin} min.`], setups, decision: go, option: option(go.setup.side) };
+    return { ...base, verdict: "TRIGGERED", headline: `BUY ${option(go.setup.side).chosen!.label} — ${SETUP_LABEL[go.setup.id]} (${go.setup.tf}m), score ${go.score.total} (${go.score.cls})`, reasons: [`Target Rs ${o.netRs.toLocaleString("en-IN")} net, max loss Rs ${o.maxLossRs.toLocaleString("en-IN")}, exit by ${o.timeExitMin} min.`], setups, decision: go, decisions: trig, option: option(go.setup.side) };
   }
   const best = trig.sort((p, q) => q.score.total - p.score.total)[0];
   if (best) {
     const failed = best.checks.filter((k) => k.ok !== true).map((k) => k.label);
-    return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: sess.open ? `NO TRADE — ${failed[0]}` : "MCX closed", reasons: failed, setups, decision: best, option: option(best.setup.side) };
+    return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: sess.open ? `NO TRADE — ${failed[0]}` : "MCX closed", reasons: failed, setups, decision: best, decisions: trig, option: option(best.setup.side) };
   }
   const watch = setups.find((s) => s.stage === "WATCH");
   if (watch) {
     const w = decide(watch, ctx);
-    return { ...base, verdict: sess.open ? "WATCH" : "CLOSED", headline: sess.open ? `WATCH — ${SETUP_LABEL[watch.id]} ${watch.side}: ${watch.trigger}` : "MCX closed", reasons: w.checks.filter((k) => k.ok !== true).map((k) => k.label), setups, decision: w, option: option(watch.side) };
+    return { ...base, verdict: sess.open ? "WATCH" : "CLOSED", headline: sess.open ? `WATCH — ${SETUP_LABEL[watch.id]} ${watch.side}: ${watch.trigger}` : "MCX closed", reasons: w.checks.filter((k) => k.ok !== true).map((k) => k.label), setups, decision: w, decisions: [...trig, w], option: option(watch.side) };
   }
   const ext = setups.find((s) => s.stage === "EXTENDED");
-  return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: sess.open ? (ext ? "NO TRADE — the move already ran: do not chase" : "NO TRADE — no fast setup forming") : "MCX closed", reasons: ext ? [`${ext.tf}m ${ext.side} move is ${ext.stage.toLowerCase()} past its trigger.`] : ["No support reversal, rejection, breakout, VWAP cross, momentum expansion or catalyst impulse on 1m / 3m / 5m."], setups, decision: null, option: null };
+  return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: sess.open ? (ext ? "NO TRADE — the move already ran: do not chase" : "NO TRADE — no fast setup forming") : "MCX closed", reasons: ext ? [`${ext.tf}m ${ext.side} move is ${ext.stage.toLowerCase()} past its trigger.`] : ["No support reversal, rejection, breakout, VWAP cross, momentum expansion, rapid continuation or catalyst impulse on 1m / 3m / 5m."], setups, decision: null, decisions: trig, option: null };
 }

@@ -163,7 +163,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
       </BestFold>
       <BestFold icon="💡" tone="teal" title="How AI-BEST decides" open={showDetails}>
         <ul className="space-y-1 text-[11.5px] font-semibold text-slate-700">
-          <li>• Fast setups on finished 1-, 3- and 5-minute candles: support reversal, resistance rejection, breakout / breakdown and retest, VWAP reclaim / rejection, momentum expansion, catalyst impulse continuation. 15m-4h trends are context only.</li>
+          <li>• Fast setups on finished 1-, 3- and 5-minute candles: support reversal, resistance rejection, breakout / breakdown and retest, VWAP reclaim / rejection, momentum expansion, rapid 1m / 3m continuation breaks and catalyst impulse continuation. 15m-4h trends are context only.</li>
           <li>• {sym === "CRUDEOIL" ? "Crude: fresh material news (merged, rated, checked against the price reaction)" : "Natural Gas: an agreed GFS + ECMWF degree-day revision"} or the EIA report is the catalyst. It adds score; it never trades alone.</li>
           <li>• The option comes from the live chain: ATM or in the money, real bid and ask, spread, volume, open interest, delta from the live premium. No chain = NO TRADE.</li>
           <li>• Target ₹{settings.targetRs.toLocaleString("en-IN")} per lot {settings.mode === "net" ? "after brokerage, fees, taxes and slippage" : "before costs"}; the stop is the premium where the setup is wrong; reward : risk at least 1.2 : 1; a time exit; no entry in the last 30 minutes or just before the EIA report; daily loss and trade limits; no averaging, no chasing.</li>
@@ -185,6 +185,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
 
 export function AiBest() {
   const now = useTick();
+  const targetSettings = useAiBest((s) => s.settings);
   const [sym, setSym] = useState<BestSym>(() => {
     try {
       return localStorage.getItem(TAB_KEY) === "NATURALGAS" ? "NATURALGAS" : "CRUDEOIL";
@@ -216,7 +217,7 @@ export function AiBest() {
           <span className="rounded-full bg-gradient-to-r from-blue-700 to-violet-700 px-3 py-1 text-white shadow-md">AI-Best</span>
         </nav>
         <h1 className="relative mt-2 text-[23px] font-black leading-tight tracking-tight text-slate-950">AI-BEST <span className="bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text font-semibold text-transparent">Energy Desk</span></h1>
-        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">OPTIONS ONLY: AI-BEST shows Crude Oil and Natural Gas CE / PE option contracts with premium entry, stop-loss and targets. Futures are reference prices only—not traded calls.</p>
+        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">OPTIONS ONLY: one objective — ₹{targetSettings.targetRs.toLocaleString("en-IN")} {targetSettings.mode === "net" ? "net" : "gross"} per lot on the selected MCX CE / PE option. The target is calculated in option-premium rupees using the actual lot size; futures are reference prices only.</p>
         <div className="relative mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-black">
           <span className="rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-amber-950">⚡ 1m · 3m · 5m</span>
           <span className="rounded-full border border-indigo-200 bg-indigo-100 px-2.5 py-1 text-indigo-950">🎯 Live option chain</span>

@@ -121,17 +121,18 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
 
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Row tint="border-blue-200 bg-gradient-to-br from-sky-100 to-blue-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry · live ask"} v={`₹${px(p.buy)}`} />
-              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `Reference only: ${px(p.futStop)}` : undefined} />
-              <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Target 1" v={`₹${px(p.t1)}`} sub={expanded ? `Reference only: ${px(p.futT1)}` : undefined} />
-              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target (bid)" v={`₹${px(p.target)}`} sub={expanded ? `Reference only: ${px(p.futTarget)}` : undefined} />
+              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `Underlying invalidation: ${px(p.futStop)}` : undefined} />
+              <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Halfway mark" v={`₹${px(p.t1)}`} sub={expanded ? `Underlying reference: ${px(p.futT1)}` : undefined} />
+              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target (bid) · Main T1 ₹2,000 / lot" v={`₹${px(p.target)}`} sub={expanded ? `Underlying reference: ${px(p.futTarget)}` : undefined} />
+              <Row tint="border-cyan-200 bg-cyan-50" k="Live premium · LTP / BID" v={`₹${px(opt.ltp)} / ₹${px(opt.bid)}`} sub="The tracked exit uses the live bid; entry uses the ask plus slippage." />
             </div>
             <div className="mt-2">
               <PriceScale stop={p.stop} entry={p.buy} t1={p.t1} target={p.target} />
             </div>
-
             {expanded && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <Row tint="border-emerald-200 bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`Gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
+                <Row tint="border-cyan-200 bg-cyan-50" k="Option premium move to target" v={`+${px(p.target - p.buy)} points`} sub="Calculated from the option entry and target premiums" />
                 <Row tint="border-rose-200 bg-rose-50" k="Maximum loss at stop" v={rs(p.maxLossRs)} sub={`reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
                 <Row tint="border-amber-200 bg-amber-50" k="Underlying reference move needed" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
                 <Row tint="border-cyan-200 bg-cyan-50" k="Time estimate" v={`~${p.holdMin} min`} sub={`Exit by ${clock(v.now + p.timeExitMin * 60_000)} if not done`} />

@@ -6,7 +6,7 @@ import type { Series } from "../radar/series";
 
 export type BestSym = "CRUDEOIL" | "NATURALGAS";
 export type Side = "CE" | "PE";
-export type SetupId = "supportReversal" | "resistanceRejection" | "breakout" | "breakdown" | "retest" | "vwapReclaim" | "vwapRejection" | "momentum" | "impulse";
+export type SetupId = "supportReversal" | "resistanceRejection" | "breakout" | "breakdown" | "retest" | "vwapReclaim" | "vwapRejection" | "momentum" | "impulse" | "rapidContinuation";
 /** WATCH = developing, entry not confirmed; TRIGGERED = every mandatory price condition passed; EXTENDED = too late to chase. */
 export type BestStage = "WATCH" | "TRIGGERED" | "EXTENDED";
 
@@ -20,6 +20,7 @@ export const SETUP_LABEL: Record<SetupId, string> = {
   vwapRejection: "VWAP rejection",
   momentum: "Momentum expansion",
   impulse: "Catalyst impulse continuation",
+  rapidContinuation: "Rapid continuation breakdown / breakout",
 };
 
 export const BEST = {
