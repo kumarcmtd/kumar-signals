@@ -124,7 +124,7 @@ describe("isolation and the switch (static checks of the source)", () => {
   });
   test("every V2 entry point is behind FEATURES.AI_BEST_V2", () => {
     const hook = readFileSync(join(ROOT, "frontend/src/hooks/aiBest/useAiBest.ts"), "utf8");
-    expect(hook).toMatch(/FEATURES\.AI_BEST_V2 \? bestV2\(/);
+    expect(hook).toMatch(/FEATURES\.AI_BEST_V2 && includeExtras \? bestV2\(/);
     expect(hook.match(/bestV2\(/g)?.length).toBe(1);
     expect(hook).toMatch(/const sig2 = v2 \? signalV2Of\(/);
     const page = readFileSync(join(ROOT, "frontend/src/pages/AiBest.tsx"), "utf8");

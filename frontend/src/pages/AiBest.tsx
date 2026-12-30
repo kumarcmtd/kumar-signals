@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useGlobalMarkets, useMarketDepth } from "../api/hooks";
-import { useBestMarket } from "../hooks/aiBest/useAiBest";
+import { useBestMarket, type BestMarket } from "../hooks/aiBest/useAiBest";
 import { useAiBest } from "../store/aiBestStore";
 import { useDataAge } from "../store/dataAgeStore";
 import { AI_BEST_FACTS } from "../utils/aiBest/facts";
@@ -23,6 +23,7 @@ import { BestHistory } from "../components/aiBest/BestHistory";
 import { BestFacts } from "../components/aiBest/BestFacts";
 import { V2Panel } from "../components/aiBest/V2Panel";
 import { RadarPanel } from "../components/aiBest/RadarPanel";
+import { MarketSummary } from "../components/aiBest/MarketSummary";
 import { useRadarLifecycle } from "../hooks/aiBest/useRadarLifecycle";
 import { usePaperLog } from "../hooks/aiBest/usePaperLog";
 import { checkIcon, MARKET_NAME } from "../components/aiBest/look";
@@ -53,9 +54,8 @@ function useReportAge(label: string, f: Freshness | null) {
   useEffect(() => () => setReport(null), [setReport]);
 }
 
-function Market({ sym, now }: { sym: BestSym; now: number }) {
+function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
   const [showDetails, setShowDetails] = useState(false);
-  const m = useBestMarket(sym, now);
   const depth = useMarketDepth(sym);
   const globals = useGlobalMarkets();
   const settings = useAiBest((s) => s.settings);
@@ -78,7 +78,7 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           <p className="text-[11px] font-semibold text-amber-900">Nothing below is live: no opportunity is current, every trade plan is hidden and nothing can be recorded until fresh candles arrive.</p>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-indigo-100 bg-white px-3 py-2 shadow-sm">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <div className="min-w-0">
           <p className="text-[11px] font-black text-slate-800">SIMPLE VIEW</p>
           <p className="text-[10px] leading-snug text-slate-500">Top confirmed setups first. Scores, charts, checks and audit details are hidden until expanded.</p>
@@ -87,7 +87,7 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           type="button"
           onClick={() => setShowDetails((x) => !x)}
           aria-expanded={showDetails}
-          className="shrink-0 rounded-xl bg-indigo-600 px-3 py-2 text-[10.5px] font-black text-white shadow-sm"
+          className="shrink-0 rounded-xl bg-blue-700 px-3 py-2 text-[10.5px] font-black text-white shadow-sm"
         >
           {showDetails ? "Minimise" : "Expand details"}
         </button>
@@ -126,7 +126,7 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
             </li>
           ))}
         </ul>
-        <ul className="space-y-0.5 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 p-2">
+        <ul className="space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-2">
           {v.data.map((r) => (
             <li key={r.label} className="text-[11px] font-semibold text-slate-700">
               {checkIcon(r.ok)} {r.label}: {r.detail}
@@ -182,37 +182,41 @@ export function AiBest() {
       // private mode: the tab just is not remembered
     }
   };
+  // Keep both markets available for the overview. Only the selected market records paper signals.
+  const crudeMarket = useBestMarket("CRUDEOIL", now, sym === "CRUDEOIL", sym === "CRUDEOIL");
+  const gasMarket = useBestMarket("NATURALGAS", now, sym === "NATURALGAS", sym === "NATURALGAS");
   return (
-    <div className="-mx-4 -mt-4 min-h-screen space-y-3 px-3 pb-6 pt-3 text-slate-800" style={{ background: "linear-gradient(180deg,#FDF4FF 0%,#EEF2FF 30%,#ECFEFF 65%,#F0FDF4 100%)" }}>
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-cyan-500 p-3.5 text-white shadow-xl">
-        <span className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-amber-300/40 blur-2xl" aria-hidden="true" />
-        <span className="pointer-events-none absolute -bottom-10 left-6 h-24 w-24 rounded-full bg-emerald-300/40 blur-2xl" aria-hidden="true" />
+    <div className="-mx-4 -mt-4 min-h-screen space-y-4 bg-[#F4F7FB] px-3 pb-6 pt-3 text-slate-800">
+      <header className="relative overflow-hidden rounded-[26px] border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4 text-white shadow-lg">
+        <span className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-cyan-300/10 blur-2xl" aria-hidden="true" />
+        <span className="pointer-events-none absolute -bottom-10 left-6 h-24 w-24 rounded-full bg-blue-400/20 blur-2xl" aria-hidden="true" />
         <nav className="relative flex gap-1.5 text-[12px] font-black" aria-label="Ai pages">
           <NavLink to="/ai-happy" className="rounded-full bg-white/20 px-3 py-1">
             AI-Happy
           </NavLink>
-          <span className="rounded-full bg-white px-3 py-1 text-violet-700 shadow">AI-Best</span>
+          <span className="rounded-full bg-white px-3 py-1 text-slate-900 shadow">AI-Best</span>
         </nav>
-        <h1 className="relative mt-2 text-[21px] font-black leading-tight drop-shadow">🏆 AI-BEST ✨</h1>
-        <p className="relative text-[12px] font-semibold text-white/90">Fast Energy Opportunity Intelligence — Crude news + price action, Natural Gas weather + price action. Paper signals with every cost; never a guaranteed profit.</p>
+        <h1 className="relative mt-2 text-[22px] font-black leading-tight tracking-tight">AI-BEST <span className="font-semibold text-cyan-200">Energy Desk</span></h1>
+        <p className="relative max-w-2xl text-[12px] font-medium leading-relaxed text-slate-300">One clear view of technical structure, news and weather drivers for MCX Crude Oil and Natural Gas options.</p>
         <div className="relative mt-2 flex flex-wrap gap-1 text-[10.5px] font-black">
           <span className="rounded-full bg-white/20 px-2 py-0.5">⚡ 1m · 3m · 5m</span>
           <span className="rounded-full bg-white/20 px-2 py-0.5">🎯 live option chain</span>
           <span className="rounded-full bg-white/20 px-2 py-0.5">🧮 every charge</span>
-          {FEATURES.AI_BEST_RADAR && <span className="rounded-full bg-cyan-300 px-2 py-0.5 text-cyan-950">📡 Opportunity Radar</span>}
-          {FEATURES.AI_BEST_V2 && <span className="rounded-full bg-amber-300 px-2 py-0.5 text-amber-950">🧪 V2 engines</span>}
+          {FEATURES.AI_BEST_RADAR && <span className="rounded-full bg-cyan-200 px-2 py-0.5 text-slate-900">📡 Opportunity Radar</span>}
+          {FEATURES.AI_BEST_V2 && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-slate-900">🧪 V2 engines</span>}
         </div>
         <div className="relative mt-2.5 grid grid-cols-2 gap-1.5" role="tablist">
           {(["CRUDEOIL", "NATURALGAS"] as const).map((s) => (
-            <button key={s} type="button" role="tab" aria-selected={sym === s} onClick={() => pick(s)} className={`rounded-2xl px-3 py-2 text-[13px] font-black transition ${sym === s ? "bg-white text-violet-700 shadow-lg" : "bg-white/15 text-white"}`}>
+            <button key={s} type="button" role="tab" aria-selected={sym === s} onClick={() => pick(s)} className={`rounded-2xl px-3 py-2 text-[13px] font-black transition ${sym === s ? "bg-white text-slate-950 shadow-lg" : "bg-white/15 text-white"}`}>
               {s === "CRUDEOIL" ? "🛢️ " : "🔥 "}
               {MARKET_NAME[s]}
             </button>
           ))}
         </div>
       </header>
+      <MarketSummary crude={crudeMarket.view} gas={gasMarket.view} />
       <BestGuard name="AI-BEST">
-        <Market key={sym} sym={sym} now={now} />
+        <Market key={sym} sym={sym} now={now} m={sym === "CRUDEOIL" ? crudeMarket : gasMarket} />
       </BestGuard>
     </div>
   );

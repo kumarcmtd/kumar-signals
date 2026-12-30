@@ -7,7 +7,7 @@ import { staleText, type Freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
 import { checkIcon, clock, px, rs, shownHeadline, sideLook, VERDICT_LOOK } from "./look";
 
-const BAR: Record<BestView["verdict"], string> = { TRIGGERED: "from-emerald-400 via-teal-400 to-cyan-400", WATCH: "from-amber-300 via-orange-400 to-pink-400", "NO TRADE": "from-slate-300 via-violet-300 to-slate-400", CLOSED: "from-slate-300 to-slate-400" };
+const BAR: Record<BestView["verdict"], string> = { TRIGGERED: "from-emerald-500 to-emerald-300", WATCH: "from-amber-400 to-yellow-200", "NO TRADE": "from-slate-400 to-slate-200", CLOSED: "from-slate-300 to-slate-200" };
 
 function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: string }) {
   return (
@@ -27,7 +27,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
   const p = d?.plan ?? null;
   const facts = AI_BEST_FACTS.markets[v.sym];
   return (
-    <section className={`overflow-hidden rounded-3xl bg-white shadow-lg ring-2 ${look.ring}`}>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className={`h-2 bg-gradient-to-r ${BAR[v.verdict]}`} />
       <div className="p-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -35,8 +35,8 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
           {d && <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${stale ? "bg-slate-100 text-slate-500" : sideLook(d.setup.side)}`}>{stale ? "STALE · was " : ""}{d.setup.side === "CE" ? "📈 CALL (CE)" : "📉 PUT (PE)"}</span>}
           <span className={`ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-black ${facts.validated ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}`}>{facts.validated ? "Backtest passed (paper, modelled)" : "PAPER — NOT VALIDATED"}</span>
         </div>
-        <p className="mt-1.5 text-[10.5px] font-black uppercase tracking-wider text-violet-500">Existing engine (v1)</p>
-        {!facts.validated && <p className="mt-1 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ Backtest did not prove a profitable edge. This is paper-only — not a live recommendation.</p>}
+        <p className="mt-1.5 text-[10.5px] font-black uppercase tracking-wider text-blue-700">Existing engine (v1)</p>
+        {!facts.validated && <p className="mt-1 rounded-2xl bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ Backtest did not prove a profitable edge. This is paper-only — not a live recommendation.</p>}
         {expanded && !facts.validated && <p className="text-[10.5px] font-semibold text-slate-500">{facts.short}</p> }
         {stale && (
           <div className="mt-2 rounded-2xl bg-amber-100 px-2.5 py-1.5 ring-1 ring-amber-300">
@@ -55,7 +55,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
         )}
         {v.verdict !== "CLOSED" && opt && p && d && !stale && (
           <>
-            <p className="mt-2 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 px-2.5 py-1.5 text-[13px] font-black text-indigo-800">
+            <p className="mt-2 rounded-2xl bg-blue-50 px-2.5 py-1.5 text-[13px] font-black text-indigo-800">
               🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness}{expanded ? ` · delta ${opt.delta ?? "—"} · IV ${opt.ivPct ?? "—"}% · spread ${opt.spreadPct ?? "—"}%` : ""}</span>
             </p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -80,7 +80,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
           </>
         )}
         {expanded && d && (
-          <div className="mt-2.5 rounded-2xl bg-gradient-to-br from-fuchsia-50 via-violet-50 to-cyan-50 p-2.5">
+          <div className="mt-2.5 rounded-2xl bg-slate-50 p-2.5">
             <div className="flex items-baseline gap-2">
               <p className="text-[12px] font-black text-slate-800">Score {d.score.total}/100</p>
               <p className="text-[11.5px] font-black text-fuchsia-700">{d.score.cls}</p>
@@ -92,7 +92,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
                   <div className="flex items-center gap-2 text-[11px] font-bold text-slate-700">
                     <span className="w-28 shrink-0">{s.label}</span>
                     <span className="h-2 flex-1 overflow-hidden rounded-full bg-white">
-                      <span className="block h-full rounded-full bg-gradient-to-r from-fuchsia-500 via-violet-500 to-cyan-500" style={{ width: `${(100 * s.got) / s.max}%` }} />
+                      <span className="block h-full rounded-full bg-blue-600" style={{ width: `${(100 * s.got) / s.max}%` }} />
                     </span>
                     <span className="w-12 shrink-0 text-right">
                       {s.got}/{s.max}

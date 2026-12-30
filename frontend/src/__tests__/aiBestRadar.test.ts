@@ -272,7 +272,7 @@ describe("independence and the switch", () => {
   test("the radar is behind FEATURES.AI_BEST_RADAR in the hook and on the page, and records nothing", () => {
     expect(typeof FEATURES.AI_BEST_RADAR).toBe("boolean");
     const hook = readFileSync(join(__dirname, "../hooks/aiBest/useAiBest.ts"), "utf8");
-    expect(hook).toMatch(/FEATURES\.AI_BEST_RADAR \? buildRadar\(/);
+    expect(hook).toMatch(/FEATURES\.AI_BEST_RADAR && includeExtras \? buildRadar\(/);
     expect(hook.match(/buildRadar\(/g)?.length).toBe(1);
     expect(hook).not.toMatch(/radar[^\n]*upsert|upsert[^\n]*radar/i);
     const page = readFileSync(join(__dirname, "../pages/AiBest.tsx"), "utf8");

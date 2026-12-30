@@ -30,12 +30,12 @@ export function BestPulse({ v, bars1, depth, globals, stale = null }: { v: BestV
   const spread = depth?.bestBid && depth?.bestAsk ? depth.bestAsk - depth.bestBid : null;
   const s = v.session;
   return (
-    <section className="rounded-3xl bg-white p-3.5 shadow-md ring-2 ring-sky-200">
+    <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="flex items-center gap-2">
-        <span className="grid h-8 w-8 place-items-center rounded-2xl bg-gradient-to-br from-sky-400 to-cyan-500 text-[15px] shadow-sm" aria-hidden="true">
+        <span className="grid h-8 w-8 place-items-center rounded-2xl bg-blue-100 text-blue-700 text-[15px] shadow-sm" aria-hidden="true">
           📡
         </span>
-        <p className="text-[13.5px] font-black text-sky-800">{stale ? "Pulse — STALE DATA" : "Live pulse"}</p>
+        <p className="text-[13.5px] font-black text-slate-900">{stale ? "Pulse — STALE DATA" : "Live pulse"}</p>
         {stale ? (
           <p className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-black text-amber-900">{stale.lastStart === null ? "no 1-min candles" : `last candle ${clock(stale.lastStart)} IST · ${stale.ageMin} min old`}</p>
         ) : (
@@ -43,12 +43,12 @@ export function BestPulse({ v, bars1, depth, globals, stale = null }: { v: BestV
         )}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
-        <Cell tint="bg-gradient-to-br from-indigo-50 to-violet-50" k="MCX future" v={px(v.price)} sub={stale ? `as of ${clock(stale.lastEnd)} IST — not live` : chg === null ? "change —" : `${pct(chg)} vs prev. close`} />
-        <Cell tint="bg-gradient-to-br from-sky-50 to-cyan-50" k="Bid / ask" v={depth?.bestBid && depth?.bestAsk ? `${px(depth.bestBid)} / ${px(depth.bestAsk)}` : "—"} sub={spread !== null ? `spread ${px(spread)}` : "order book unavailable"} />
-        <Cell tint="bg-gradient-to-br from-violet-50 to-fuchsia-50" k="VWAP" v={px(v.vwap)} sub={depth?.averagePrice ? `exchange ${px(depth.averagePrice)}` : "from 1-min candles"} />
-        <Cell tint="bg-gradient-to-br from-emerald-50 to-teal-50" k="Day high / low" v={v.day ? `${px(v.day.dayHigh)} / ${px(v.day.dayLow)}` : "—"} />
-        <Cell tint="bg-gradient-to-br from-amber-50 to-orange-50" k="Prev. high / low" v={v.day?.pdh != null && v.day?.pdl != null ? `${px(v.day.pdh)} / ${px(v.day.pdl)}` : "—"} />
-        <Cell tint="bg-gradient-to-br from-rose-50 to-pink-50" k="ATR 1m / 5m" v={`${px(v.atr1)} / ${px(v.atr5)}`} />
+        <Cell tint="bg-slate-50" k="MCX future" v={px(v.price)} sub={stale ? `as of ${clock(stale.lastEnd)} IST — not live` : chg === null ? "change —" : `${pct(chg)} vs prev. close`} />
+        <Cell tint="bg-slate-50" k="Bid / ask" v={depth?.bestBid && depth?.bestAsk ? `${px(depth.bestBid)} / ${px(depth.bestAsk)}` : "—"} sub={spread !== null ? `spread ${px(spread)}` : "order book unavailable"} />
+        <Cell tint="bg-slate-50" k="VWAP" v={px(v.vwap)} sub={depth?.averagePrice ? `exchange ${px(depth.averagePrice)}` : "from 1-min candles"} />
+        <Cell tint="bg-slate-50" k="Day high / low" v={v.day ? `${px(v.day.dayHigh)} / ${px(v.day.dayLow)}` : "—"} />
+        <Cell tint="bg-slate-50" k="Prev. high / low" v={v.day?.pdh != null && v.day?.pdl != null ? `${px(v.day.pdh)} / ${px(v.day.pdl)}` : "—"} />
+        <Cell tint="bg-slate-50" k="ATR 1m / 5m" v={`${px(v.atr1)} / ${px(v.atr5)}`} />
       </div>
       <p className="mt-2 rounded-2xl bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-600">
         🧭 Context (never blocks a fast setup): {v.context.map((c) => `${c.tf >= 60 ? `${c.tf / 60}h` : `${c.tf}m`} ${TREND[c.trend]}`).join(" · ")}
@@ -61,7 +61,7 @@ export function BestPulse({ v, bars1, depth, globals, stale = null }: { v: BestV
           ))}
       </div>
       <p className="mt-1.5 text-[10.5px] font-semibold text-slate-500">USDINR is not in the app's feeds, so it is not shown; the MCX price above is the execution reference.</p>
-      <div className="mt-2 rounded-2xl bg-gradient-to-br from-indigo-50 via-sky-50 to-cyan-50 p-2">
+      <div className="mt-2 rounded-2xl bg-slate-50 p-2">
         <p className="text-[11.5px] font-black text-indigo-900">
           🕒 {s.open ? `MCX open — closes ${s.closeLabel} IST (${s.minutesToClose} min)` : `MCX closed — today's close ${s.closeLabel} IST`}
           {s.lastEntryPassed ? " · last 30 min: no new entries" : ""}
