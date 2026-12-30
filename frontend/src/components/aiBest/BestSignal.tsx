@@ -1,7 +1,5 @@
-// AI-BEST live signal: the verdict first (TRIGGERED / WATCH / NO TRADE / MCX CLOSED), then the exact contract, the
-// entry, the stop, T1 and the target with the rupees (net AND gross), the maximum loss, reward : risk, how long it
-// may take and when to get out; the score by part, and every mandatory check. Premiums beyond the entry are
-// Black-76 estimates. Nothing here is a promise.
+// AI-BEST V1 signal: the simple view shows only the verdict, trigger and four key option-premium levels.
+// The score, checks and detailed estimates are available in Full Analysis. Premiums beyond entry are modelled.
 
 import type { BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
@@ -38,7 +36,8 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
           <span className={`ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-black ${facts.validated ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}`}>{facts.validated ? "Backtest passed (paper, modelled)" : "PAPER — NOT VALIDATED"}</span>
         </div>
         <p className="mt-1.5 text-[10.5px] font-black uppercase tracking-wider text-violet-500">Existing engine (v1)</p>
-        {!facts.validated && <p className="mt-1 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ {facts.short} Signals here are a paper forward test — not trade advice.</p>}
+        {!facts.validated && <p className="mt-1 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ Backtest did not prove a profitable edge. This is paper-only — not a live recommendation.</p>}
+        {expanded && !facts.validated && <p className="text-[10.5px] font-semibold text-slate-500">{facts.short}</p> }
         {stale && (
           <div className="mt-2 rounded-2xl bg-amber-100 px-2.5 py-1.5 ring-1 ring-amber-300">
             <p className="text-[12.5px] font-black text-amber-950">⚠️ {d ? "STALE — NOT A LIVE OPPORTUNITY" : "STALE DATA — no live signal possible"}</p>
@@ -60,7 +59,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
               🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness} · delta {opt.delta ?? "—"} · IV {opt.ivPct ?? "—"}% · spread {opt.spreadPct ?? "—"}%</span>
             </p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "Paper entry (ask)" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} />
+              <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} />
               <Row tint="bg-rose-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `future ${px(p.futStop)}` : undefined} />
               <Row tint="bg-violet-50" k="T1" v={`₹${px(p.t1)}`} sub={expanded ? `future ${px(p.futT1)}` : undefined} />
               <Row tint="bg-emerald-50" k="Paper target (bid)" v={`₹${px(p.target)}`} sub={expanded ? `future ${px(p.futTarget)}` : undefined} />
