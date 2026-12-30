@@ -4,7 +4,7 @@ import { estimateTargetProbability } from "../utils/aiBest/probability";
 
 function entry(label: string, won: boolean, status: TradeLogEntry["status"] = won ? "target3_hit" : "sl_hit"): TradeLogEntry {
   return {
-    id: Math.random().toString(36),
+    id: label,
     strike: 6000,
     optSide: label.startsWith("CE|") ? "CE" : "PE",
     entry: 100,
