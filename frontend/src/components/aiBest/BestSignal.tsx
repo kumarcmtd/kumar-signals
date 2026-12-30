@@ -1,5 +1,5 @@
-// AI-BEST V1 signal: the simple view shows only the verdict, trigger and four key option-premium levels.
-// The score, checks and detailed estimates are available in Full Analysis. Premiums beyond entry are modelled.
+// AI-BEST V1 signal card. Bright CE/PE styling follows the visual language of the Ai20-20 call cards.
+// Values and labels remain paper/modelled where applicable; this component does not create live orders.
 
 import type { BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
@@ -7,14 +7,43 @@ import { staleText, type Freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
 import { checkIcon, clock, px, rs, shownHeadline, sideLook, VERDICT_LOOK } from "./look";
 
-const BAR: Record<BestView["verdict"], string> = { TRIGGERED: "from-emerald-500 to-emerald-300", WATCH: "from-amber-400 to-yellow-200", "NO TRADE": "from-slate-400 to-slate-200", CLOSED: "from-slate-300 to-slate-200" };
-
 function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: string }) {
   return (
-    <div className={`rounded-2xl px-2.5 py-1.5 ${tint}`}>
-      <p className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">{k}</p>
-      <p className="text-[15px] font-black text-slate-900">{v}</p>
-      {sub && <p className="text-[10.5px] font-semibold text-slate-500">{sub}</p>}
+    <div className={`rounded-2xl border px-3 py-2.5 shadow-sm ${tint}`}>
+      <p className="text-[9.5px] font-black uppercase tracking-[0.12em] text-slate-500">{k}</p>
+      <p className="mt-0.5 text-[17px] font-black leading-tight text-slate-950">{v}</p>
+      {sub && <p className="mt-1 text-[10px] font-semibold leading-snug text-slate-500">{sub}</p>}
+    </div>
+  );
+}
+
+function PriceScale({ stop, entry, t1, target }: { stop: number; entry: number; t1: number; target: number }) {
+  const values = [stop, entry, t1, target];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const place = (value: number) => `${Math.max(0, Math.min(100, ((value - min) / (max - min || 1)) * 100))}%`;
+  const marks = [
+    { label: "SL", value: stop, color: "#E11D48", tag: "bg-rose-600" },
+    { label: "ENTRY", value: entry, color: "#2563EB", tag: "bg-blue-600" },
+    { label: "T1", value: t1, color: "#0D9488", tag: "bg-teal-600" },
+    { label: "TARGET", value: target, color: "#059669", tag: "bg-emerald-600" }
+  ];
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-3 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-600">Premium price ladder</p>
+        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[9px] font-black text-indigo-800">PAPER PLAN</span>
+      </div>
+      <div className="relative mx-2 mt-4 h-[58px]">
+        <div className="absolute left-0 right-0 top-[24px] h-3 rounded-full bg-gradient-to-r from-rose-500 via-amber-300 via-55% to-emerald-500 shadow-inner" />
+        {marks.map((mark) => (
+          <div key={mark.label} className="absolute top-0 -translate-x-1/2" style={{ left: place(mark.value) }}>
+            <span className={`block whitespace-nowrap rounded-md px-1 py-0.5 text-[8px] font-black text-white shadow ${mark.tag}`}>{mark.label}</span>
+            <span className="mx-auto mt-1 block h-3.5 w-3.5 rounded-full border-[3px] border-white shadow-md" style={{ background: mark.color }} />
+            <span className="mt-1 block -translate-x-1/4 whitespace-nowrap text-[8px] font-black text-slate-700">₹{px(mark.value)}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -26,99 +55,132 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
   const opt = v.option?.chosen ?? null;
   const p = d?.plan ?? null;
   const facts = AI_BEST_FACTS.markets[v.sym];
+  const side = d?.setup.side ?? null;
+  const sideName = side === "CE" ? "CALL · CE" : side === "PE" ? "PUT · PE" : "NO OPTION SIDE";
+  const banner = side === "CE"
+    ? "linear-gradient(120deg,#047857 0%,#059669 48%,#0D9488 100%)"
+    : side === "PE"
+      ? "linear-gradient(120deg,#BE123C 0%,#E11D48 52%,#DB2777 100%)"
+      : v.verdict === "WATCH"
+        ? "linear-gradient(120deg,#B45309 0%,#D97706 55%,#F59E0B 100%)"
+        : "linear-gradient(120deg,#334155 0%,#475569 55%,#64748B 100%)";
+  const marketName = v.sym === "CRUDEOIL" ? "CRUDE OIL · MCX" : "NATURAL GAS · MCX";
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className={`h-2 bg-gradient-to-r ${BAR[v.verdict]}`} />
-      <div className="p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-3 py-1 text-[13px] font-black shadow-sm ${look.bg} ${look.text}`}>{v.verdict === "TRIGGERED" && !facts.validated ? "TRIGGERED · PAPER" : look.label}</span>
-          {d && <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${stale ? "bg-slate-100 text-slate-500" : sideLook(d.setup.side)}`}>{stale ? "STALE · was " : ""}{d.setup.side === "CE" ? "📈 CALL (CE)" : "📉 PUT (PE)"}</span>}
-          <span className={`ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-black ${facts.validated ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}`}>{facts.validated ? "Backtest passed (paper, modelled)" : "PAPER — NOT VALIDATED"}</span>
+    <section className="overflow-hidden rounded-[28px] border-2 border-slate-200 bg-white shadow-xl">
+      <div className="h-1.5 bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500" />
+      <div className="p-3">
+        <div className="overflow-hidden rounded-[22px] text-white shadow-lg" style={{ background: banner }}>
+          <div className="flex items-start justify-between gap-2 p-3.5">
+            <div className="min-w-0">
+              <p className="text-[9.5px] font-black uppercase tracking-[0.16em] text-white/80">{marketName} · AI-BEST V1</p>
+              <h2 className="mt-1 text-[20px] font-black leading-tight tracking-tight">{shownHeadline(v.headline, facts.validated)}</h2>
+              {d && <p className="mt-1.5 text-[11px] font-bold text-white/90">{SETUP_LABEL[d.setup.id]} · {d.setup.tf}-minute · {d.setup.stage.toLowerCase()}</p>}
+            </div>
+            <span className="shrink-0 rounded-full border border-white/30 bg-white/20 px-2.5 py-1.5 text-[9.5px] font-black shadow-sm backdrop-blur">
+              {v.verdict === "TRIGGERED" && !facts.validated ? "TRIGGERED · PAPER" : look.label}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/20 bg-black/10 px-3.5 py-2">
+            <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-black" style={{ color: side === "CE" ? "#047857" : side === "PE" ? "#BE123C" : "#334155" }}>
+              {side === "CE" ? "📈" : side === "PE" ? "📉" : "⏸️"} {sideName}
+            </span>
+            <span className="text-[10px] font-bold text-white/90">{d ? `Trigger: ${d.setup.trigger}` : "Waiting for a confirmed setup"}</span>
+          </div>
         </div>
-        <p className="mt-1.5 text-[10.5px] font-black uppercase tracking-wider text-blue-700">Existing engine (v1)</p>
-        {!facts.validated && <p className="mt-1 rounded-2xl bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ Backtest did not prove a profitable edge. This is paper-only — not a live recommendation.</p>}
-        {expanded && !facts.validated && <p className="text-[10.5px] font-semibold text-slate-500">{facts.short}</p> }
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-blue-800">🎯 Option setup & risk levels</p>
+          <span className={`rounded-full px-2.5 py-1 text-[9.5px] font-black ${facts.validated ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-900"}`}>
+            {facts.validated ? "BACKTEST · PAPER / MODELLED" : "PAPER ONLY · NOT VALIDATED"}
+          </span>
+        </div>
+
+        {!facts.validated && <p className="mt-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 px-3 py-2 text-[11px] font-bold leading-snug text-amber-950">⚠ Backtest has not proved a profitable edge. Treat this as a paper-analysis setup, not a live recommendation.</p>}
+        {expanded && !facts.validated && <p className="mt-1 text-[10px] font-semibold text-slate-500">{facts.short}</p>}
         {stale && (
-          <div className="mt-2 rounded-2xl bg-amber-100 px-2.5 py-1.5 ring-1 ring-amber-300">
-            <p className="text-[12.5px] font-black text-amber-950">⚠️ {d ? "STALE — NOT A LIVE OPPORTUNITY" : "STALE DATA — no live signal possible"}</p>
-            <p className="text-[11px] font-semibold text-amber-900">
-              {staleText(stale).replace(/^l/, "L")}.{d ? " The setup below is from then, not now; its trade plan is hidden." : ""}
-            </p>
+          <div className="mt-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-100 to-yellow-50 px-3 py-2">
+            <p className="text-[12px] font-black text-amber-950">⚠️ {d ? "STALE — NOT A LIVE OPPORTUNITY" : "STALE DATA — NO LIVE SIGNAL POSSIBLE"}</p>
+            <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-amber-900">{staleText(stale).replace(/^l/, "L")}.{d ? " This setup is historical; its trade plan is hidden." : ""}</p>
           </div>
         )}
-        <h2 className="mt-2 text-[16px] font-black leading-snug text-slate-900">{shownHeadline(v.headline, facts.validated)}</h2>
+
         {d && (
-          <p className="mt-1 text-[12px] font-semibold text-slate-600">
-            {stale ? "Last reading (old): " : ""}
-            {SETUP_LABEL[d.setup.id]} · {d.setup.tf}-minute · {d.setup.stage.toLowerCase()}. Trigger: {d.setup.trigger}. Wrong if the future {d.setup.side === "CE" ? "falls below" : "rises above"} {px(d.setup.invalidation)}.
+          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-slate-700">
+            Wrong if the underlying future {side === "CE" ? "falls below" : "rises above"} <b className="text-slate-950">{px(d.setup.invalidation)}</b>. The future is only the MCX reference for the option analysis.
           </p>
         )}
+
         {v.verdict !== "CLOSED" && opt && p && d && !stale && (
           <>
-            <p className="mt-2 rounded-2xl bg-blue-50 px-2.5 py-1.5 text-[13px] font-black text-indigo-800">
-              🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness}{expanded ? ` · delta ${opt.delta ?? "—"} · IV ${opt.ivPct ?? "—"}% · spread ${opt.spreadPct ?? "—"}%` : ""}</span>
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} />
-              <Row tint="bg-rose-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `future ${px(p.futStop)}` : undefined} />
-              <Row tint="bg-violet-50" k="T1" v={`₹${px(p.t1)}`} sub={expanded ? `future ${px(p.futT1)}` : undefined} />
-              <Row tint="bg-emerald-50" k="Paper target (bid)" v={`₹${px(p.target)}`} sub={expanded ? `future ${px(p.futTarget)}` : undefined} />
-              {expanded && (
-                <>
-                  <Row tint="bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
-                  <Row tint="bg-rose-50" k="Max loss at stop" v={rs(p.maxLossRs)} sub={`reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
-                  <Row tint="bg-amber-50" k="Future move needed" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
-                  <Row tint="bg-amber-50" k="Time estimate" v={`~${p.holdMin} min`} sub={`exit by ${clock(v.now + p.timeExitMin * 60_000)} if not done`} />
-                </>
-              )}
+            <div className="mt-3 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50 via-white to-cyan-50 p-3 shadow-sm">
+              <p className="text-[9.5px] font-black uppercase tracking-[0.14em] text-indigo-700">Selected live-chain option</p>
+              <p className="mt-1 text-[16px] font-black leading-tight text-slate-950">{opt.label}</p>
+              <p className="mt-0.5 text-[10px] font-bold text-slate-500">{opt.moneyness}{expanded ? ` · delta ${opt.delta ?? "—"} · IV ${opt.ivPct ?? "—"}% · spread ${opt.spreadPct ?? "—"}%` : ""}</p>
             </div>
-            <p className="mt-1.5 text-[10.5px] font-semibold text-slate-500">
+
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Row tint="border-blue-200 bg-gradient-to-br from-sky-100 to-blue-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry · live ask"} v={`₹${px(p.buy)}`} />
+              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop loss · premium" v={`₹${px(p.stop)}`} sub={expanded ? `Underlying future: ${px(p.futStop)}` : undefined} />
+              <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Target 1" v={`₹${px(p.t1)}`} sub={expanded ? `Underlying future: ${px(p.futT1)}` : undefined} />
+              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target · bid" v={`₹${px(p.target)}`} sub={expanded ? `Underlying future: ${px(p.futTarget)}` : undefined} />
+            </div>
+            <div className="mt-2">
+              <PriceScale stop={p.stop} entry={p.buy} t1={p.t1} target={p.target} />
+            </div>
+
+            {expanded && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Row tint="border-emerald-200 bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`Gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
+                <Row tint="border-rose-200 bg-rose-50" k="Maximum loss at stop" v={rs(p.maxLossRs)} sub={`Reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
+                <Row tint="border-amber-200 bg-amber-50" k="Future move needed" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
+                <Row tint="border-cyan-200 bg-cyan-50" k="Time estimate" v={`~${p.holdMin} min`} sub={`Exit by ${clock(v.now + p.timeExitMin * 60_000)} if not done`} />
+              </div>
+            )}
+            <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] font-semibold leading-relaxed text-slate-600">
               {expanded
-                ? `${p.qty} units (${p.lots} lot${p.lots > 1 ? "s" : ""} of ${v.lot}${v.lotFromExchange ? "" : ", usual lot — exchange list not loaded"}). Bought at the live ask, sold at the bid; premiums beyond the entry are Black-76 estimates at today's implied volatility — not promises. Bid-ask spread paid: ${rs(p.spreadRs)}.`
+                ? `${p.qty} units (${p.lots} lot${p.lots > 1 ? "s" : ""} of ${v.lot}${v.lotFromExchange ? "" : ", usual lot — exchange list not loaded"}). Entry uses the live ask; exits use the bid. Premiums beyond entry are Black-76 estimates at today's implied volatility, not guaranteed fills. Bid-ask spread paid: ${rs(p.spreadRs)}.`
                 : "Paper price plan only. Entry uses the live ask; exits are model estimates, not actual option fills."}
             </p>
           </>
         )}
+
         {expanded && d && (
-          <div className="mt-2.5 rounded-2xl bg-slate-50 p-2.5">
-            <div className="flex items-baseline gap-2">
-              <p className="text-[12px] font-black text-slate-800">Score {d.score.total}/100</p>
-              <p className="text-[11.5px] font-black text-fuchsia-700">{d.score.cls}</p>
-              <p className="ml-auto text-[10.5px] font-semibold text-slate-500">85+ strong · 75-84 good · 65-74 watch only</p>
+          <div className="mt-3 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-blue-50 p-3 shadow-sm">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <p className="text-[13px] font-black text-slate-900">AI setup score · {d.score.total}/100</p>
+              <p className="text-[11px] font-black text-fuchsia-700">{d.score.cls}</p>
+              <p className="ml-auto text-[9.5px] font-semibold text-slate-500">85+ strong · 75–84 good · 65–74 watch only</p>
             </div>
-            <div className="mt-1.5 space-y-1">
+            <div className="mt-2 space-y-2">
               {d.score.parts.map((s) => (
                 <div key={s.key}>
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-slate-700">
+                  <div className="flex items-center gap-2 text-[10.5px] font-bold text-slate-700">
                     <span className="w-28 shrink-0">{s.label}</span>
-                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-white">
-                      <span className="block h-full rounded-full bg-blue-600" style={{ width: `${(100 * s.got) / s.max}%` }} />
+                    <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-white shadow-inner">
+                      <span className="block h-full rounded-full bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-500" style={{ width: `${(100 * s.got) / s.max}%` }} />
                     </span>
-                    <span className="w-12 shrink-0 text-right">
-                      {s.got}/{s.max}
-                    </span>
+                    <span className="w-12 shrink-0 text-right tabular-nums">{s.got}/{s.max}</span>
                   </div>
-                  <p className="pl-28 text-[10px] font-semibold text-slate-500">{s.why.join(" · ")}</p>
+                  <p className="pl-28 text-[9.5px] font-semibold text-slate-500">{s.why.join(" · ")}</p>
                 </div>
               ))}
             </div>
           </div>
         )}
+
         {expanded && d && (
-          <ul className="mt-2 space-y-0.5">
+          <ul className="mt-3 space-y-1 rounded-2xl border border-slate-200 bg-slate-50 p-3">
             {d.checks.map((c) => (
-              <li key={c.label} className={`text-[11.5px] font-semibold ${c.ok === true ? "text-slate-600" : "text-rose-700"}`}>
+              <li key={c.label} className={`text-[10.5px] font-semibold ${c.ok === true ? "text-emerald-700" : "text-rose-700"}`}>
                 {checkIcon(c.ok)} {c.label}
               </li>
             ))}
           </ul>
         )}
         {expanded && !d && v.reasons.length > 0 && (
-          <ul className="mt-2 space-y-0.5">
+          <ul className="mt-2 space-y-1 rounded-2xl border border-amber-200 bg-amber-50 p-3">
             {v.reasons.map((r) => (
-              <li key={r} className="text-[11.5px] font-semibold text-slate-600">
-                • {r}
-              </li>
+              <li key={r} className="text-[10.5px] font-semibold text-amber-900">• {r}</li>
             ))}
           </ul>
         )}
