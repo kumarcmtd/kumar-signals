@@ -41,6 +41,8 @@ export const useAiBest = create<BestState>()(
         const current = get().optionPapers;
         const old = current.find((x) => x.id === id);
         if (!old || old.status !== "running") return;
+        const changed = Object.entries(patch).some(([key, value]) => old[key as keyof OptionPaperRecord] !== value);
+        if (!changed) return;
         set({ optionPapers: current.map((x) => x.id === id ? { ...x, ...patch } : x) });
       },
       setSettings: (s) => set({ settings: sanitizeSettings({ ...get().settings, ...s }) }),
