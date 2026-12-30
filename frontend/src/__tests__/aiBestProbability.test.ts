@@ -70,4 +70,15 @@ describe("AI-BEST empirical option target probability", () => {
     expect(result.wins).toBe(15);
     expect(result.probabilityPct).toBe(50);
   });
+
+  test("does not mix gross, net or different target amounts in one probability sample", () => {
+    const rows = [
+      ...Array.from({ length: 30 }, (_, i) => entry("PE", "rapidContinuation", i, "target")),
+      ...Array.from({ length: 30 }, (_, i) => ({ ...entry("PE", "other", i + 100, "stop"), targetMode: "gross" as const })),
+    ];
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
+    expect(result.samples).toBe(30);
+    expect(result.wins).toBe(30);
+    expect(result.probabilityPct).toBe(97);
+  });
 });
