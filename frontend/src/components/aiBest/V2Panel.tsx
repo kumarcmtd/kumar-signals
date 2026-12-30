@@ -69,11 +69,11 @@ export function V2Panel({ sym, v1, v, stale = null }: { sym: BestSym; v1: BestVi
       {c && (
         <div className={`grid grid-cols-1 gap-1 rounded-2xl bg-white p-2 ring-2 ${old ? "ring-amber-300" : "ring-violet-200"}`}>
           <p className="text-[12px] font-black text-slate-900">
-            UNDERLYING SIGNAL: <span className={c.opp.side === "CE" ? "text-emerald-700" : "text-rose-700"}>{`${dir} ${stage}`}</span>
+            REFERENCE DIRECTION (not a futures call): <span className={c.opp.side === "CE" ? "text-emerald-700" : "text-rose-700"}>{`${dir} ${stage}`}</span>
             {stale && <span className="text-amber-700">{` — as of ${clock(stale.lastEnd)} IST, STALE`}</span>}
           </p>
           <p className="text-[12px] font-black text-slate-900">
-            OPTION EXECUTION: <span className={!old && c.exec.executable ? "text-emerald-700" : "text-fuchsia-700"}>{old ? "BLOCKED — stale data" : c.exec.executable ? "PAPER SIGNAL READY" : "BLOCKED"}</span>
+            OPTION CALL STATUS: <span className={!old && c.exec.executable ? "text-emerald-700" : "text-fuchsia-700"}>{old ? "BLOCKED — stale data" : c.exec.executable ? "PAPER OPTION SETUP READY" : "NO OPTION CALL — BLOCKED"}</span>
           </p>
           {(old || !c.exec.executable) && <p className="text-[11.5px] font-bold text-slate-700">REASON: {stale ? (stale.ageMin === null ? "stale data — no 1-minute candles" : `stale data — the newest 1-minute candle closed ${stale.ageMin} min ago`) : (c.exec.blockedBy[0] ?? "—")}</p>}
         </div>
