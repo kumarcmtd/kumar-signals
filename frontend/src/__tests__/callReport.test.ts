@@ -25,7 +25,7 @@ import {
   summarize,
   type CallRow,
 } from "../utils/callReport/report";
-import { CallReportView, type ReportSources } from "../components/callReport/CallReportView";
+import { bestCallRows, CallReportView, type ReportSources } from "../components/callReport/CallReportView";
 
 import { best, card, closedLog, HAPPY, ist, log, MIN, mixedInput, T0, T2020 } from "./callReportFixtures";
 
@@ -381,3 +381,17 @@ describe("the report screen", () => {
   });
 });
 
+
+
+describe("best calls: only verified positive recorded option P&L, strongest net first", () => {
+  test("excludes futures-only target hits, stops, unverified and zero/negative net; ranks positive net descending", () => {
+    const premiumTarget = logRow("BEST-CRUDEOIL-15", closedLog({ status: "target3_hit", targetsHit: [true, true, true], exitPrice: 130 }), false)!;
+    const biggerProfit = logRow(T2020, closedLog({ status: "closed_eod", exitPrice: 150 }), false)!;
+    const stop = logRow(T2020, closedLog({ status: "sl_hit", exitPrice: 70 }), false)!;
+    const noExit = logRow(T2020, closedLog({ status: "closed_eod" }), false)!;
+    const futuresOnly = cardRow(card({ closed: true, result: "target", exit: 5640, pnlPts: 40, bestPts: 40, closedAt: new Date(T0 + 20 * MIN).toISOString() }), false);
+    const winners = bestCallRows([premiumTarget, stop, noExit, futuresOnly, biggerProfit]);
+    expect(winners.map((r) => r.uid)).toEqual([biggerProfit.uid, premiumTarget.uid]);
+    expect(winners.every((r) => r.money !== null && r.money.netRs > 0)).toBe(true);
+  });
+});

@@ -52,8 +52,13 @@ describe("AI CALL PERFORMANCE REPORT page", () => {
     expect(html).toContain("8 calls in 5 logs");
     expect(html).toContain("Trade Card / Ai-Trust log (server):</span> 2 calls");
     expect(html).toContain("2 signals — AI-BEST keeps its list on the device");
-    // The same six calls the report module builds from these sources (callReport.test.ts).
-    expect(html).toContain("Calls (6)");
+    // The default view shows the concise best-call section and keeps the full report collapsed.
+    expect(html).toContain("Best recorded calls");
+    expect(html).toContain("Show full report");
+    expect(html).toContain("data-testid=\"toggle-report-details\"");
+    expect(html).toContain("aria-expanded=\"false\"");
+    expect(html).not.toContain("Where the calls come from");
+    expect(html).not.toContain("Performance summary");
     expect(html).not.toMatch(/NaN|undefined|Infinity/);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -66,8 +71,9 @@ describe("AI CALL PERFORMANCE REPORT page", () => {
     const html = render(() => {});
     expect(html).toContain("Permanent server ledger:</span> loading…");
     expect(html).toContain("Trade Card / Ai-Trust log (server):</span> loading…");
-    // From the phone alone: L2 (still running here), L3 (its duplicate dropped), N1 and the AI-BEST target.
-    expect(html).toContain("Calls (4)");
+    // From the phone alone, no verified positive option-premium calls are fabricated while server data is loading.
+    expect(html).toContain("No verified profitable calls");
+    expect(html).not.toContain("Where the calls come from");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
