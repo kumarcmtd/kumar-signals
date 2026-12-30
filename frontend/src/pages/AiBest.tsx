@@ -78,7 +78,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
           <p className="text-[11px] font-semibold text-amber-900">Nothing below is live: no opportunity is current, every trade plan is hidden and nothing can be recorded until fresh candles arrive.</p>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-indigo-100 bg-white px-3 py-2 shadow-sm">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <div className="min-w-0">
           <p className="text-[11px] font-black text-slate-800">SIMPLE VIEW</p>
           <p className="text-[10px] leading-snug text-slate-500">Top confirmed setups first. Scores, charts, checks and audit details are hidden until expanded.</p>
@@ -87,7 +87,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
           type="button"
           onClick={() => setShowDetails((x) => !x)}
           aria-expanded={showDetails}
-          className="shrink-0 rounded-xl bg-indigo-600 px-3 py-2 text-[10.5px] font-black text-white shadow-sm"
+          className="shrink-0 rounded-xl bg-blue-700 px-3 py-2 text-[10.5px] font-black text-white shadow-sm"
         >
           {showDetails ? "Minimise" : "Expand details"}
         </button>
@@ -126,7 +126,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
             </li>
           ))}
         </ul>
-        <ul className="space-y-0.5 rounded-2xl bg-gradient-to-br from-rose-50 to-amber-50 p-2">
+        <ul className="space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-2">
           {v.data.map((r) => (
             <li key={r.label} className="text-[11px] font-semibold text-slate-700">
               {checkIcon(r.ok)} {r.label}: {r.detail}
