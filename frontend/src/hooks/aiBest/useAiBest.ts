@@ -143,7 +143,8 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   const cleanRows = view.data.find((r) => r.label === "Upstox candle rows")?.ok === true;
   const trackable = !!record && view.session.open && freshM1 && freshChain && cleanRows &&
     trackSetup?.stage === "TRIGGERED" && !!trackOption && !!trackPlan &&
-    trackPlan.target > trackPlan.buy && trackPlan.stop < trackPlan.buy;
+    trackPlan.target > trackPlan.buy && trackPlan.stop < trackPlan.buy &&
+    trackOption.bid !== null && trackOption.bid !== undefined && trackOption.bid > trackPlan.stop;
 
   const paperRecord = useMemo<OptionPaperRecord | null>(() => {
     if (!trackable || !trackSetup || !trackOption || !trackPlan || trackSetup.triggerAt === null) return null;
