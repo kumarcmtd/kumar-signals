@@ -71,7 +71,7 @@ export function useBestBars(sym: BestSym) {
       // The newest response re-sends the last two minutes, so its original exchange time applies to the merged list.
       return { ...prev, candles: [...keep, ...(r.candles ?? [])].slice(-KEEP), asOf: r.asOf ?? null, feed: r.feed ?? null };
     },
-    refetchInterval: 15_000,
+    refetchInterval: 20_000,
     staleTime: 10_000,
   });
 }
