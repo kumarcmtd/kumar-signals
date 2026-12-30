@@ -6,7 +6,7 @@
 // Both engines use only candles that had FINISHED when they were fetched (a forming candle is never counted).
 
 import { useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AiBestFeedStatus } from "../../api/client";
 import { useCandles, useHistory30m, useNewsFeed, useOptionsAnalytics } from "../../api/hooks";
 import { useAiBest as useBestStore } from "../../store/aiBestStore";
