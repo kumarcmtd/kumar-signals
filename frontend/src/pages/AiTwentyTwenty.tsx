@@ -5,6 +5,7 @@ import { liveLtpFor, effectiveStopFor } from "../hooks/useTradeLog";
 import { useImmediateSuite } from "../hooks/useImmediateSuite";
 import { useTwentyEngine, TWENTY_PREFIX, TWENTY_LIVE_TF } from "../hooks/engines/useTwentyEngine";
 import { LOT_SIZE, PROFIT_PER_LOT, type AiTwentyCandidate } from "../utils/aiTwentyTwentyEngine";
+import { calculateAiTwentyTargetProbabilities, type AiTwentyTargetProbabilities } from "../utils/aiTwentyProbability";
 import { summarizeTradeLogsByDay } from "../utils/tradeLogStats";
 import { evaluateEntryTiming } from "../utils/entryTiming";
 import { EntryTimingBadge } from "../components/EntryTimingBadge";
@@ -137,6 +138,39 @@ function LightStatTile({ label, value, color }: { label: string; value: string; 
   );
 }
 
+function TargetProbabilityPanel({ stats }: { stats: AiTwentyTargetProbabilities }) {
+  const marketName = stats.symbol === "CRUDEOIL" ? "Crude Oil" : "Natural Gas";
+  return (
+    <section className="rounded-2xl border border-sky-100 bg-white p-3 shadow-sm space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-black uppercase tracking-wide text-sky-700">Historical target-hit probability</p>
+          <p className="text-[10px] text-slate-500 mt-0.5">{marketName} {stats.side} · ₹2,000 gross T1 objective · {stats.lotSize} units / lot</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[9px] font-black text-amber-800">{stats.earlySample ? "EARLY SAMPLE" : "HISTORY ≥ 30"}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {stats.rates.map((rate) => (
+          <div key={rate.target} className="rounded-xl bg-slate-50 border border-slate-100 p-2 text-center">
+            <p className="text-[9px] font-black text-slate-500">{rate.target} · ₹{rate.grossRsPerLot.toLocaleString("en-IN")}</p>
+            <p className="text-xl font-black text-slate-800 tabular-nums mt-0.5">{rate.percentage === null ? "—" : rate.percentage + "%"}</p>
+            <p className="text-[9px] text-slate-500">{rate.hits}/{stats.resolvedSignals} reached</p>
+            {rate.confidenceLow !== null && rate.confidenceHigh !== null && (
+              <p className="text-[8px] text-slate-400 mt-0.5">95% range {rate.confidenceLow.toFixed(0)}–{rate.confidenceHigh.toFixed(0)}%</p>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="text-[9px] leading-relaxed text-slate-500">
+        {stats.resolvedSignals === 0
+          ? "No resolved same-side calls using this exact ₹2,000 target plan yet. Percentages are withheld until outcomes exist."
+          : stats.earlySample
+            ? "Based on " + stats.resolvedSignals + " verified, resolved same-side calls using the same ₹2,000 target geometry. Early sample only: observed hit frequencies, not calibrated or guaranteed probabilities."
+            : "Based on " + stats.resolvedSignals + " verified, resolved same-side calls using the same ₹2,000 target geometry. Percentages are historical frequencies; the 95% ranges show sampling uncertainty, not a guarantee."}
+      </p>
+    </section>
+  );
+}
 function CategoryBar({ label, score }: { label: string; score: number }) {
   return (
     <div className="flex items-center gap-2">
@@ -164,6 +198,7 @@ function twentyChartPlan(t: TradeLogEntry, options: OptionsAnalytics | undefined
 function TwentyCandidateCard({
   candidate,
   tradeLogs,
+  verifiedHistory,
   options,
   candles,
   expiry,
@@ -180,6 +215,7 @@ function TwentyCandidateCard({
    *  shown only because a call is still running, so it can be managed. */
   scanState?: "qualifying" | "not_qualifying" | "other_side";
   tradeLogs: Record<string, TradeLogEntry[]>;
+  verifiedHistory: TradeLogEntry[];
   options: OptionsAnalytics | undefined;
   candles: Candle[];
   expiry: string | undefined;
@@ -209,6 +245,11 @@ function TwentyCandidateCard({
   const categories = candidate.analysis.categories;
   const lotSize = LOT_SIZE[symbolKey];
   const direction: "bullish" | "bearish" = bullish ? "bullish" : "bearish";
+  const probabilitySide = openTrade?.optSide ?? candidate.analysis.optSide;
+  const targetProbabilities = useMemo(
+    () => probabilitySide ? calculateAiTwentyTargetProbabilities(verifiedHistory, symbolKey, probabilitySide) : null,
+    [verifiedHistory, symbolKey, probabilitySide]
+  );
   // Per-day theta for the exact leg being held, pulled from the option chain
   // this page already loads. No additional request.
   const thetaForOpenTrade = useMemo(() => {
@@ -368,6 +409,12 @@ function TwentyCandidateCard({
       <div className="px-4 pt-4">
         <NewsImpactCard symbol={symbolKey} />
       </div>
+
+      {targetProbabilities && (
+        <div className="px-4 pt-3">
+          <TargetProbabilityPanel stats={targetProbabilities} />
+        </div>
+      )}
 
       <div className="p-4 space-y-3">
         <div className="grid grid-cols-3 gap-2">
@@ -870,6 +917,7 @@ export function AiTwentyTwenty() {
               candidate={c}
               scanState={scanState}
               tradeLogs={tradeLogs}
+              verifiedHistory={verifiedTradeLogs[keyPrefix + "-" + c.symbol + "-" + LIVE_TF] ?? []}
               options={board[c.symbol as TradableSymbol].options}
               candles={candlesFor(c.symbol as TradableSymbol)}
               expiry={expiryBySymbol[c.symbol as TradableSymbol]}
