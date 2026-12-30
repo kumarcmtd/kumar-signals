@@ -14,7 +14,6 @@ import { bestEngine, type BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
 import { excludedSpans, resolveSignal, signalOf, type BestSignal } from "../../utils/aiBest/history";
 import type { BestSym } from "../../utils/aiBest/kit";
-import type { Decision6 } from "../../utils/timeframeEngine";
 import { TICK_SIZE } from "../../utils/strategy/costs";
 import type { Bar } from "../../utils/strategy/series";
 import { FEATURES } from "../../config/features";
@@ -191,7 +190,7 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
         const leg = row ? (entry.side === "CE" ? row.call : row.put) : null;
         const bid = typeof leg?.bid === "number" && Number.isFinite(leg.bid) && leg.bid > 0 ? leg.bid : null;
         if (bid !== null) {
-          const next = {
+          const next: Partial<OptionPaperRecord> = {
             lastBid: bid,
             lastBidAt: chainAt,
             highBid: Math.max(entry.highBid, bid),
