@@ -21,6 +21,7 @@ function entry(side: "CE" | "PE", setupId: string, i: number, status: OptionPape
     lots: 1,
     targetRs: 2000,
     targetMode: "net",
+    costKey: "default-costs",
     openedAt: 1,
     lastBid: status === "target" ? 120 : 90,
     lastBidAt: 2,
@@ -34,7 +35,7 @@ function entry(side: "CE" | "PE", setupId: string, i: number, status: OptionPape
 describe("AI-BEST empirical option target probability", () => {
   test("withholds a percentage until at least 30 completed outcomes exist", () => {
     const rows = Array.from({ length: 12 }, (_, i) => entry("PE", "rapidContinuation", i, i < 8 ? "target" : "stop"));
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", 1, { targetRs: 2000, mode: "net", lots: 1, costKey: "default-costs" });
     expect(result.probabilityPct).toBeNull();
     expect(result.samples).toBe(12);
     expect(result.needed).toBe(18);
@@ -47,7 +48,7 @@ describe("AI-BEST empirical option target probability", () => {
       entry("PE", "rapidContinuation", 99, "running"),
       entry("PE", "breakdown", 100, "target"),
     ];
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", 1, { targetRs: 2000, mode: "net", lots: 1, costKey: "default-costs" });
     expect(result.scope).toBe("setup");
     expect(result.samples).toBe(40);
     expect(result.unknownSamples).toBe(0);
@@ -63,7 +64,7 @@ describe("AI-BEST empirical option target probability", () => {
       entry("PE", "unknown", 31, "unknown"),
       ...Array.from({ length: 40 }, (_, i) => entry("CE", "rapidContinuation", i, i < 35 ? "target" : "stop")),
     ];
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", 1, { targetRs: 2000, mode: "net", lots: 1, costKey: "default-costs" });
     expect(result.scope).toBe("side");
     expect(result.samples).toBe(30);
     expect(result.unknownSamples).toBe(1);
@@ -76,7 +77,7 @@ describe("AI-BEST empirical option target probability", () => {
       ...Array.from({ length: 30 }, (_, i) => entry("PE", "rapidContinuation", i, "target")),
       ...Array.from({ length: 30 }, (_, i) => ({ ...entry("PE", "other", i + 100, "stop"), targetMode: "gross" as const })),
     ];
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", 1, { targetRs: 2000, mode: "net", lots: 1, costKey: "default-costs" });
     expect(result.samples).toBe(30);
     expect(result.wins).toBe(30);
     expect(result.probabilityPct).toBe(97);
