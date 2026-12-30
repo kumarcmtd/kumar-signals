@@ -1,9 +1,6 @@
-// AI-BEST Opportunity Radar (layer A on top, layer B on tap): every opportunity with its lasting ID, stage and
-// lifecycle (EARLY / DEVELOPING / CONFIRMED / EXTENDED / INVALIDATED / COMPLETED), its reasons and a strength
-// ranking. Warnings from the previous session (detected at or before today's 09:00 open) have a list of their own:
-// never new, never the headline. Nothing is hidden: long sections open with "show all". Detection only -- no orders,
-// no recorded signals, no BUY / SELL; the trader looks at the chart and decides. The paper log line at the bottom
-// only exports the real option quotes this device noted for each opportunity (utils/aiBestRadar/paper.ts).
+// AI-BEST Radar: simple view shows only the top current CONFIRMED setup on each side. Full Analysis reveals all
+// other lifecycle stages, evidence, prior-session warnings and the local paper observation log. Detection only:
+// no orders, no BUY / SELL, and evidence strength is not a probability of winning.
 
 import { useEffect, useState } from "react";
 import type { RadarLifecycle } from "../../hooks/aiBest/useRadarLifecycle";
@@ -203,6 +200,7 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
   // Only the strongest current CONFIRMED, non-low-evidence setup from each side enters the simple top cards.
   const best = topConfirmedBySide(live);
   const n = (s: string) => live.filter((t) => t.life === s).length;
+  const confirmedCount = live.filter((t) => t.life === "CONFIRMED").length;
   const critical = v.rel.filter((r) => r.critical && r.ok !== true);
   const facts = AI_BEST_RADAR_FACTS.markets[v.sym];
   const c = v.catalyst;
@@ -213,7 +211,7 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
         <div className="flex flex-wrap items-center gap-1.5">
           <h2 className="text-[16px] font-black text-indigo-900">📡 TOP CONFIRMED SETUPS</h2>
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">PAPER · NOT VALIDATED</span>
-          <span className="ml-auto text-[10.5px] font-bold text-slate-500">{v.status === "LIVE" ? `${n("CONFIRMED")} confirmed · ${n("DEVELOPING")} developing · ${n("EARLY")} early` : v.status}</span>
+          <span className="ml-auto text-[10.5px] font-bold text-slate-500">{v.status === "LIVE" ? (showDetails ? `${n("CONFIRMED")} confirmed · ${n("DEVELOPING")} developing · ${n("EARLY")} early` : `${confirmedCount} confirmed`) : v.status}</span>
         </div>
         {v.status !== "LIVE" && <p className="mt-2 rounded-2xl bg-white px-3 py-2 text-[12px] font-bold text-slate-600">{v.status === "MCX CLOSED" ? "MCX closed — the radar scans live 1-, 3-, 5- and 15-minute candles only." : v.status === "DATA INCOMPLETE" ? (v.rel.find((r) => r.label === EXCLUDED_ROWS_LABEL)?.detail ?? "DATA INCOMPLETE") : "DATA UNAVAILABLE — no fresh MCX candles, so nothing is scanned."}</p>}
         {pending && (
@@ -234,7 +232,7 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
             AI-BEST is detection-only and not validated for profitable entries. Futures prices are reference levels; option premiums are estimates. No order is placed.
           </p>
         )}
-        {idless.size > 0 && (
+        {showDetails && idless.size > 0 && (
           <p className="mt-2 text-[10.5px] font-semibold text-slate-500">
             ⏱️ {idless.size} new in the newest minute, shown without an ID: the tracking checks {idless.size === 1 ? "it" : "them"} again once the 5-minute candle has finished (about half a minute after each 5-minute mark), then gives an ID or drops {idless.size === 1 ? "it" : "them"}.
           </p>
