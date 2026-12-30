@@ -93,11 +93,11 @@ function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
   let detail = "No current fast setup has been identified.";
   let tone = "bg-slate-100 text-slate-700";
   if (active) {
-    badge = call.side === "CE" ? "BUY CE · OPTION" : "BUY PE · OPTION";
-    detail = "ALL EXECUTION CHECKS PASSED · PAPER / MODELLED";
+    badge = call.side === "CE" ? "CE OPTION CANDIDATE" : "PE OPTION CANDIDATE";
+    detail = `All strict checks passed · ${call.setup} · paper analysis for your decision`;
     tone = call.side === "CE" ? "bg-emerald-100 text-emerald-900" : "bg-rose-100 text-rose-900";
   } else if (call.kind === "blocked") {
-    badge = `${call.side} DETECTED · BLOCKED`;
+    badge = `${call.side} CANDIDATE · CHECKS FAILED`;
     detail = `${call.setup}: ${call.reason}`;
     tone = "bg-amber-100 text-amber-950";
   } else if (call.kind === "watch") {
