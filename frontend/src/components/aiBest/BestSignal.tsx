@@ -122,9 +122,10 @@ export function BestSignal({ v, stale = null, expanded = false, targetProbabilit
 
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Row tint="border-blue-200 bg-gradient-to-br from-sky-100 to-blue-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry · live ask"} v={`₹${px(p.buy)}`} />
-              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `Reference only: ${px(p.futStop)}` : undefined} />
-              <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Target 1" v={`₹${px(p.t1)}`} sub={expanded ? `Reference only: ${px(p.futT1)}` : undefined} />
-              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target (bid)" v={`₹${px(p.target)}`} sub={expanded ? `Reference only: ${px(p.futTarget)}` : undefined} />
+              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `Underlying invalidation: ${px(p.futStop)}` : undefined} />
+              <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Halfway mark" v={`₹${px(p.t1)}`} sub={expanded ? `Underlying reference: ${px(p.futT1)}` : undefined} />
+              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Main T1 · ₹2,000 net target" v={`₹${px(p.target)}`} sub={expanded ? `Underlying reference: ${px(p.futTarget)}` : undefined} />
+              <Row tint="border-cyan-200 bg-cyan-50" k="Live premium · LTP / BID" v={`₹${px(opt.ltp)} / ₹${px(opt.bid)}`} sub="The tracked exit uses the live bid; entry uses the ask plus slippage." />
             </div>
             <div className="mt-2">
               <PriceScale stop={p.stop} entry={p.buy} t1={p.t1} target={p.target} />
