@@ -50,7 +50,7 @@ function PriceScale({ stop, entry, t1, target }: { stop: number; entry: number; 
 }
 
 /** stale = MCX open but the newest 1-minute candle is old: an old setup is labelled STALE and its plan is hidden. */
-export function BestSignal({ v, stale = null, expanded = false }: { v: BestView; stale?: Freshness | null; expanded?: boolean }) {
+export function BestSignal({ v, stale = null, expanded = false, targetProbability = null }: { v: BestView; stale?: Freshness | null; expanded?: boolean; targetProbability?: TargetProbability | null }) {
   const look = VERDICT_LOOK[v.verdict];
   const d = v.decision;
   const opt = v.option?.chosen ?? null;
