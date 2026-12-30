@@ -6,7 +6,6 @@ import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
 import { staleText, type Freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
 import { checkIcon, clock, px, rs, shownHeadline, VERDICT_LOOK } from "./look";
-import type { TargetProbability } from "../../utils/aiBest/probability";
 
 function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: string }) {
   return (
@@ -50,7 +49,7 @@ function PriceScale({ stop, entry, t1, target }: { stop: number; entry: number; 
 }
 
 /** stale = MCX open but the newest 1-minute candle is old: an old setup is labelled STALE and its plan is hidden. */
-export function BestSignal({ v, stale = null, expanded = false, targetProbability = null }: { v: BestView; stale?: Freshness | null; expanded?: boolean; targetProbability?: TargetProbability | null }) {
+export function BestSignal({ v, stale = null, expanded = false }: { v: BestView; stale?: Freshness | null; expanded?: boolean }) {
   const look = VERDICT_LOOK[v.verdict];
   const d = v.decision;
   const opt = v.option?.chosen ?? null;
@@ -124,28 +123,12 @@ export function BestSignal({ v, stale = null, expanded = false, targetProbabilit
               <Row tint="border-blue-200 bg-gradient-to-br from-sky-100 to-blue-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry · live ask"} v={`₹${px(p.buy)}`} />
               <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `Underlying invalidation: ${px(p.futStop)}` : undefined} />
               <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Halfway mark" v={`₹${px(p.t1)}`} sub={expanded ? `Underlying reference: ${px(p.futT1)}` : undefined} />
-              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Main T1 · ₹2,000 net target" v={`₹${px(p.target)}`} sub={expanded ? `Underlying reference: ${px(p.futTarget)}` : undefined} />
+              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target (bid) · Main T1 ₹2,000 net" v={`₹${px(p.target)}`} sub={expanded ? `Underlying reference: ${px(p.futTarget)}` : undefined} />
               <Row tint="border-cyan-200 bg-cyan-50" k="Live premium · LTP / BID" v={`₹${px(opt.ltp)} / ₹${px(opt.bid)}`} sub="The tracked exit uses the live bid; entry uses the ask plus slippage." />
             </div>
             <div className="mt-2">
               <PriceScale stop={p.stop} entry={p.buy} t1={p.t1} target={p.target} />
             </div>
-            {targetProbability && (
-              <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                {targetProbability.probabilityPct !== null ? (
-                  <>
-                    <p className="text-[12px] font-black text-indigo-900">Observed chance of main T1 before stop: {targetProbability.probabilityPct}%</p>
-                    <p className="text-[10px] font-semibold text-slate-500">{targetProbability.wins}/{targetProbability.samples} completed {targetProbability.label} calls · 95% range {targetProbability.lower95Pct}–{targetProbability.upper95Pct}%.</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-[11px] font-black text-slate-700">T1 probability is not calibrated yet</p>
-                    <p className="text-[10px] font-semibold text-slate-500">{targetProbability.samples}/30 completed live-bid outcomes. No percentage is displayed until the minimum sample is reached.</p>
-                  </>
-                )}
-              </div>
-            )}
-
             {expanded && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <Row tint="border-emerald-200 bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`Gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
