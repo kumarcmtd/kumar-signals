@@ -29,6 +29,8 @@ import type { OptionsAnalytics } from "../../types";
 import { useBestBars } from "./useBestBars";
 import { estimateTargetProbability, type OptionPaperRecord, type TargetProbability } from "../../utils/aiBest/probability";
 
+const istDateKey = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+
 export interface BestMarket {
   view: BestView;
   /** The V2 engines (null when FEATURES.AI_BEST_V2 is off). */
@@ -165,6 +167,8 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
       t3: Number((trackPlan.buy + move * 2.25).toFixed(2)),
       qty: trackPlan.qty,
       lots: trackPlan.lots,
+      targetRs: settings.targetRs,
+      targetMode: settings.mode,
       openedAt: now,
       lastBid: nowBid,
       lastBidAt: nowBid !== null ? chainAt : null,
@@ -184,8 +188,20 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   // ends with a recent quote and T1 was not reached, mark a timed-out miss.
   useEffect(() => {
     for (const entry of optionPapers) {
-      if (entry.status !== "running" || entry.id.split("|")[0] !== sym) continue;
-      if (view.session.open && chainData && !chainData.error && chainAt !== null && now - chainAt <= 30_000) {
+      if (entry.status !== "running" || !entry.id.startsWith(`${sym}|`)) continue;
+      const sameSessionDay = istDateKey(now) === istDateKey(entry.openedAt);
+      if (!sameSessionDay || !view.session.open) {
+        // An intraday option candidate cannot silently carry into tomorrow.
+        // A recent final bid makes this a time-expired miss; an old quote is unknown.
+        const recent = entry.lastBid !== null && entry.lastBidAt !== null && now - entry.lastBidAt <= 5 * 60_000;
+        updateOptionPaper(entry.id, {
+          status: recent ? "time" : "unknown",
+          exitBid: recent ? entry.lastBid : null,
+          closedAt: now,
+        });
+        continue;
+      }
+      if (chainData && !chainData.error && chainAt !== null && now - chainAt <= 30_000) {
         const row = chainData.rows.find((r) => r.strike === entry.strike);
         const leg = row ? (entry.side === "CE" ? row.call : row.put) : null;
         const bid = typeof leg?.bid === "number" && Number.isFinite(leg.bid) && leg.bid > 0 ? leg.bid : null;
@@ -205,23 +221,14 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
             updateOptionPaper(entry.id, next);
           }
         }
-      } else if (!view.session.open && now > entry.openedAt) {
-        // Only use a final bid seen close to the bell. If the page was away
-        // for too long, record UNKNOWN rather than fabricate an exit price.
-        const recent = entry.lastBid !== null && entry.lastBidAt !== null && now - entry.lastBidAt <= 5 * 60_000;
-        updateOptionPaper(entry.id, {
-          status: recent ? "time" : "unknown",
-          exitBid: recent ? entry.lastBid : null,
-          closedAt: now,
-        });
       }
     }
   }, [optionPapers, chainData, chainAt, now, view.session.open, sym, updateOptionPaper]);
 
   const marketOptionPapers = useMemo(() => optionPapers.filter((e) => e.id.startsWith(`${sym}|`)), [optionPapers, sym]);
   const targetProbability = useMemo(
-    () => trackSetup ? estimateTargetProbability(marketOptionPapers, trackSetup.side, trackSetup.id) : null,
-    [marketOptionPapers, trackSetup],
+    () => trackSetup ? estimateTargetProbability(marketOptionPapers, trackSetup.side, trackSetup.id, { targetRs: settings.targetRs, mode: settings.mode, lots: settings.lots }) : null,
+    [marketOptionPapers, trackSetup, settings.targetRs, settings.mode, settings.lots],
   );
   // Minutes the server excluded (malformed Upstox rows): an open paper signal that passes one becomes "unknown".
   const excluded = useMemo(() => excludedSpans(bars.data?.candles), [bars.data]);
