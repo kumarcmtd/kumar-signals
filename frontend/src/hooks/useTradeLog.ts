@@ -45,7 +45,8 @@ export function useTradeLog(
   analyses: AnalysisLike[],
   projections: (ProjLike | null)[],
   options: OptionsAnalytics | undefined,
-  keyPrefix: string = symbol
+  keyPrefix: string = symbol,
+  exitQuote: "ltp" | "bid" = "ltp"
 ) {
   const tradeLogs = useAppStore((s) => s.tradeLogs);
   const setTradeLog = useAppStore((s) => s.setTradeLog);
