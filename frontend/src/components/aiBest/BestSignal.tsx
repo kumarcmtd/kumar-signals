@@ -28,7 +28,6 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
   const opt = v.option?.chosen ?? null;
   const p = d?.plan ?? null;
   const facts = AI_BEST_FACTS.markets[v.sym];
-  const entryMax = p ? p.buy + 0.25 * (p.target - p.buy) : null;
   return (
     <section className={`overflow-hidden rounded-3xl bg-white shadow-lg ring-2 ${look.ring}`}>
       <div className={`h-2 bg-gradient-to-r ${BAR[v.verdict]}`} />
