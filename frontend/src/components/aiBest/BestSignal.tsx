@@ -6,6 +6,7 @@ import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
 import { staleText, type Freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
 import { checkIcon, clock, px, rs, shownHeadline, VERDICT_LOOK } from "./look";
+import type { TargetProbability } from "../../utils/aiBest/probability";
 
 function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: string }) {
   return (
