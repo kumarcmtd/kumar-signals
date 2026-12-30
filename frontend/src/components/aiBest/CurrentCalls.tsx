@@ -208,7 +208,7 @@ export function CurrentCalls({ crude, gas, now }: { crude: BestMarket; gas: Best
         <MarketCallCard sym="NATURALGAS" call={gasCall} />
       </div>
       <p className="px-3 pb-3 text-[9.5px] font-semibold leading-snug text-slate-500">
-        These are paper / modelled option plans, not broker orders. Futures prices are reference inputs only; the traded instrument is the MCX CE / PE option. A blocked or watch setup is never counted as a live call.
+        Paper option tracking uses the selected contract's live bid for exits. Probability is the observed T1-before-stop rate of completed AI-BEST paper calls, not a technical score or guarantee. Futures are reference inputs only; no broker order is placed.
       </p>
     </section>
   );
