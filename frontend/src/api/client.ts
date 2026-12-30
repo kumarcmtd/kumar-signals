@@ -15,6 +15,7 @@ import type { PullbackResult } from "../utils/pullbackReversalEngine";
 
 export interface AiBestFeedStatus {
   source: "UPSTOX" | "SHARED_CACHE" | "STALE_FALLBACK" | "UNAVAILABLE";
+  contract: string | null;
   dataAt: number | null;
   checkedAt: number;
   lastAttemptAt: number | null;
