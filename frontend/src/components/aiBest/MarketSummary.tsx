@@ -140,30 +140,33 @@ function MarketCard({ v }: { v: BestView }) {
   const closed = !v.session.open;
   const lastHeadline = news.latest;
   return (
-    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">{isGas ? "Natural Gas · MCX" : "Crude Oil · MCX"}</p>
-          <p className="mt-0.5 text-[17px] font-black tracking-tight text-slate-900">{MARKET_NAME[v.sym]}</p>
+    <section className={`min-w-0 overflow-hidden rounded-[26px] border-2 border-l-[7px] bg-white p-3 shadow-lg ${isGas ? "border-orange-200 border-l-orange-500" : "border-sky-200 border-l-blue-600"}`}>
+      <div className={`-mx-3 -mt-3 mb-3 rounded-t-[23px] p-3.5 text-white shadow-sm ${isGas ? "bg-gradient-to-r from-orange-500 via-amber-500 to-rose-500" : "bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700"}`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white/80">{isGas ? "🔥 NATURAL GAS · MCX" : "🛢️ CRUDE OIL · MCX"}</p>
+            <p className="mt-0.5 text-[20px] font-black tracking-tight">{MARKET_NAME[v.sym]}</p>
+            <p className="text-[10px] font-semibold text-white/80">Technical · catalyst · fast setup</p>
+          </div>
+          <span className={`shrink-0 rounded-full px-2.5 py-1.5 text-[10px] font-black shadow-sm ${warning ? "bg-amber-100 text-amber-950" : overallDir === 1 ? "bg-emerald-100 text-emerald-900" : overallDir === -1 ? "bg-rose-100 text-rose-900" : "bg-white/90 text-slate-800"}`}>
+            {warning ? "⚠ DATA CHECK" : overall}
+          </span>
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold ring-1 ${warning ? "bg-slate-100 text-slate-600 ring-slate-200" : directionTone(overallDir)}`}>
-          {warning ? "DATA CHECK" : overall}
-        </span>
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-2">
-        <div className="rounded-xl bg-slate-50 px-2.5 py-2">
+        <div className="rounded-2xl border border-sky-100 bg-gradient-to-r from-sky-50 via-white to-blue-50 px-3 py-2.5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Technical trend · 15m to 4h</p>
+            <p className="text-[10px] font-black uppercase tracking-wide text-sky-800">📊 Technical trend · 15m to 4h</p>
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${directionTone(trend.dir)}`}>{directionLabel(trend.dir)}</span>
           </div>
           <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-700">{trend.text}</p>
           <p className="mt-1 text-[11px] font-semibold text-slate-600">{vwap.text}</p>
         </div>
 
-        <div className="rounded-xl bg-slate-50 px-2.5 py-2">
+        <div className="rounded-2xl border border-fuchsia-100 bg-gradient-to-r from-violet-50 via-white to-fuchsia-50 px-3 py-2.5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isGas ? "Weather + news" : "News driver · 6h"}</p>
+            <p className="text-[10px] font-black uppercase tracking-wide text-fuchsia-800">{isGas ? "🌦️ Weather + news" : "📰 News driver · 6h"}</p>
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${directionTone(catalystDir)}`}>{directionLabel(catalystDir)}</span>
           </div>
           <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-700">{catalystText}</p>
@@ -172,14 +175,14 @@ function MarketCard({ v }: { v: BestView }) {
         </div>
       </div>
 
-      <div className="mt-2 rounded-xl border border-slate-200 px-2.5 py-2">
-        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Short-term setup · 1m / 3m / 5m</p>
+      <div className="mt-2 rounded-2xl border-2 border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50 to-yellow-50 px-3 py-2.5 shadow-sm">
+        <p className="text-[10px] font-black uppercase tracking-wide text-amber-800">⚡ Short-term setup · 1m / 3m / 5m</p>
         <p className="mt-1 text-[11px] font-bold leading-snug text-slate-800">{setup.text}</p>
         <p className="mt-1 text-[10px] font-medium text-slate-500">MCX reference: {v.price === null ? "—" : v.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })} · {closed ? "market closed · last available context" : "session open"}</p>
       </div>
 
-      <div className={`mt-2 rounded-xl border px-2.5 py-2 ${warning ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"}`}>
-        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Overall read</p>
+      <div className={`mt-2 rounded-2xl border-2 px-3 py-2.5 shadow-sm ${warning ? "border-amber-300 bg-gradient-to-br from-amber-50 to-yellow-50" : overallDir === 1 ? "border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-green-50" : overallDir === -1 ? "border-rose-200 bg-gradient-to-br from-rose-50 via-white to-pink-50" : "border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50"}`}>
+        <p className="text-[10px] font-black uppercase tracking-wide text-indigo-800">🚦 Overall read</p>
         <p className="mt-0.5 text-[13px] font-extrabold text-slate-900">{overall}</p>
         <p className="mt-0.5 text-[10.5px] font-medium leading-relaxed text-slate-600">{explanation}{closed && !warning ? " Market is closed; this is the last available context, not a live reading." : ""}</p>
         <p className="mt-1 text-[10px] font-semibold leading-relaxed text-emerald-800">Helping: {helping.length ? helping.join(" · ") : "no clear bullish driver"}</p>
