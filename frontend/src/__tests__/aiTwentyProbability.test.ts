@@ -57,6 +57,7 @@ describe("AI20-20 ₹2,000 target probabilities", () => {
       call({ id: "wrong-side", optSide: "PE" }),
       call({ id: "practice", practice: true }),
       call({ id: "hold", manage: "hold" }),
+      call({ id: "manual", status: "closed_manual", targetsHit: [false, false, false] }),
     ];
     const result = calculateAiTwentyTargetProbabilities(entries, "CRUDEOIL", "CE");
     expect(result.resolvedSignals).toBe(0);

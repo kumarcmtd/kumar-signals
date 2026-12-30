@@ -37,7 +37,7 @@ function isComparableResolvedCall(
   side: AiTwentySide,
   lotSize: number,
 ): boolean {
-  if (!entry.closed || entry.closedAt === null || entry.status === "data_unknown") return false;
+  if (!entry.closed || entry.closedAt === null || entry.status === "data_unknown" || entry.status === "closed_manual") return false;
   if (entry.status === "running" || entry.optSide !== side || entry.practice || entry.manage) return false;
   if (!Number.isFinite(entry.entry) || entry.entry <= 0 || !Number.isFinite(entry.stop) || entry.stop <= 0 || entry.stop >= entry.entry) return false;
   if (!Array.isArray(entry.targets) || entry.targets.length !== 3 || !Array.isArray(entry.targetsHit) || entry.targetsHit.length !== 3) return false;
