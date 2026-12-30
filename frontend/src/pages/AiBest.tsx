@@ -99,7 +99,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
       <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <div className="min-w-0">
           <p className="text-[11px] font-black text-slate-800">SIMPLE VIEW</p>
-          <p className="text-[10px] leading-snug text-slate-500">Top confirmed setups first. Scores, charts, checks and audit details are hidden until expanded.</p>
+          <p className="text-[10px] leading-snug text-slate-500">Only qualified option calls are shown as calls. Underlying price, news and weather are reference inputs; no futures trade calls are issued.</p>
         </div>
         <button
           type="button"
@@ -133,7 +133,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
           <BestIntel v={v} />
         </BestGuard>
       </BestFold>
-      <BestFold icon="⚡" tone="orange" title="Fast scanner · 1m 3m 5m" hint={stale ? "STALE data" : `${v.setups.filter((s) => s.stage !== "EXTENDED").length} forming`} open={showDetails}>
+      <BestFold icon="⚡" tone="orange" title="Underlying reference scanner · 1m 3m 5m" hint={stale ? "STALE data" : `${v.setups.filter((s) => s.stage !== "EXTENDED").length} forming`} open={showDetails}>
         <BestScanner v={v} stale={stale} />
       </BestFold>
       <BestFold icon="🚦" tone="rose" title="Why no trade · data health" hint={v.verdict === "TRIGGERED" ? "all checks pass" : `${fails.length || v.reasons.length} reason(s)`} open={showDetails}>
@@ -216,7 +216,7 @@ export function AiBest() {
           <span className="rounded-full bg-gradient-to-r from-blue-700 to-violet-700 px-3 py-1 text-white shadow-md">AI-Best</span>
         </nav>
         <h1 className="relative mt-2 text-[23px] font-black leading-tight tracking-tight text-slate-950">AI-BEST <span className="bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text font-semibold text-transparent">Energy Desk</span></h1>
-        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">One clear view of technical structure, news and weather drivers for MCX Crude Oil and Natural Gas options.</p>
+        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">OPTIONS ONLY: AI-BEST shows Crude Oil and Natural Gas CE / PE option contracts with premium entry, stop-loss and targets. Futures are reference prices only—not traded calls.</p>
         <div className="relative mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-black">
           <span className="rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-amber-950">⚡ 1m · 3m · 5m</span>
           <span className="rounded-full border border-indigo-200 bg-indigo-100 px-2.5 py-1 text-indigo-950">🎯 Live option chain</span>
