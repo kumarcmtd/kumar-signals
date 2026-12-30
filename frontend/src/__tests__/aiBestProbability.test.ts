@@ -63,7 +63,7 @@ describe("AI-BEST empirical option target probability", () => {
       entry("PE", "unknown", 31, "unknown"),
       ...Array.from({ length: 40 }, (_, i) => entry("CE", "rapidContinuation", i, i < 35 ? "target" : "stop")),
     ];
-    const result = estimateTargetProbability(rows, "PE", "rapidContinuation");
+    const result = estimateTargetProbability(rows, "PE", "rapidContinuation", { targetRs: 2000, mode: "net", lots: 1 });
     expect(result.scope).toBe("side");
     expect(result.samples).toBe(30);
     expect(result.unknownSamples).toBe(1);
