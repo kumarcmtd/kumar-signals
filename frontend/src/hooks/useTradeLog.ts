@@ -58,9 +58,10 @@ export function useTradeLog(
       const history = tradeLogs[key] ?? [];
       const last = history[history.length - 1];
       const open = last && !last.closed ? last : undefined;
-      const liveLtpForOpen = open ? liveLtpFor(options, open.strike, open.optSide) : null;
+      const liveLtpForOpen = open ? liveLtpFor(options, open.strike, open.optSide, exitQuote) : null;
       const proj = projections[i];
-      const next = advanceTradeLog(history, { decision: a.decision, insufficient: a.insufficient, optSide: a.optSide, proj, liveLtpForOpen }, now);
+      const duplicate = !open && !!a.meta?.label && history.some((entry) => entry.meta?.label === a.meta?.label);
+      const next = advanceTradeLog(history, { decision: a.decision, insufficient: a.insufficient ?? (duplicate ? "This exact setup trigger was already logged." : null), optSide: a.optSide, proj, liveLtpForOpen, meta: a.meta }, now);
       if (next !== history) setTradeLog(key, next);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
