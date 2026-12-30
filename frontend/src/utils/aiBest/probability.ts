@@ -1,9 +1,38 @@
-import type { TradeLogEntry } from "../tradeLogCore";
+export type OptionPaperStatus = "running" | "target" | "stop" | "time" | "unknown";
+
+export interface OptionPaperRecord {
+  id: string;
+  side: "CE" | "PE";
+  setupId: string;
+  tf: number;
+  triggerAt: number;
+  strike: number;
+  optionLabel: string;
+  expiry: string;
+  /** Option ask plus configured entry slippage. */
+  entry: number;
+  /** Executable bid level where the structural stop is expected to exit. */
+  stop: number;
+  /** Executable bid level required to reach the configured per-lot rupee objective. */
+  target: number;
+  /** Optional extension milestones, in the same premium-distance ratios as AI20-20. */
+  t2: number;
+  t3: number;
+  qty: number;
+  lots: number;
+  openedAt: number;
+  lastBid: number | null;
+  lastBidAt: number | null;
+  highBid: number;
+  status: OptionPaperStatus;
+  exitBid: number | null;
+  closedAt: number | null;
+}
 
 export const MIN_CALIBRATION_SAMPLES = 30;
 
 export interface TargetProbability {
-  /** Empirical estimate of T1 being touched before the initial stop. Null until there are enough results. */
+  /** Empirical estimate of T1 being touched before the initial stop. Null until enough outcomes exist. */
   probabilityPct: number | null;
   lower95Pct: number | null;
   upper95Pct: number | null;
@@ -12,15 +41,6 @@ export interface TargetProbability {
   needed: number;
   scope: "setup" | "side";
   label: string;
-}
-
-function completed(entries: TradeLogEntry[]): TradeLogEntry[] {
-  return entries.filter((e) =>
-    e.closed &&
-    e.status !== "data_unknown" &&
-    e.status !== "closed_manual" &&
-    e.status !== "running"
-  );
 }
 
 function wilson95(wins: number, n: number): [number, number] {
@@ -35,26 +55,23 @@ function wilson95(wins: number, n: number): [number, number] {
 }
 
 /**
- * Probability for the AI-BEST option's main T1 (the configured per-lot rupee
- * objective) to be touched before its initial stop. Outcomes are captured from
- * the selected contract's live BID, not modelled underlying candles or a score.
- *
- * Prefer the same side + setup family when there are at least 30 completed
- * outcomes; otherwise pool the same market + side. The estimate is deliberately
- * withheld below 30 samples. It is a forward-observed rate, not a guarantee.
+ * Observed share of AI-BEST option candidates where the main premium T1 was
+ * reached before the initial premium stop. Entries and exits use ask/bid quotes.
+ * Unknown outcomes are excluded; end-of-session exits without T1 count as misses.
+ * This is a forward-observed rate, not a technical score or a forecast.
  */
 export function estimateTargetProbability(
-  entries: TradeLogEntry[],
+  entries: OptionPaperRecord[],
   side: "CE" | "PE",
   setupId: string,
   minSamples = MIN_CALIBRATION_SAMPLES,
 ): TargetProbability {
-  const done = completed(entries);
-  const exact = done.filter((e) => e.meta?.label?.startsWith(`${side}|${setupId}|`));
-  const sided = done.filter((e) => e.meta?.label?.startsWith(`${side}|`));
+  const done = entries.filter((e) => e.status === "target" || e.status === "stop" || e.status === "time");
+  const exact = done.filter((e) => e.side === side && e.setupId === setupId);
+  const sided = done.filter((e) => e.side === side);
   const useExact = exact.length >= minSamples;
   const picked = useExact ? exact : sided;
-  const wins = picked.filter((e) => !!e.targetsHit?.[0] || (e.targetTouches?.[0] ?? 0) > 0).length;
+  const wins = picked.filter((e) => e.status === "target").length;
   const n = picked.length;
   if (n < minSamples) {
     return {
@@ -65,10 +82,10 @@ export function estimateTargetProbability(
       samples: n,
       needed: minSamples - n,
       scope: useExact ? "setup" : "side",
-      label: useExact ? `${side} ${setupId}` : `${side} calls`,
+      label: useExact ? `${side} ${setupId}` : `${side} calls pooled`,
     };
   }
-  // Uniform Beta(1,1) smoothing avoids 0% / 100% from finite samples.
+  // Uniform Beta(1,1) smoothing avoids 0% / 100% from a small finite sample.
   const probabilityPct = Math.round(((wins + 1) / (n + 2)) * 100);
   const [lower95Pct, upper95Pct] = wilson95(wins, n);
   return {
