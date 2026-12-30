@@ -186,7 +186,7 @@ export function CurrentCalls({ crude, gas, now }: { crude: BestMarket; gas: Best
         : "NO ACTIVE OPTION CALLS";
 
   const subtitle = count > 0
-    ? "Calls are option candidates, not instructions. Each shows its live premium, net ₹2,000-per-lot target, stop and observed T1 hit rate when enough outcomes exist."
+    ? "Calls are option candidates, not instructions. Each shows its live premium, configured ₹2,000-per-lot target, stop and observed T1 hit rate when enough outcomes exist."
     : allNoCall
       ? "No current fast setup has been detected on either market."
       : "The market cards below show whether a setup was detected, is waiting for a trigger, is extended, or was blocked by an execution check.";
