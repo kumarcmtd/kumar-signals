@@ -128,7 +128,10 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   const trackSetup = trackDecision?.setup;
   const trackOption = view.option?.chosen;
   const trackPlan = trackDecision?.plan;
-  const trackable = !!record && trackSetup?.stage === "TRIGGERED" && !!trackOption && !!trackPlan && trackPlan.target > trackPlan.buy;
+  const freshM1 = view.data.find((r) => r.label === "1-minute candles")?.ok === true;
+  const freshChain = view.data.find((r) => r.label === "Option chain")?.ok === true;
+  const cleanRows = view.data.find((r) => r.label === "Upstox candle rows")?.ok === true;
+  const trackable = !!record && view.session.open && freshM1 && freshChain && cleanRows && trackSetup?.stage === "TRIGGERED" && !!trackOption && !!trackPlan && trackPlan.target > trackPlan.buy;
   const paperProjection = useMemo(() => {
     if (!trackable || !trackSetup || !trackOption || !trackPlan) return null;
     const move = trackPlan.target - trackPlan.buy;
