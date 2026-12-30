@@ -41,7 +41,7 @@ function Weather({ v }: { v: BestView }) {
     <div className="space-y-1.5">
       <p className={`rounded-2xl px-2.5 py-1.5 text-[12px] font-black ${w.dir === 1 ? "bg-emerald-50 text-emerald-700" : w.dir === -1 ? "bg-rose-50 text-rose-700" : "bg-slate-50 text-slate-700"}`}>{w.dir === 1 ? "❄️ " : w.dir === -1 ? "☀️ " : "🌤️ "}{w.summary}</p>
       {w.models.map((m) => (
-        <div key={m.model} className="overflow-x-auto rounded-2xl bg-gradient-to-br from-sky-50 to-indigo-50 p-2">
+        <div key={m.model} className="overflow-x-auto rounded-2xl bg-slate-50 p-2">
           <p className="text-[11px] font-black text-sky-800">
             {m.name}
             {m.run ? ` · run ${new Date(m.run).toISOString().slice(11, 13)}z` : ""}
@@ -86,7 +86,7 @@ export function BestIntel({ v }: { v: BestView }) {
   const cat = v.catalyst;
   return (
     <div className="space-y-2">
-      <p className="rounded-2xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-2.5 py-1.5 text-[11.5px] font-bold text-white shadow-sm">
+      <p className="rounded-2xl bg-slate-900 px-2.5 py-1.5 text-[11.5px] font-bold text-white shadow-sm">
         {cat ? `⚡ Live catalyst: ${cat.label} (${ago(v.now, cat.at)}).` : "No fresh catalyst."} Backdrop: {v.backdrop.label.replace(/\.$/, "")}. News or weather alone never makes a trade — only price confirmation does.
       </p>
       {v.sym === "NATURALGAS" && <Weather v={v} />}
