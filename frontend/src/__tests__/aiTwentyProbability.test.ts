@@ -57,11 +57,19 @@ describe("AI20-20 ₹2,000 target probabilities", () => {
       call({ id: "wrong-side", optSide: "PE" }),
       call({ id: "practice", practice: true }),
       call({ id: "hold", manage: "hold" }),
-      call({ id: "old-ng-flat-20", entry: 18.55, targets: [38.55, 50.55, 63.55] }),
     ];
     const result = calculateAiTwentyTargetProbabilities(entries, "CRUDEOIL", "CE");
     expect(result.resolvedSignals).toBe(0);
     expect(result.rates.every((rate) => rate.percentage === null)).toBe(true);
+    const legacyNg = call({
+      id: "legacy-ng-flat-20",
+      optSide: "PE",
+      entry: 18.55,
+      targets: [38.55, 50.55, 63.55],
+      stop: 17.59,
+    });
+    const ngResult = calculateAiTwentyTargetProbabilities([legacyNg], "NATURALGAS", "PE");
+    expect(ngResult.resolvedSignals).toBe(0);
   });
 
   it("returns a 95% Wilson interval containing the observed rate", () => {
