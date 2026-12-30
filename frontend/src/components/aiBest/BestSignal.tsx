@@ -132,7 +132,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
             {expanded && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <Row tint="border-emerald-200 bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`Gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
-                <Row tint="border-rose-200 bg-rose-50" k="Maximum loss at stop" v={rs(p.maxLossRs)} sub={`Reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
+                <Row tint="border-rose-200 bg-rose-50" k="Maximum loss at stop" v={rs(p.maxLossRs)} sub={`reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
                 <Row tint="border-amber-200 bg-amber-50" k="Future move needed" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
                 <Row tint="border-cyan-200 bg-cyan-50" k="Time estimate" v={`~${p.holdMin} min`} sub={`Exit by ${clock(v.now + p.timeExitMin * 60_000)} if not done`} />
               </div>
