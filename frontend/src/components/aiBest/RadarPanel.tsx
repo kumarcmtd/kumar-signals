@@ -54,6 +54,7 @@ function Hero({
       </div>
       <p className={`mt-1 rounded-xl px-2 py-1.5 text-[12px] font-black leading-tight ${HEADLINE_LOOK[it.headline]}`}>{it.headline}</p>
       <p className="mt-1 text-[12px] font-black text-slate-900">{it.label} · {it.frames.map((f) => `${f}m`).join(" / ")} timeframe</p>
+      <p className="text-[10.5px] font-semibold leading-snug text-slate-600">Trigger condition: {it.trigger}</p>
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         <div className="rounded-xl bg-sky-50 px-2 py-1.5">
           <p className="text-[9px] font-bold uppercase text-slate-500">Trigger · future</p>
