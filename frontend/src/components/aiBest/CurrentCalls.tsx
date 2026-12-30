@@ -3,9 +3,23 @@ import type { BestSym } from "../../utils/aiBest/kit";
 import { freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
 
+type CallEvidence = {
+  probability: BestMarket["targetProbability"];
+  optionLabel?: string;
+  entry?: number;
+  stop?: number;
+  target?: number;
+  midpoint?: number;
+  live?: number | null;
+  bid?: number | null;
+  premiumMove?: number;
+  netRs?: number;
+  lots?: number;
+};
+
 type MarketCall =
-  | { kind: "active"; side: "CE" | "PE"; optionLabel: string; entry: number; stop: number; t1: number; target: number; premiumMove: number; netRs: number; lots: number }
-  | { kind: "blocked"; side: "CE" | "PE"; setup: string; reason: string }
+  | ({ kind: "active"; side: "CE" | "PE"; setup: string } & CallEvidence)
+  | ({ kind: "blocked"; side: "CE" | "PE"; setup: string; reason: string } & CallEvidence)
   | { kind: "watch"; side: "CE" | "PE"; setup: string; reason: string }
   | { kind: "extended"; side: "CE" | "PE"; setup: string; reason: string }
   | { kind: "none" }
@@ -20,61 +34,51 @@ function marketCall(m: BestMarket, now: number): MarketCall {
   const latest = m.bars1.length ? m.bars1[m.bars1.length - 1].t : null;
   if (freshness(latest, now).stale) return { kind: "stale" };
 
-  // A live option call still requires every established execution gate. The new diagnostic path
-  // exposes what was detected and why it was blocked; it does not weaken those gates.
   const decisions = m.view.decisions ?? (m.view.decision ? [m.view.decision] : []);
   const active = m.view.verdict === "TRIGGERED"
     ? (decisions.find((d) => d.pass) ?? m.view.decision)
     : null;
-  const option = m.view.option?.chosen;
-  const plan = active?.plan;
-  if (active && option && plan) {
-    return {
-      kind: "active",
-      side: active.setup.side,
-      optionLabel: option.label,
-      entry: plan.buy,
-      stop: plan.stop,
-      t1: plan.t1,
-      target: plan.target,
-      premiumMove: plan.target - plan.buy,
-      netRs: plan.netRs,
-      lots: plan.lots,
-    };
-  }
-
-  const blocked = decisions
+  const blocked = active ? null : decisions
     .filter((d) => d.setup.stage === "TRIGGERED")
     .sort((a, b) => b.score.total - a.score.total)[0];
+  const candidate = active ?? blocked;
+  const option = m.view.option?.chosen;
+  const plan = candidate?.plan;
+  const evidence: CallEvidence = {
+    probability: m.targetProbability,
+    optionLabel: option?.label,
+    entry: plan?.buy,
+    stop: plan?.stop,
+    target: plan?.target,
+    midpoint: plan?.t1,
+    live: option?.ltp,
+    bid: option?.bid,
+    premiumMove: plan ? plan.target - plan.buy : undefined,
+    netRs: plan?.netRs,
+    lots: plan?.lots,
+  };
+
+  if (active && plan && option) {
+    return { kind: "active", side: active.setup.side, setup: `${SETUP_LABEL[active.setup.id]} · ${active.setup.tf}m`, ...evidence };
+  }
+
   if (blocked) {
     const failed = blocked.checks.filter((k) => k.ok !== true).map((k) => k.label);
     return {
       kind: "blocked",
       side: blocked.setup.side,
       setup: `${SETUP_LABEL[blocked.setup.id]} · ${blocked.setup.tf}m`,
-      reason: failed.slice(0, 2).join(" · ") || "A required option execution check did not pass.",
+      reason: failed.slice(0, 2).join(" · ") || "A required execution check did not pass.",
+      ...evidence,
     };
   }
 
   const watch = m.view.setups.find((s) => s.stage === "WATCH");
-  if (watch) {
-    return {
-      kind: "watch",
-      side: watch.side,
-      setup: `${SETUP_LABEL[watch.id]} · ${watch.tf}m`,
-      reason: `Waiting for: ${watch.trigger}`,
-    };
-  }
+  if (watch) return { kind: "watch", side: watch.side, setup: `${SETUP_LABEL[watch.id]} · ${watch.tf}m`, reason: `Waiting for: ${watch.trigger}` };
 
   const extended = m.view.setups.find((s) => s.stage === "EXTENDED");
-  if (extended) {
-    return {
-      kind: "extended",
-      side: extended.side,
-      setup: `${SETUP_LABEL[extended.id]} · ${extended.tf}m`,
-      reason: "The move has already travelled too far beyond its trigger. Do not chase.",
-    };
-  }
+  if (extended) return { kind: "extended", side: extended.side, setup: `${SETUP_LABEL[extended.id]} · ${extended.tf}m`, reason: "The move has already travelled too far beyond its trigger. Do not chase." };
+
   return { kind: "none" };
 }
 
