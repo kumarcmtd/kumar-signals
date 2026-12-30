@@ -11,7 +11,7 @@ import { anchorOf, GROUP_OF, headlineOf, kindLabel, phaseOf, RADAR, STAGE_ORDER,
 import { isLowEvidence } from "./evidence";
 import { strengthOf } from "./strength";
 
-const V1_KIND: Record<SetupId, RadarKind> = { supportReversal: "supportBounce", resistanceRejection: "resistanceRejection", breakout: "rangeBreak", breakdown: "rangeBreak", retest: "retest", vwapReclaim: "vwap", vwapRejection: "vwap", momentum: "momentum", impulse: "news" };
+const V1_KIND: Record<SetupId, RadarKind> = { supportReversal: "supportBounce", resistanceRejection: "resistanceRejection", breakout: "rangeBreak", breakdown: "rangeBreak", retest: "retest", vwapReclaim: "vwap", vwapRejection: "vwap", momentum: "momentum", impulse: "news", rapidContinuation: "momentum" };
 const GROUP_RISK: Record<string, string> = {
   reversal: "a level can still break on the next push",
   breakout: "a close back inside the range makes it a failed break",
