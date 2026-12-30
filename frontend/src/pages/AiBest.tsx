@@ -115,7 +115,7 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
           <RadarPanel v={m.radar} tracked={tracked} expanded={showDetails} />
         </BestGuard>
       )}
-      <BestSignal v={v} stale={stale} expanded={showDetails} targetProbability={m.targetProbability} />
+      <BestSignal v={v} stale={stale} expanded={showDetails} />
       <BestFold icon="📡" tone="sky" title="Live pulse" hint={stale ? "STALE data" : "market prices & context"} open={showDetails}>
         <BestGuard name="Live pulse">
           <BestPulse v={v} bars1={m.bars1} depth={depth.data && !depth.data.error ? depth.data : null} globals={globals.data ?? null} stale={stale} />
