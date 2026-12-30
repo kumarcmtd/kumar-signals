@@ -5,6 +5,7 @@ import { reversal } from "./reversal";
 import { breakout } from "./breakout";
 import { momentum, vwapCross } from "./momentum";
 import { impulse, type Catalyst } from "./impulse";
+import { rapidContinuation } from "./continuation";
 import type { FastFrame, Level, Setup } from "./kit";
 
 export interface ScanCtx {
