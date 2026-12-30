@@ -5,7 +5,7 @@ import type { BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
 import { staleText, type Freshness } from "../../utils/aiBest/freshness";
 import { SETUP_LABEL } from "../../utils/aiBest/kit";
-import { checkIcon, clock, px, rs, shownHeadline, sideLook, VERDICT_LOOK } from "./look";
+import { checkIcon, clock, px, rs, shownHeadline, VERDICT_LOOK } from "./look";
 
 function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: string }) {
   return (
@@ -35,7 +35,7 @@ function PriceScale({ stop, entry, t1, target }: { stop: number; entry: number; 
         <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[9px] font-black text-indigo-800">PAPER PLAN</span>
       </div>
       <div className="relative mx-2 mt-4 h-[58px]">
-        <div className="absolute left-0 right-0 top-[24px] h-3 rounded-full bg-gradient-to-r from-rose-500 via-amber-300 via-55% to-emerald-500 shadow-inner" />
+        <div className="absolute left-0 right-0 top-[24px] h-3 rounded-full bg-gradient-to-r from-rose-500 via-amber-300 to-emerald-500 shadow-inner" />
         {marks.map((mark) => (
           <div key={mark.label} className="absolute top-0 -translate-x-1/2" style={{ left: place(mark.value) }}>
             <span className={`block whitespace-nowrap rounded-md px-1 py-0.5 text-[8px] font-black text-white shadow ${mark.tag}`}>{mark.label}</span>
