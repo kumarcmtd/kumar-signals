@@ -14,6 +14,7 @@ import { bestEngine, type BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
 import { excludedSpans, resolveSignal, signalOf, type BestSignal } from "../../utils/aiBest/history";
 import type { BestSym } from "../../utils/aiBest/kit";
+import type { Decision6 } from "../../utils/timeframeEngine";
 import { TICK_SIZE } from "../../utils/strategy/costs";
 import type { Bar } from "../../utils/strategy/series";
 import { FEATURES } from "../../config/features";
