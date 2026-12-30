@@ -119,6 +119,52 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
     [sym, bars.data, m1At, c5Raw, c5At, h30.data, newsArticles, wx.data, includeExtras],
   );
   const bars1 = useMemo<Bar[]>(() => (m1Done ?? []).map((c) => ({ t: Date.parse(c.date), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume ?? 0 })), [m1Done]);
+
+  // AI20-20-style option paper tracking, but for every V1 price-triggered setup
+  // that has a fresh, usable contract and a complete plan. A failed score / timing
+  // gate does not erase the opportunity: it can still contribute to evidence for
+  // the trader's decision. Entry is ask+slippage; exits are marked at the live BID.
+  const trackDecision = view.decision;
+  const trackSetup = trackDecision?.setup;
+  const trackOption = view.option?.chosen;
+  const trackPlan = trackDecision?.plan;
+  const trackable = !!record && trackSetup?.stage === "TRIGGERED" && !!trackOption && !!trackPlan && trackPlan.target > trackPlan.buy;
+  const paperProjection = useMemo(() => {
+    if (!trackable || !trackSetup || !trackOption || !trackPlan) return null;
+    const move = trackPlan.target - trackPlan.buy;
+    return {
+      strike: trackOption.strike,
+      optSide: trackSetup.side,
+      entry: trackPlan.buy,
+      // T1 is the configured per-lot rupee objective. T2 / T3 are extension
+      // milestones in the same proportions used by AI20-20 (1.6x / 2.25x).
+      targets: [
+        trackPlan.target,
+        Number((trackPlan.buy + move * 1.6).toFixed(2)),
+        Number((trackPlan.buy + move * 2.25).toFixed(2)),
+      ] as [number, number, number],
+      stop: trackPlan.stop,
+    };
+  }, [trackable, trackSetup, trackOption, trackPlan]);
+  const paperMeta = useMemo(() => trackable && trackSetup ? ({
+    label: `${trackSetup.side}|${trackSetup.id}|${trackSetup.tf}m|${trackSetup.triggerAt ?? "unknown"}`,
+    reasons: trackSetup.evidence.map((e) => `${e.ok === true ? "✓" : e.ok === false ? "×" : "?"} ${e.label}`),
+    confirmingTimeframes: [`${trackSetup.tf}m`],
+  }) : undefined, [trackable, trackSetup]);
+  const paperAnalyses = useMemo(() => [{
+    tf: "LIVE",
+    decision: trackable ? (trackSetup?.side === "CE" ? "BUY" : "SELL") as const : "WAIT" as const,
+    insufficient: trackable ? null : "No triggered setup with a fresh, usable option and complete plan.",
+    optSide: trackable ? trackSetup?.side ?? null : null,
+    meta: paperMeta,
+  }], [trackable, trackSetup, paperMeta]);
+  const paperChain = chainAt !== null && now - chainAt <= 120_000 ? chainData ?? undefined : undefined;
+  const allTradeLogs = useTradeLog(sym, paperAnalyses, [paperProjection], paperChain, `AIBEST-${sym}`, "bid");
+  const optionLog = allTradeLogs[`AIBEST-${sym}-LIVE`] ?? [];
+  const targetProbability = useMemo(
+    () => trackSetup ? estimateTargetProbability(optionLog, trackSetup.side, trackSetup.id) : null,
+    [optionLog, trackSetup],
+  );
   // Minutes the server excluded (malformed Upstox rows): an open paper signal that passes one becomes "unknown".
   const excluded = useMemo(() => excludedSpans(bars.data?.candles), [bars.data]);
   // Record a new signal once (existing engine: TRIGGERED; V2: executable); replay the open ones of this market on
