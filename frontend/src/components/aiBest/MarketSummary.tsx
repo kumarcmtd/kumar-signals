@@ -1,0 +1,199 @@
+import type { BestView } from "../../utils/aiBest/engine";
+import { SETUP_LABEL } from "../../utils/aiBest/kit";
+import { MARKET_NAME } from "./look";
+
+type Direction = -1 | 0 | 1;
+
+function directionLabel(dir: Direction): string {
+  return dir === 1 ? "Bullish" : dir === -1 ? "Bearish" : "Neutral / mixed";
+}
+
+function directionTone(dir: Direction): string {
+  return dir === 1
+    ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+    : dir === -1
+      ? "bg-rose-50 text-rose-800 ring-rose-200"
+      : "bg-amber-50 text-amber-800 ring-amber-200";
+}
+
+function trendDirection(v: BestView): { dir: Direction; text: string } {
+  const known = v.context.filter((item) => item.trend !== "unknown");
+  const up = known.filter((item) => item.trend === "up").length;
+  const down = known.filter((item) => item.trend === "down").length;
+  const dir: Direction = known.length >= 2 && up !== down ? (up > down ? 1 : -1) : 0;
+  const labels = v.context.map((item) => {
+    const tf = item.tf >= 60 ? `${item.tf / 60}h` : `${item.tf}m`;
+    const mark = item.trend === "up" ? "↑" : item.trend === "down" ? "↓" : item.trend === "range" ? "↔" : "—";
+    return `${tf} ${mark}`;
+  });
+  const text = known.length
+    ? `${up} rising · ${down} falling · ${known.filter((item) => item.trend === "range").length} ranging`
+    : "Higher-timeframe trend unavailable";
+  return { dir, text: labels.length ? `${text} · ${labels.join(" / ")}` : text };
+}
+
+function vwapRead(v: BestView): { dir: Direction; text: string } {
+  if (v.price === null || v.vwap === null) return { dir: 0, text: "VWAP unavailable" };
+  const gap = v.price - v.vwap;
+  const near = Math.max((v.atr5 ?? 0) * 0.12, 0.01);
+  if (Math.abs(gap) <= near) return { dir: 0, text: "Near VWAP · no clear side" };
+  return gap > 0
+    ? { dir: 1, text: "Above VWAP · buyers have the intraday reference" }
+    : { dir: -1, text: "Below VWAP · sellers have the intraday reference" };
+}
+
+function newsRead(v: BestView): { dir: Direction; text: string; latest: string | null } {
+  if (v.newsFeed === "unavailable") return { dir: 0, text: "News feed unavailable · nothing was checked", latest: null };
+  const recent = v.news
+    .filter((item) => !item.recycled && item.dir !== 0 && item.impact >= 30 && v.now - item.at >= 0 && v.now - item.at <= 6 * 60 * 60_000)
+    .sort((a, b) => b.at - a.at);
+  const score = recent.reduce((sum, item) => sum + item.dir * item.impact, 0);
+  const dir: Direction = score >= 60 ? 1 : score <= -60 ? -1 : 0;
+  const text = recent.length
+    ? `${directionLabel(dir)} · ${recent.length} material stor${recent.length === 1 ? "y" : "ies"} in last 6h`
+    : "No material directional news in last 6h";
+  return { dir, text, latest: recent[0]?.headline ?? null };
+}
+
+function fastSetup(v: BestView): { dir: Direction; text: string } {
+  const setup = v.setups.find((item) => item.stage === "TRIGGERED")
+    ?? v.setups.find((item) => item.stage === "WATCH")
+    ?? v.setups.find((item) => item.stage === "EXTENDED");
+  if (!setup) return { dir: 0, text: "No 1m / 3m / 5m setup forming" };
+  const dir: Direction = setup.stage === "EXTENDED" ? 0 : setup.side === "CE" ? 1 : -1;
+  const stage = setup.stage === "TRIGGERED" ? "triggered" : setup.stage === "WATCH" ? "watching" : "extended · do not chase";
+  return { dir, text: `${SETUP_LABEL[setup.id]} · ${setup.tf}m · ${setup.side} · ${stage}` };
+}
+
+function dataWarning(v: BestView): string | null {
+  if (v.price === null) return "No usable MCX reference price";
+  if (!v.session.open) return null;
+  const incomplete = v.data.find((item) => item.label === "Upstox candle rows" && item.ok === false);
+  if (incomplete) return "Data incomplete · technical read paused";
+  const one = v.data.find((item) => item.label === "1-minute candles");
+  const five = v.data.find((item) => item.label === "5-minute candles");
+  if (one?.ok === false || five?.ok === false) return "Candle data is stale or unavailable · current read paused";
+  return null;
+}
+
+function MarketCard({ v }: { v: BestView }) {
+  const trend = trendDirection(v);
+  const vwap = vwapRead(v);
+  const news = newsRead(v);
+  const setup = fastSetup(v);
+  const weatherDir: Direction = v.weather?.dir ?? 0;
+  const isGas = v.sym === "NATURALGAS";
+  let catalystDir = news.dir;
+  let catalystText = news.text;
+
+  if (isGas) {
+    if (weatherDir !== 0 && news.dir !== 0 && weatherDir !== news.dir) {
+      catalystDir = 0;
+      catalystText = "Mixed · weather and news point in opposite directions";
+    } else if (weatherDir !== 0) {
+      catalystDir = weatherDir;
+      catalystText = `Weather models: ${directionLabel(weatherDir)} · ${v.weather?.agree ? "GFS + ECMWF agree" : "model confirmation limited"}`;
+    } else if (news.dir !== 0) {
+      catalystDir = news.dir;
+      catalystText = `News lean: ${news.text} · weather models not aligned`;
+    } else {
+      catalystDir = 0;
+      catalystText = v.weather?.summary ?? `Weather unclear · ${news.text}`;
+    }
+  }
+
+  const warning = dataWarning(v);
+  let overallDir: Direction = 0;
+  let overall = "No dominant alignment";
+  let explanation = "Wait for technical structure and the catalyst to provide a clearer common direction.";
+
+  if (warning) {
+    overall = "No current read";
+    explanation = warning;
+  } else if (trend.dir !== 0 && catalystDir !== 0 && trend.dir === catalystDir) {
+    overallDir = trend.dir;
+    overall = `${directionLabel(overallDir)} alignment`;
+    explanation = "Higher-timeframe technical structure and the main news / weather driver are pointing the same way.";
+  } else if (trend.dir !== 0 && catalystDir !== 0) {
+    overall = "Mixed · conflicting drivers";
+    explanation = "Technical trend and the main news / weather driver disagree. Avoid treating either one alone as confirmation.";
+  } else if (trend.dir !== 0) {
+    overallDir = trend.dir;
+    overall = `Technical ${directionLabel(trend.dir).toLowerCase()} lean`;
+    explanation = "The chart trend has a direction, but the catalyst is neutral, mixed or not sufficiently confirmed.";
+  } else if (catalystDir !== 0) {
+    overallDir = catalystDir;
+    overall = `Catalyst ${directionLabel(catalystDir).toLowerCase()} lean`;
+    explanation = "News / weather has a direction, but higher-timeframe technical confirmation is not clear.";
+  }
+
+  const closed = !v.session.open;
+  const lastHeadline = isGas ? news.latest : news.latest;
+  return (
+    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">{isGas ? "Natural Gas · MCX" : "Crude Oil · MCX"}</p>
+          <p className="mt-0.5 text-[17px] font-black tracking-tight text-slate-900">{MARKET_NAME[v.sym]}</p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold ring-1 ${warning ? "bg-slate-100 text-slate-600 ring-slate-200" : directionTone(overallDir)}`}>
+          {warning ? "DATA CHECK" : overall}
+        </span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-2">
+        <div className="rounded-xl bg-slate-50 px-2.5 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Technical trend · 15m to 4h</p>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${directionTone(trend.dir)}`}>{directionLabel(trend.dir)}</span>
+          </div>
+          <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-700">{trend.text}</p>
+          <p className="mt-1 text-[11px] font-semibold text-slate-600">{vwap.text}</p>
+        </div>
+
+        <div className="rounded-xl bg-slate-50 px-2.5 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isGas ? "Weather + news" : "News driver · 6h"}</p>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${directionTone(catalystDir)}`}>{directionLabel(catalystDir)}</span>
+          </div>
+          <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-700">{catalystText}</p>
+          {isGas && news.latest && <p className="mt-1 text-[10.5px] font-medium leading-snug text-slate-500">Latest related story: {news.latest}</p>}
+          {!isGas && lastHeadline && <p className="mt-1 text-[10.5px] font-medium leading-snug text-slate-500">Latest driver: {lastHeadline}</p>}
+        </div>
+      </div>
+
+      <div className="mt-2 rounded-xl border border-slate-200 px-2.5 py-2">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Short-term setup · 1m / 3m / 5m</p>
+        <p className="mt-1 text-[11px] font-bold leading-snug text-slate-800">{setup.text}</p>
+        <p className="mt-1 text-[10px] font-medium text-slate-500">MCX reference: {v.price === null ? "—" : v.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })} · {closed ? "market closed · last available context" : "session open"}</p>
+      </div>
+
+      <div className={`mt-2 rounded-xl border px-2.5 py-2 ${warning ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"}`}>
+        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Overall read</p>
+        <p className="mt-0.5 text-[13px] font-extrabold text-slate-900">{overall}</p>
+        <p className="mt-0.5 text-[10.5px] font-medium leading-relaxed text-slate-600">{explanation}{closed && !warning ? " Market is closed; this is the last available context, not a live reading." : ""}</p>
+      </div>
+    </section>
+  );
+}
+
+export function MarketSummary({ crude, gas }: { crude: BestView; gas: BestView }) {
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-end justify-between gap-1">
+        <div>
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-blue-700">Energy desk · combined view</p>
+          <h2 className="text-[17px] font-black tracking-tight text-slate-900">Crude Oil + Natural Gas</h2>
+        </div>
+        <p className="text-[10px] font-medium text-slate-500">Technical · news · weather</p>
+      </div>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <MarketCard v={crude} />
+        <MarketCard v={gas} />
+      </div>
+      <p className="rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-[10px] font-medium leading-relaxed text-blue-900">
+        This is a context summary, not a BUY / SELL signal. Crude and Natural Gas have separate drivers and are assessed independently. Futures prices are underlying references for MCX options; option entries and exits still require a valid live option chain and all risk checks.
+      </p>
+    </section>
+  );
+}
