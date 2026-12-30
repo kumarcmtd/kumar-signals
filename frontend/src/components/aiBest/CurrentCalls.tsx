@@ -153,14 +153,14 @@ function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
             <>
               <p className="text-[11px] font-black text-indigo-900">Observed T1-before-stop rate: {call.probability.probabilityPct}%</p>
               <p className="text-[9px] font-semibold text-slate-500">
-                {call.probability.wins}/{call.probability.samples} completed {call.probability.label} calls · 95% range {call.probability.lower95Pct}–{call.probability.upper95Pct}%
+                {call.probability.wins}/{call.probability.samples} completed {call.probability.label} calls · 95% range {call.probability.lower95Pct}–{call.probability.upper95Pct}%{call.probability.unknownSamples ? ` · ${call.probability.unknownSamples} unknown excluded` : ""}
               </p>
             </>
           ) : (
             <>
               <p className="text-[10.5px] font-black text-slate-700">Probability not calibrated yet</p>
               <p className="text-[9px] font-semibold text-slate-500">
-                {call.probability.samples}/{call.probability.samples + call.probability.needed} completed live-option outcomes · collecting at least 30 before showing a percentage.
+                {call.probability.samples}/{call.probability.samples + call.probability.needed} completed live-option outcomes · collecting at least 30 before showing a percentage.{call.probability.unknownSamples ? ` ${call.probability.unknownSamples} unknown excluded.` : ""}
               </p>
             </>
           )}
