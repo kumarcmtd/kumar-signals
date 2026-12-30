@@ -147,7 +147,7 @@ export function bestEngine(x: BestInput): BestView {
   const best = trig.sort((p, q) => q.score.total - p.score.total)[0];
   if (best) {
     const failed = best.checks.filter((k) => k.ok !== true).map((k) => k.label);
-    return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: sess.open ? `NO TRADE — ${failed[0]}` : "MCX closed", reasons: failed, setups, decision: best, option: option(best.setup.side) };
+    return { ...base, verdict: sess.open ? "NO TRADE" : "CLOSED", headline: sess.open ? `NO TRADE — ${failed[0]}` : "MCX closed", reasons: failed, setups, decision: best, decisions: trig, option: option(best.setup.side) };
   }
   const watch = setups.find((s) => s.stage === "WATCH");
   if (watch) {
