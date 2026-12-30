@@ -245,6 +245,46 @@ export function CallCard({ r }: { r: CallRow }) {
   );
 }
 
+function BestCallCard({ r }: { r: CallRow }) {
+  const money = r.money;
+  if (!money) return null;
+  const look = RESULT_LOOK[r.result];
+  return (
+    <div className="rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 shadow-sm" data-testid="best-call-card" data-result={r.result}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[12px] font-black text-slate-800">{r.page} · {SYM_NAME[r.sym]}</p>
+          <p className="text-[11px] font-bold text-slate-600">
+            {r.side} {r.strike === null ? "strike not recorded" : num(r.strike)} · {r.tf === "—" ? "TF not recorded" : r.tf}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={`text-[15px] font-black ${tone(money.netRs)}`}>{rupees(money.netRs)}</p>
+          <p className="text-[9px] font-bold text-slate-500">NET · 1 LOT</p>
+        </div>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600">
+        <span className="rounded-full px-2 py-0.5 font-black" style={{ background: look.bg, color: look.fg }}>{r.result}</span>
+        <span>{istDateTime(r.at)}</span>
+      </div>
+      <p className="mt-1 text-[11px] font-semibold text-slate-700">
+        Option entry ₹{num(r.plan.entry)} · exit ₹{num(r.exitPremium)}
+      </p>
+      <p className="text-[10px] text-slate-500">
+        Gross {rupees(money.grossRs)} · charges ₹{money.chargesRs.toLocaleString("en-IN")} · {r.reason}
+      </p>
+    </div>
+  );
+}
+
+/** Winners only when the report has a recorded option entry/exit pair and positive net after charges. */
+export function bestCallRows(rows: readonly CallRow[]): CallRow[] {
+  return rows
+    .filter((r) => (r.result === "PROFIT" || r.result === "TARGET HIT") && r.money !== null && r.money.netRs > 0)
+    .slice()
+    .sort((a, b) => (b.money?.netRs ?? 0) - (a.money?.netRs ?? 0) || b.at - a.at);
+}
+
 export function CallReportView({ built, sources, now, initial }: CallReportViewProps) {
   const [period, setPeriod] = useState<Period | "dates">(initial?.period ?? "all");
   const [fromDay, setFromDay] = useState(istDay(now - 6 * 86_400_000));
@@ -252,10 +292,14 @@ export function CallReportView({ built, sources, now, initial }: CallReportViewP
   const [sym, setSym] = useState<Sym | "ALL">(initial?.sym ?? "ALL");
   const [page, setPage] = useState<string>(initial?.page ?? ALL_PAGES);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [showDetails, setShowDetails] = useState(false);
 
   const pages = useMemo(() => [...new Set(built.rows.map((r) => r.page))].sort((a, b) => a.localeCompare(b)), [built.rows]);
   const range = useMemo(() => (period === "dates" ? dayRange(fromDay, toDay) : periodRange(period, now)), [period, fromDay, toDay, now]);
   const rows = useMemo(() => filterRows(built.rows, { ...range, sym, page }), [built.rows, range, sym, page]);
+  const bestRows = useMemo(() => bestCallRows(rows), [rows]);
+  const bestShown = bestRows.slice(0, 5);
+  const bestNet = bestRows.reduce((sum, r) => sum + (r.money?.netRs ?? 0), 0);
   const total = useMemo(() => summarize(rows), [rows]);
   const bySym = useMemo(() => groupSummaries(rows, (r) => SYM_NAME[r.sym]), [rows]);
   const byPage = useMemo(() => groupSummaries(rows, (r) => r.page), [rows]);
@@ -273,6 +317,52 @@ export function CallReportView({ built, sources, now, initial }: CallReportViewP
         </div>
       </div>
 
+      <div className="space-y-2 rounded-3xl bg-white px-3 py-3 shadow-sm" data-testid="best-calls-section">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[12px] font-black uppercase tracking-wide text-slate-700">Best recorded calls</p>
+            <p className="text-[10px] text-slate-500">
+              {bestRows.length} verified profitable call{bestRows.length === 1 ? "" : "s"} · ranked by recorded option P&amp;L
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className={`text-[13px] font-black ${tone(bestNet)}`}>{rupees(bestNet)}</p>
+            <p className="text-[9px] font-bold text-slate-500">TOTAL NET</p>
+          </div>
+        </div>
+        {bestShown.length > 0 ? (
+          <div className="space-y-2">
+            {bestShown.map((r) => <BestCallCard key={r.uid} r={r} />)}
+            {bestRows.length > bestShown.length ? (
+              <p className="text-center text-[10px] text-slate-500">Showing the top {bestShown.length} of {bestRows.length} profitable calls.</p>
+            ) : null}
+          </div>
+        ) : (
+          <p className="rounded-xl bg-slate-50 px-3 py-3 text-center text-[11px] leading-snug text-slate-600">
+            No verified profitable calls with a recorded option entry and exit premium in these filters. Futures-level target hits without recorded option P&amp;L are kept in the full report, not labelled as option profits.
+          </p>
+        )}
+        <p className="text-[9.5px] leading-snug text-slate-500">
+          Paper results from recorded last-traded premiums, one lot and standard MCX charges — not broker fills or a promise of future results.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        data-testid="toggle-report-details"
+        aria-expanded={showDetails}
+        onClick={() => setShowDetails((v) => !v)}
+        className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-3 text-left shadow-sm"
+      >
+        <span>
+          <span className="block text-[12px] font-black text-slate-800">{showDetails ? "Hide detailed report" : "Show full report"}</span>
+          <span className="block text-[10px] text-slate-500">Sources, filters, performance summary and all recorded calls</span>
+        </span>
+        <span className="text-[18px] font-black text-slate-500">{showDetails ? "−" : "+"}</span>
+      </button>
+
+      {showDetails ? (
+        <>
       <div className="rounded-3xl bg-white px-3 py-2.5 shadow-sm">
         <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Where the calls come from</p>
         <ul className="mt-1 space-y-0.5 text-[11px] text-slate-600">
@@ -381,6 +471,9 @@ export function CallReportView({ built, sources, now, initial }: CallReportViewP
           </li>
         </ul>
       </details>
+
+        </>
+      ) : null}
     </div>
   );
 }
