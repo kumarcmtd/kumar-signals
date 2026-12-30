@@ -11,7 +11,6 @@ import {
   ALL_PAGES,
   bestRow,
   buildReport,
-  bestCallRows,
   cardRow,
   dayRange,
   filterRows,
@@ -26,7 +25,7 @@ import {
   summarize,
   type CallRow,
 } from "../utils/callReport/report";
-import { CallReportView, type ReportSources } from "../components/callReport/CallReportView";
+import { bestCallRows, CallReportView, type ReportSources } from "../components/callReport/CallReportView";
 
 import { best, card, closedLog, HAPPY, ist, log, MIN, mixedInput, T0, T2020 } from "./callReportFixtures";
 
