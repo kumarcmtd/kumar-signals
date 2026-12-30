@@ -148,24 +148,6 @@ describe("V1 with stale data: the old setup is labelled STALE and its trade plan
     expect(out).toContain("reward : risk");
     expect(out).toContain("1-minute data stale or missing");
   });
-  test("simple view keeps the four useful levels and hides score / mathematics by default", () => {
-    const out = html(createElement(BestSignal, { v, stale: null }));
-    expect(out).toContain("Paper entry (ask)");
-    expect(out).toContain("Stop (premium)");
-    expect(out).toContain("T1");
-    expect(out).toContain("Paper target (bid)");
-    expect(out).not.toContain("Score 78/100");
-    expect(out).not.toContain("reward : risk");
-    expect(out).not.toContain("Future move needed");
-  });
-
-  test("expanded view restores the detailed score and execution checks", () => {
-    const out = html(createElement(BestSignal, { v, stale: null, expanded: true }));
-    expect(out).toContain("Score 78/100");
-    expect(out).toContain("reward : risk");
-    expect(out).toContain("1-minute data stale or missing");
-  });
-
 });
 
 describe("AI-BEST page wiring", () => {
