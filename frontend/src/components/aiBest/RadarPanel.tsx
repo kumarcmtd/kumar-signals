@@ -79,7 +79,7 @@ function Hero({
           CHECK / BLOCK: {m.restrictions.slice(0, 2).join(" · ")}
         </p>
       )}
-      <div className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 to-cyan-50 p-2">
+      <div className="mt-2 rounded-xl bg-slate-50 p-2">
         {optionReady && m ? (
           <>
             <p className="text-[11px] font-black text-indigo-900">OPTION PAPER PLAN · {m.option!.label}</p>
@@ -207,8 +207,8 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
   const c = v.catalyst;
   const b = tracked.building;
   return (
-    <section className="rounded-3xl bg-gradient-to-br from-cyan-500 via-indigo-500 to-fuchsia-500 p-[2px] shadow-xl">
-      <div className="rounded-[22px] bg-gradient-to-b from-white to-indigo-50/60 p-3">
+    <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="p-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <h2 className="text-[16px] font-black text-indigo-900">📡 TOP CONFIRMED SETUPS</h2>
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">PAPER · NOT VALIDATED</span>
