@@ -19,6 +19,7 @@ import { checkIcon, clock, px } from "./look";
 import { RadarRow } from "./RadarRow";
 import { HEADLINE_LOOK } from "./radarLook";
 import { EXCLUDED_ROWS_LABEL } from "../../utils/aiBestV2/reliability";
+import { topConfirmedBySide } from "../../utils/aiBestRadar/presentation";
 
 const NEW_ID = "ID in a moment";
 const TREND: Record<string, string> = { up: "⬆️ up", down: "⬇️ down", range: "↔️ range", unknown: "—" };
@@ -75,6 +76,11 @@ function Hero({
           <p className="text-[9px] text-slate-500">T1 / T2 reference levels</p>
         </div>
       </div>
+      {m && m.restrictions.length > 0 && (
+        <p className="mt-2 rounded-xl bg-rose-50 px-2 py-1.5 text-[10px] font-semibold text-rose-800">
+          CHECK / BLOCK: {m.restrictions.slice(0, 2).join(" · ")}
+        </p>
+      )}
       <div className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 to-cyan-50 p-2">
         {optionReady && m ? (
           <>
@@ -194,12 +200,8 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
   const done = today.filter(ended);
   const low = today.filter((t) => now(t) && t.item.lowEvidence);
   const previous = list.filter((t) => t.carried && (ended(t) || now(t)));
-  // Only genuinely confirmed, non-low-evidence setups enter the simple top cards. Strength ranks evidence;
-  // it is not a probability and never turns a detection into a validated trading edge.
-  const best = (side: "CE" | "PE") =>
-    live
-      .filter((t) => t.life === "CONFIRMED" && t.item.side === side && !t.item.lowEvidence)
-      .sort((a, b) => b.item.strength - a.item.strength || (b.confirmedAt ?? b.firstSeen) - (a.confirmedAt ?? a.firstSeen))[0];
+  // Only the strongest current CONFIRMED, non-low-evidence setup from each side enters the simple top cards.
+  const best = topConfirmedBySide(live);
   const n = (s: string) => live.filter((t) => t.life === s).length;
   const critical = v.rel.filter((r) => r.critical && r.ok !== true);
   const facts = AI_BEST_RADAR_FACTS.markets[v.sym];
@@ -222,7 +224,7 @@ export function RadarPanel({ v, tracked, expanded = false }: { v: RadarView; tra
         {v.status === "LIVE" && (
           <div className="mt-2 grid grid-cols-1 gap-2">
             {(["CE", "PE"] as const).map((side) => {
-              const t = best(side);
+              const t = best[side];
               return <Hero key={side} t={t} side={side} m={t ? v.manual[t.item.key] : undefined} price={v.price} />;
             })}
           </div>
