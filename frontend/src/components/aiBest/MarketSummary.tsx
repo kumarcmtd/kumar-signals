@@ -128,7 +128,7 @@ function MarketCard({ v }: { v: BestView }) {
   }
 
   const closed = !v.session.open;
-  const lastHeadline = isGas ? news.latest : news.latest;
+  const lastHeadline = news.latest;
   return (
     <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="flex items-start justify-between gap-2">
@@ -157,7 +157,7 @@ function MarketCard({ v }: { v: BestView }) {
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${directionTone(catalystDir)}`}>{directionLabel(catalystDir)}</span>
           </div>
           <p className="mt-1 text-[11px] font-semibold leading-relaxed text-slate-700">{catalystText}</p>
-          {isGas && news.latest && <p className="mt-1 text-[10.5px] font-medium leading-snug text-slate-500">Latest related story: {news.latest}</p>}
+          {isGas && <p className="mt-1 text-[10.5px] font-medium leading-snug text-slate-500">News: {news.text}{news.latest ? ` · latest: ${news.latest}` : ""}</p>}
           {!isGas && lastHeadline && <p className="mt-1 text-[10.5px] font-medium leading-snug text-slate-500">Latest driver: {lastHeadline}</p>}
         </div>
       </div>
