@@ -165,13 +165,15 @@ export function effectiveStopFor(entry: TradeLogEntry): number {
   return entry.targetsHit[1] ? entry.targets[0] : entry.targetsHit[0] ? entry.entry : entry.stop;
 }
 
-export function liveLtpFor(options: OptionsAnalytics | undefined, strike: number, optSide: "CE" | "PE"): number | null {
-  // An HTTP 200 {error} reply, or one without readable rows, gives no premium (never a crash): the open entry then waits.
+export function liveLtpFor(options: OptionsAnalytics | undefined, strike: number, optSide: "CE" | "PE", exitQuote: "ltp" | "bid" = "ltp"): number | null {
+  // A long option exits at the bid, not at the last traded price. Callers that
+  // explicitly request bid-based tracking never fall back to LTP when the book is empty.
   if (!options || options.error || !Array.isArray(options.rows)) return null;
   const row = options.rows.find((r) => r && r.strike === strike);
   if (!row) return null;
   const leg = optSide === "CE" ? row.call : row.put;
-  return leg && typeof leg.ltp === "number" && Number.isFinite(leg.ltp) ? leg.ltp : null;
+  const value = exitQuote === "bid" ? leg?.bid : leg?.ltp;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function makeId(proj: ProjLike, now: number): string {
