@@ -100,6 +100,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
         {stale && (
           <div className="mt-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-100 to-yellow-50 px-3 py-2">
             <p className="text-[12px] font-black text-amber-950">⚠️ {d ? "STALE — NOT A LIVE OPPORTUNITY" : "STALE DATA — NO LIVE SIGNAL POSSIBLE"}</p>
+            <p className="mt-1 text-[10px] font-bold text-amber-900">Last reading (old) · {side === "CE" ? "STALE · was 📈 CALL (CE)" : side === "PE" ? "STALE · was 📉 PUT (PE)" : "STALE · previous setup"}</p>
             <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-amber-900">{staleText(stale).replace(/^l/, "L")}.{d ? " This setup is historical; its trade plan is hidden." : ""}</p>
           </div>
         )}
@@ -120,9 +121,9 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
 
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Row tint="border-blue-200 bg-gradient-to-br from-sky-100 to-blue-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry · live ask"} v={`₹${px(p.buy)}`} />
-              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop loss · premium" v={`₹${px(p.stop)}`} sub={expanded ? `Underlying future: ${px(p.futStop)}` : undefined} />
+              <Row tint="border-rose-200 bg-gradient-to-br from-rose-100 to-pink-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `Underlying future: ${px(p.futStop)}` : undefined} />
               <Row tint="border-violet-200 bg-gradient-to-br from-violet-100 to-fuchsia-50" k="Target 1" v={`₹${px(p.t1)}`} sub={expanded ? `Underlying future: ${px(p.futT1)}` : undefined} />
-              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target · bid" v={`₹${px(p.target)}`} sub={expanded ? `Underlying future: ${px(p.futTarget)}` : undefined} />
+              <Row tint="border-emerald-200 bg-gradient-to-br from-emerald-100 to-green-50" k="Paper target (bid)" v={`₹${px(p.target)}`} sub={expanded ? `Underlying future: ${px(p.futTarget)}` : undefined} />
             </div>
             <div className="mt-2">
               <PriceScale stop={p.stop} entry={p.buy} t1={p.t1} target={p.target} />
@@ -147,7 +148,7 @@ export function BestSignal({ v, stale = null, expanded = false }: { v: BestView;
         {expanded && d && (
           <div className="mt-3 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-blue-50 p-3 shadow-sm">
             <div className="flex flex-wrap items-baseline gap-2">
-              <p className="text-[13px] font-black text-slate-900">AI setup score · {d.score.total}/100</p>
+              <p className="text-[13px] font-black text-slate-900">Score {d.score.total}/100</p>
               <p className="text-[11px] font-black text-fuchsia-700">{d.score.cls}</p>
               <p className="ml-auto text-[9.5px] font-semibold text-slate-500">85+ strong · 75–84 good · 65–74 watch only</p>
             </div>
