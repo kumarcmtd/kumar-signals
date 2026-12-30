@@ -20,6 +20,8 @@ export interface OptionPaperRecord {
   t3: number;
   qty: number;
   lots: number;
+  targetRs: number;
+  targetMode: "net" | "gross";
   openedAt: number;
   lastBid: number | null;
   lastBidAt: number | null;
@@ -38,6 +40,7 @@ export interface TargetProbability {
   upper95Pct: number | null;
   wins: number;
   samples: number;
+  unknownSamples: number;
   needed: number;
   scope: "setup" | "side";
   label: string;
@@ -64,13 +67,20 @@ export function estimateTargetProbability(
   entries: OptionPaperRecord[],
   side: "CE" | "PE",
   setupId: string,
+  target: { targetRs: number; mode: "net" | "gross"; lots: number },
   minSamples = MIN_CALIBRATION_SAMPLES,
 ): TargetProbability {
-  const done = entries.filter((e) => e.status === "target" || e.status === "stop" || e.status === "time");
+  const sameTarget = entries.filter((e) =>
+    e.targetRs === target.targetRs && e.targetMode === target.mode && e.lots === target.lots
+  );
+  const done = sameTarget.filter((e) => e.status === "target" || e.status === "stop" || e.status === "time");
   const exact = done.filter((e) => e.side === side && e.setupId === setupId);
   const sided = done.filter((e) => e.side === side);
+  const exactUnknown = sameTarget.filter((e) => e.side === side && e.setupId === setupId && e.status === "unknown").length;
+  const sideUnknown = sameTarget.filter((e) => e.side === side && e.status === "unknown").length;
   const useExact = exact.length >= minSamples;
   const picked = useExact ? exact : sided;
+  const unknownSamples = useExact ? exactUnknown : sideUnknown;
   const wins = picked.filter((e) => e.status === "target").length;
   const n = picked.length;
   if (n < minSamples) {
@@ -80,6 +90,7 @@ export function estimateTargetProbability(
       upper95Pct: null,
       wins,
       samples: n,
+      unknownSamples,
       needed: minSamples - n,
       scope: useExact ? "setup" : "side",
       label: useExact ? `${side} ${setupId}` : `${side} calls pooled`,
@@ -94,6 +105,7 @@ export function estimateTargetProbability(
     upper95Pct: Math.round(upper95Pct),
     wins,
     samples: n,
+    unknownSamples,
     needed: 0,
     scope: useExact ? "setup" : "side",
     label: useExact ? `${side} ${setupId}` : `${side} calls pooled`,
