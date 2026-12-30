@@ -209,7 +209,7 @@ export function CurrentCalls({ crude, gas, now }: { crude: BestMarket; gas: Best
         <MarketCallCard sym="NATURALGAS" call={gasCall} />
       </div>
       <p className="px-3 pb-3 text-[9.5px] font-semibold leading-snug text-slate-500">
-        Paper option tracking uses the selected contract's live bid for exits. Probability is the observed T1-before-stop rate of completed AI-BEST paper calls, not a technical score or guarantee. Futures are reference inputs only; no broker order is placed.
+        Paper option tracking samples each market's selected contract bid about every 8 seconds while AI-BEST is open. Percentages are observed T1-before-stop rates from completed samples, not forecasts or guarantees; missed quote intervals can be unobserved. No broker order is placed.
       </p>
     </section>
   );
