@@ -20,6 +20,7 @@ export interface OptionPaperRecord {
   t3: number;
   qty: number;
   lots: number;
+  costKey: string;
   targetRs: number;
   targetMode: "net" | "gross";
   openedAt: number;
@@ -67,16 +68,17 @@ export function estimateTargetProbability(
   entries: OptionPaperRecord[],
   side: "CE" | "PE",
   setupId: string,
-  target: { targetRs: number; mode: "net" | "gross"; lots: number },
+  tf: number,
+  target: { targetRs: number; mode: "net" | "gross"; lots: number; costKey: string },
   minSamples = MIN_CALIBRATION_SAMPLES,
 ): TargetProbability {
   const sameTarget = entries.filter((e) =>
-    e.targetRs === target.targetRs && e.targetMode === target.mode && e.lots === target.lots
+    e.targetRs === target.targetRs && e.targetMode === target.mode && e.lots === target.lots && e.costKey === target.costKey
   );
   const done = sameTarget.filter((e) => e.status === "target" || e.status === "stop" || e.status === "time");
-  const exact = done.filter((e) => e.side === side && e.setupId === setupId);
+  const exact = done.filter((e) => e.side === side && e.setupId === setupId && e.tf === tf);
   const sided = done.filter((e) => e.side === side);
-  const exactUnknown = sameTarget.filter((e) => e.side === side && e.setupId === setupId && e.status === "unknown").length;
+  const exactUnknown = sameTarget.filter((e) => e.side === side && e.setupId === setupId && e.tf === tf && e.status === "unknown").length;
   const sideUnknown = sameTarget.filter((e) => e.side === side && e.status === "unknown").length;
   const useExact = exact.length >= minSamples;
   const picked = useExact ? exact : sided;
@@ -93,7 +95,7 @@ export function estimateTargetProbability(
       unknownSamples,
       needed: minSamples - n,
       scope: useExact ? "setup" : "side",
-      label: useExact ? `${side} ${setupId}` : `${side} calls pooled`,
+      label: useExact ? `${side} ${setupId} ${tf}m` : `${side} calls pooled`,
     };
   }
   // Uniform Beta(1,1) smoothing avoids 0% / 100% from a small finite sample.
