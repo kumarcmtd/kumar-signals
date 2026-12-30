@@ -554,7 +554,7 @@ describe("the newest minute while its pass waits for the 5-minute feed: a displa
     const html = renderToStaticMarkup(createElement(RadarPanel, { v: view, tracked: { list: tracked.list, asOf: OPEN + 29 * M, building: null, preview: { list: pv.list, asOf: OPEN + 30 * M, fresh } }, expanded: true }));
     expect(html).toContain(tracked.list[0].id);
     expect(html).not.toContain([...fresh][0]);
-    expect(html.match(/ID in a moment/g)?.length).toBe(2); // the bearish headline card and its row
+    expect(html.match(/ID in a moment/g)?.length).toBe(1); // the preview row only; early setups are no longer headline cards
     expect(html).toContain("1 new in the newest minute, shown without an ID");
     expect(html).toContain("0 confirmed · 1 developing · 1 early");
     const html2 = renderToStaticMarkup(createElement(RadarPanel, { v: view, tracked: { list: pv.list, asOf: OPEN + 30 * M, building: null }, expanded: true }));
