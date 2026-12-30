@@ -23,6 +23,8 @@ export interface OptionPaperRecord {
   costKey: string;
   targetRs: number;
   targetMode: "net" | "gross";
+  /** Whether the signal cleared AI-BEST's strict execution checks at detection time. */
+  passedChecks: boolean;
   openedAt: number;
   lastBid: number | null;
   lastBidAt: number | null;
@@ -69,11 +71,11 @@ export function estimateTargetProbability(
   side: "CE" | "PE",
   setupId: string,
   tf: number,
-  target: { targetRs: number; mode: "net" | "gross"; lots: number; costKey: string },
+  target: { targetRs: number; mode: "net" | "gross"; lots: number; costKey: string; passedChecks: boolean },
   minSamples = MIN_CALIBRATION_SAMPLES,
 ): TargetProbability {
   const sameTarget = entries.filter((e) =>
-    e.targetRs === target.targetRs && e.targetMode === target.mode && e.lots === target.lots && e.costKey === target.costKey
+    e.targetRs === target.targetRs && e.targetMode === target.mode && e.lots === target.lots && e.costKey === target.costKey && e.passedChecks === target.passedChecks
   );
   const done = sameTarget.filter((e) => e.status === "target" || e.status === "stop" || e.status === "time");
   const exact = done.filter((e) => e.side === side && e.setupId === setupId && e.tf === tf);
@@ -95,11 +97,11 @@ export function estimateTargetProbability(
       unknownSamples,
       needed: minSamples - n,
       scope: useExact ? "setup" : "side",
-      label: useExact ? `${side} ${setupId} ${tf}m` : `${side} calls pooled`,
+      label: useExact ? `${side} ${setupId} ${tf}m · ${target.passedChecks ? "passed" : "blocked"} checks` : `${side} calls pooled · ${target.passedChecks ? "passed" : "blocked"} checks`,
     };
   }
-  // Uniform Beta(1,1) smoothing avoids 0% / 100% from a small finite sample.
-  const probabilityPct = Math.round(((wins + 1) / (n + 2)) * 100);
+  // Raw observed hit rate. The Wilson interval communicates how uncertain a small sample remains.
+  const probabilityPct = Math.round((wins / n) * 100);
   const [lower95Pct, upper95Pct] = wilson95(wins, n);
   return {
     probabilityPct,
