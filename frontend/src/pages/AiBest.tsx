@@ -24,6 +24,7 @@ import { BestFacts } from "../components/aiBest/BestFacts";
 import { V2Panel } from "../components/aiBest/V2Panel";
 import { RadarPanel } from "../components/aiBest/RadarPanel";
 import { MarketSummary } from "../components/aiBest/MarketSummary";
+import { CurrentCalls } from "../components/aiBest/CurrentCalls";
 import { useRadarLifecycle } from "../hooks/aiBest/useRadarLifecycle";
 import { usePaperLog } from "../hooks/aiBest/usePaperLog";
 import { checkIcon, MARKET_NAME } from "../components/aiBest/look";
@@ -187,33 +188,35 @@ export function AiBest() {
   const gasMarket = useBestMarket("NATURALGAS", now, sym === "NATURALGAS", sym === "NATURALGAS");
   return (
     <div className="-mx-4 -mt-4 min-h-screen space-y-4 bg-[#F4F7FB] px-3 pb-6 pt-3 text-slate-800">
-      <header className="relative overflow-hidden rounded-[26px] border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4 text-white shadow-lg">
-        <span className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-cyan-300/10 blur-2xl" aria-hidden="true" />
-        <span className="pointer-events-none absolute -bottom-10 left-6 h-24 w-24 rounded-full bg-blue-400/20 blur-2xl" aria-hidden="true" />
+      <header className="relative overflow-hidden rounded-[26px] border border-sky-200 bg-gradient-to-br from-sky-100 via-cyan-50 to-violet-100 p-4 text-slate-900 shadow-lg">
+        <span className="pointer-events-none absolute -right-7 -top-8 h-32 w-32 rounded-full bg-white/80 blur-2xl" aria-hidden="true" />
+        <span className="pointer-events-none absolute -bottom-12 left-10 h-28 w-28 rounded-full bg-violet-300/50 blur-2xl" aria-hidden="true" />
+        <span className="pointer-events-none absolute right-24 bottom-0 h-20 w-20 rounded-full bg-cyan-300/50 blur-2xl" aria-hidden="true" />
         <nav className="relative flex gap-1.5 text-[12px] font-black" aria-label="Ai pages">
-          <NavLink to="/ai-happy" className="rounded-full bg-white/20 px-3 py-1">
+          <NavLink to="/ai-happy" className="rounded-full border border-white/80 bg-white/75 px-3 py-1 text-slate-700 shadow-sm">
             AI-Happy
           </NavLink>
-          <span className="rounded-full bg-white px-3 py-1 text-slate-900 shadow">AI-Best</span>
+          <span className="rounded-full bg-gradient-to-r from-blue-700 to-violet-700 px-3 py-1 text-white shadow-md">AI-Best</span>
         </nav>
-        <h1 className="relative mt-2 text-[22px] font-black leading-tight tracking-tight">AI-BEST <span className="font-semibold text-cyan-200">Energy Desk</span></h1>
-        <p className="relative max-w-2xl text-[12px] font-medium leading-relaxed text-slate-300">One clear view of technical structure, news and weather drivers for MCX Crude Oil and Natural Gas options.</p>
-        <div className="relative mt-2 flex flex-wrap gap-1 text-[10.5px] font-black">
-          <span className="rounded-full bg-white/20 px-2 py-0.5">⚡ 1m · 3m · 5m</span>
-          <span className="rounded-full bg-white/20 px-2 py-0.5">🎯 live option chain</span>
-          <span className="rounded-full bg-white/20 px-2 py-0.5">🧮 every charge</span>
-          {FEATURES.AI_BEST_RADAR && <span className="rounded-full bg-cyan-200 px-2 py-0.5 text-slate-900">📡 Opportunity Radar</span>}
-          {FEATURES.AI_BEST_V2 && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-slate-900">🧪 V2 engines</span>}
+        <h1 className="relative mt-2 text-[23px] font-black leading-tight tracking-tight text-slate-950">AI-BEST <span className="bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text font-semibold text-transparent">Energy Desk</span></h1>
+        <p className="relative max-w-2xl text-[12px] font-semibold leading-relaxed text-slate-600">One clear view of technical structure, news and weather drivers for MCX Crude Oil and Natural Gas options.</p>
+        <div className="relative mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-black">
+          <span className="rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-amber-950">⚡ 1m · 3m · 5m</span>
+          <span className="rounded-full border border-indigo-200 bg-indigo-100 px-2.5 py-1 text-indigo-950">🎯 Live option chain</span>
+          <span className="rounded-full border border-teal-200 bg-teal-100 px-2.5 py-1 text-teal-950">🧮 Every charge</span>
+          {FEATURES.AI_BEST_RADAR && <span className="rounded-full border border-cyan-300 bg-cyan-200 px-2.5 py-1 text-cyan-950">📡 Opportunity Radar</span>}
+          {FEATURES.AI_BEST_V2 && <span className="rounded-full border border-orange-200 bg-orange-100 px-2.5 py-1 text-orange-950">🧪 V2 engines</span>}
         </div>
-        <div className="relative mt-2.5 grid grid-cols-2 gap-1.5" role="tablist">
+        <div className="relative mt-3 grid grid-cols-2 gap-2" role="tablist">
           {(["CRUDEOIL", "NATURALGAS"] as const).map((s) => (
-            <button key={s} type="button" role="tab" aria-selected={sym === s} onClick={() => pick(s)} className={`rounded-2xl px-3 py-2 text-[13px] font-black transition ${sym === s ? "bg-white text-slate-950 shadow-lg" : "bg-white/15 text-white"}`}>
+            <button key={s} type="button" role="tab" aria-selected={sym === s} onClick={() => pick(s)} className={`rounded-2xl border px-3 py-2.5 text-[13px] font-black shadow-sm transition ${sym === s ? "border-blue-700 bg-gradient-to-r from-blue-700 to-violet-700 text-white shadow-md" : "border-white bg-white/80 text-slate-700 hover:bg-white"}`}>
               {s === "CRUDEOIL" ? "🛢️ " : "🔥 "}
               {MARKET_NAME[s]}
             </button>
           ))}
         </div>
       </header>
+      <CurrentCalls crude={crudeMarket} gas={gasMarket} now={now} />
       <MarketSummary crude={crudeMarket.view} gas={gasMarket.view} />
       <BestGuard name="AI-BEST">
         <Market key={sym} sym={sym} now={now} m={sym === "CRUDEOIL" ? crudeMarket : gasMarket} />

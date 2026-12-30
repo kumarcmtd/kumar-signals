@@ -27,7 +27,7 @@ export function PullbackStrip() {
   const { data: market } = useMarketStatus();
 
   // Ai Happy is the one-answer summary: no extra strip on top of it.
-  if (!isAlwaysLivePage(pathname) || pathname.startsWith("/ai-happy")) return null;
+  if (!isAlwaysLivePage(pathname) || pathname.startsWith("/ai-happy") || pathname.startsWith("/ai-best")) return null;
 
   // MCX shut: the live read has no intraday candles, so show the last session
   // and the next open instead of blank fields and a "wait for a 1H close" line.
