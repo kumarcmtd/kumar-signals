@@ -333,7 +333,7 @@ describe("evidence list, safety and the switch", () => {
     expect(page).toMatch(/\{FEATURES\.AI_BEST_RADAR && m\.radar && \(/);
     expect(page).toMatch(/<RadarPanel v=\{m\.radar\} tracked=\{tracked\} expanded=\{showDetails\} \/>/);
     const hook = readFileSync(join(__dirname, "../hooks/aiBest/useAiBest.ts"), "utf8");
-    expect(hook).toMatch(/FEATURES\.AI_BEST_RADAR \? buildRadar\(/);
+    expect(hook).toMatch(/FEATURES\.AI_BEST_RADAR && includeExtras \? buildRadar\(/);
   });
 });
 
