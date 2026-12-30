@@ -51,7 +51,7 @@ export function useBestBars(sym: BestSym) {
             feed: r.feed ?? failedFeed(r.error),
           };
         }
-        return { symbol: r.tradingSymbol ?? sym, candles: r.candles.slice(-KEEP), fullAt: now, asOf: r.asOf, feed: r.feed };
+        return { symbol: r.tradingSymbol ?? sym, candles: (r.candles ?? []).slice(-KEEP), fullAt: now, asOf: r.asOf ?? null, feed: r.feed ?? null };
       }
 
       const since = Date.parse(last.date) - 2 * 60_000;
@@ -65,11 +65,11 @@ export function useBestBars(sym: BestSym) {
           // Contract rollover: never keep showing old-contract candles as though they belonged to the new future.
           return { symbol: full.tradingSymbol ?? r.tradingSymbol, candles: [], fullAt: 0, asOf: null, feed: full.feed ?? failedFeed(full.error) };
         }
-        return { symbol: full.tradingSymbol ?? sym, candles: full.candles.slice(-KEEP), fullAt: now, asOf: full.asOf, feed: full.feed };
+        return { symbol: full.tradingSymbol ?? sym, candles: (full.candles ?? []).slice(-KEEP), fullAt: now, asOf: full.asOf ?? null, feed: full.feed ?? null };
       }
       const keep = prev.candles.filter((c) => Date.parse(c.date) < since);
       // The newest response re-sends the last two minutes, so its original exchange time applies to the merged list.
-      return { ...prev, candles: [...keep, ...r.candles].slice(-KEEP), asOf: r.asOf, feed: r.feed };
+      return { ...prev, candles: [...keep, ...(r.candles ?? [])].slice(-KEEP), asOf: r.asOf ?? null, feed: r.feed ?? null };
     },
     refetchInterval: 15_000,
     staleTime: 10_000,
