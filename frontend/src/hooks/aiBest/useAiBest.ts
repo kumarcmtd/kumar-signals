@@ -60,6 +60,15 @@ export interface BestMarket {
 
 export function useBestMarket(sym: BestSym, now: number, record = true, includeExtras = true): BestMarket {
   const bars = useBestBars(sym);
+  // Match AI20-20's fast option-premium sampling: refresh the shared quote query
+  // every 8s. React Query deduplicates this with other pages using the same key.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void queryClient.invalidateQueries({ queryKey: ["options-analytics", sym] });
+    }, 8_000);
+    return () => clearInterval(timer);
+  }, [queryClient, sym]);
   // With the excluded-row marks: AI-BEST applies its own, stricter rule (aiBestV2/reliability.ts bestDataQuality).
   const c5 = useCandles(sym, "5", { marked: true });
   const h30 = useHistory30m(sym, true);
