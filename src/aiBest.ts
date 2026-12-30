@@ -12,7 +12,7 @@
 //   CRUDEOILM, NATURALGAS, NATGASMINI, cached a day. A value outside a sane range is dropped, never guessed.
 
 import { cachePut, type Candle, type Env, UPSTOX_SEARCH_URL, upstoxJson } from "./env";
-import { intradayTime } from "./intradayTime";
+import { getIntradayFeedStatus, intradayTime } from "./intradayTime";
 import { getHistoricalIntradayCandles, getIntradayCandles, getNearestFuture, mainContractError } from "./upstox";
 import { markRemovedRows, periodOf, removedRows } from "./candleRows";
 import { degreeDays, parseOpenMeteo } from "./weather";
@@ -56,20 +56,48 @@ async function previousSession(env: Env, token: string, key: string, now: number
 
 export async function computeAiBestBars(env: Env, token: string, symbol: "CRUDEOIL" | "NATURALGAS", since: number | null, now = Date.now()) {
   const fut = await getNearestFuture(token, symbol);
-  if (!fut) return { error: mainContractError(symbol) };
-  const raw = await getIntradayCandles(token, fut.instrument_key);
+  if (!fut) return { error: mainContractError(symbol), tradingSymbol: null, candles: [], partial: since !== null, asOf: null, feed: null };
+
+  let raw: Candle[] | null = null;
+  let requestError: string | null = null;
+  try {
+    raw = await getIntradayCandles(token, fut.instrument_key);
+  } catch (e) {
+    requestError = String((e as Error)?.message ?? e).slice(0, 220);
+  }
+
+  const asOf = intradayTime(raw);
+  const remembered = getIntradayFeedStatus(fut.instrument_key);
+  const feed = {
+    source: remembered?.source ?? (raw ? "UPSTOX" as const : "UNAVAILABLE" as const),
+    dataAt: remembered?.dataAt ?? asOf,
+    checkedAt: remembered?.checkedAt ?? now,
+    lastAttemptAt: remembered?.lastAttemptAt ?? now,
+    lastSuccessAt: remembered?.lastSuccessAt ?? asOf,
+    lastError: requestError ?? remembered?.lastError ?? (raw ? null : "No one-minute candles were returned by Upstox."),
+  };
+
+  // A failed refresh may still return the last shared cache. Keep its original data time and
+  // explicitly label the fallback; the browser's 3-minute freshness gate must still block calls.
+  if (!raw || requestError) {
+    return {
+      tradingSymbol: fut.trading_symbol,
+      candles: [],
+      partial: since !== null,
+      asOf,
+      feed,
+      error: feed.lastError ?? "AI-BEST one-minute feed unavailable.",
+    };
+  }
+
   // Each excluded Upstox row marks the next minute of the same day (Candle.rowCheck): AI-BEST's own rule reads the
   // marks (frontend/src/utils/aiBestV2/reliability.ts). Clean minutes are passed on unchanged.
-  const today = raw ? markRemovedRows(raw, removedRows(raw), periodOf.minutes(1)) : [];
-  // When today's minutes came from the exchange (null = unknown): a candle counts as finished only if it ended by
-  // then, so the page never takes a candle that was still forming at the server for a finished one.
-  const asOf = intradayTime(raw);
-  if (since !== null) return { tradingSymbol: fut.trading_symbol, candles: today.filter((c) => Date.parse(c.date) >= since), partial: true, asOf };
+  const today = markRemovedRows(raw, removedRows(raw), periodOf.minutes(1));
+  if (since !== null) return { tradingSymbol: fut.trading_symbol, candles: today.filter((c) => Date.parse(c.date) >= since), partial: true, asOf, feed };
   const prev = await previousSession(env, token, fut.instrument_key, now).catch(() => [] as Candle[]);
   const start = today.length ? Date.parse(today[0].date) : Infinity;
-  return { tradingSymbol: fut.trading_symbol, candles: [...prev.filter((c) => Date.parse(c.date) < start), ...today], partial: false, asOf };
+  return { tradingSymbol: fut.trading_symbol, candles: [...prev.filter((c) => Date.parse(c.date) < start), ...today], partial: false, asOf, feed };
 }
-
 // ---- Weather-model snapshots ------------------------------------------------------------------------------------
 
 const BASKET = [
