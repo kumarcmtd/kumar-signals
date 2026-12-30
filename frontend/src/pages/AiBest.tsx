@@ -33,11 +33,11 @@ import { FEATURES } from "../config/features";
 
 const TAB_KEY = "ai-best-tab";
 
-/** A clock that moves every 15 seconds (the data refresh). */
+/** A clock that moves every 20 seconds with the dedicated one-minute feed refresh. */
 function useTick(): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 15_000) * 15_000);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 20_000) * 20_000);
   useEffect(() => {
-    const id = setInterval(() => setNow(Math.floor(Date.now() / 15_000) * 15_000), 5_000);
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 20_000) * 20_000), 5_000);
     return () => clearInterval(id);
   }, []);
   return now;
@@ -80,6 +80,21 @@ function Market({ sym, now, m }: { sym: BestSym; now: number; m: BestMarket }) {
           <p className="text-[11px] font-semibold text-amber-900">Nothing below is live: no opportunity is current, every trade plan is hidden and nothing can be recorded until fresh candles arrive.</p>
         </div>
       )}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <div className="min-w-0">
+          <p className="text-[10px] font-black uppercase tracking-wide text-slate-700">One-minute feed</p>
+          <p className="text-[10px] font-semibold text-slate-500">Automatic refresh every 20 seconds</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => { void m.refresh(); }}
+          disabled={m.refreshing}
+          aria-label={m.refreshing ? "Refreshing one-minute feed" : "Refresh one-minute feed now"}
+          className="shrink-0 rounded-xl bg-blue-700 px-3.5 py-2.5 text-[11px] font-black text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
+        >
+          {m.refreshing ? "↻ Refreshing…" : "↻ Refresh now"}
+        </button>
+      </div>
       <FeedHealth feed={m.feed} fresh={fresh} />
       <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <div className="min-w-0">
