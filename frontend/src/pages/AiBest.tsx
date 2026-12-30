@@ -54,6 +54,7 @@ function useReportAge(label: string, f: Freshness | null) {
 }
 
 function Market({ sym, now }: { sym: BestSym; now: number }) {
+  const [showDetails, setShowDetails] = useState(false);
   const m = useBestMarket(sym, now);
   const depth = useMarketDepth(sym);
   const globals = useGlobalMarkets();
@@ -77,31 +78,47 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           <p className="text-[11px] font-semibold text-amber-900">Nothing below is live: no opportunity is current, every trade plan is hidden and nothing can be recorded until fresh candles arrive.</p>
         </div>
       )}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-indigo-100 bg-white px-3 py-2 shadow-sm">
+        <div className="min-w-0">
+          <p className="text-[11px] font-black text-slate-800">SIMPLE VIEW</p>
+          <p className="text-[10px] leading-snug text-slate-500">Top confirmed setups first. Scores, charts, checks and audit details are hidden until expanded.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowDetails((x) => !x)}
+          aria-expanded={showDetails}
+          className="shrink-0 rounded-xl bg-indigo-600 px-3 py-2 text-[10.5px] font-black text-white shadow-sm"
+        >
+          {showDetails ? "Minimise" : "Expand details"}
+        </button>
+      </div>
       {FEATURES.AI_BEST_RADAR && m.radar && (
         <BestGuard name="Opportunity Radar">
-          <RadarPanel v={m.radar} tracked={tracked} />
+          <RadarPanel v={m.radar} tracked={tracked} expanded={showDetails} />
         </BestGuard>
       )}
-      <BestSignal v={v} stale={stale} />
-      <BestGuard name="Live pulse">
-        <BestPulse v={v} bars1={m.bars1} depth={depth.data && !depth.data.error ? depth.data : null} globals={globals.data ?? null} stale={stale} />
-      </BestGuard>
+      <BestSignal v={v} stale={stale} expanded={showDetails} />
+      <BestFold icon="📡" tone="sky" title="Live pulse" hint={stale ? "STALE data" : "market prices & context"} open={showDetails}>
+        <BestGuard name="Live pulse">
+          <BestPulse v={v} bars1={m.bars1} depth={depth.data && !depth.data.error ? depth.data : null} globals={globals.data ?? null} stale={stale} />
+        </BestGuard>
+      </BestFold>
       {FEATURES.AI_BEST_V2 && m.v2 && (
-        <BestFold icon="🧪" tone="fuchsia" title="V2 engines A · B · C" hint={stale ? "STALE data" : m.v2.status === "NO OPPORTUNITY" ? "nothing forming" : m.v2.status.toLowerCase()} open>
+        <BestFold icon="🧪" tone="fuchsia" title="V2 engines A · B · C" hint={stale ? "STALE data" : m.v2.status === "NO OPPORTUNITY" ? "nothing forming" : m.v2.status.toLowerCase()} open={showDetails}>
           <BestGuard name="V2 engines">
             <V2Panel sym={sym} v1={v} v={m.v2} stale={stale} />
           </BestGuard>
         </BestFold>
       )}
-      <BestFold icon={sym === "CRUDEOIL" ? "📰" : "🌦️"} tone="sky" title={sym === "CRUDEOIL" ? "News intelligence" : "Weather + news intelligence"} hint={v.catalyst ? "fresh catalyst" : v.backdrop.label} open>
+      <BestFold icon={sym === "CRUDEOIL" ? "📰" : "🌦️"} tone="sky" title={sym === "CRUDEOIL" ? "News intelligence" : "Weather + news intelligence"} hint={v.catalyst ? "fresh catalyst" : v.backdrop.label} open={showDetails}>
         <BestGuard name="Intelligence">
           <BestIntel v={v} />
         </BestGuard>
       </BestFold>
-      <BestFold icon="⚡" tone="orange" title="Fast scanner · 1m 3m 5m" hint={stale ? "STALE data" : `${v.setups.filter((s) => s.stage !== "EXTENDED").length} forming`} open>
+      <BestFold icon="⚡" tone="orange" title="Fast scanner · 1m 3m 5m" hint={stale ? "STALE data" : `${v.setups.filter((s) => s.stage !== "EXTENDED").length} forming`} open={showDetails}>
         <BestScanner v={v} stale={stale} />
       </BestFold>
-      <BestFold icon="🚦" tone="rose" title="Why no trade · data health" hint={v.verdict === "TRIGGERED" ? "all checks pass" : `${fails.length || v.reasons.length} reason(s)`}>
+      <BestFold icon="🚦" tone="rose" title="Why no trade · data health" hint={v.verdict === "TRIGGERED" ? "all checks pass" : `${fails.length || v.reasons.length} reason(s)`} open={showDetails}>
         <ul className="space-y-0.5">
           {(fails.length ? fails.map((c) => c.label) : v.reasons).map((r) => (
             <li key={r} className="text-[11.5px] font-semibold text-rose-700">
@@ -117,16 +134,16 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           ))}
         </ul>
       </BestFold>
-      <BestFold icon="🧮" tone="emerald" title="Profit calculator & risk settings" hint={`₹${settings.targetRs.toLocaleString("en-IN")} ${settings.mode} / lot · ${settings.lots} lot`}>
+      <BestFold icon="🧮" tone="emerald" title="Profit calculator & risk settings" hint={`₹${settings.targetRs.toLocaleString("en-IN")} ${settings.mode} / lot · ${settings.lots} lot`} open={showDetails}>
         <BestCalc sym={sym} lots={m.lots} />
       </BestFold>
-      <BestFold icon="📜" tone="indigo" title="Signal history & replay" hint={`${signals.length} on this phone`}>
+      <BestFold icon="📜" tone="indigo" title="Signal history & replay" hint={`${signals.length} on this phone`} open={showDetails}>
         <BestHistory bars1={m.bars1} now={now} sym={sym} />
       </BestFold>
-      <BestFold icon="🔬" tone="amber" title="Backtest audit" hint={AI_BEST_FACTS.markets[sym].validated ? "passed" : "not validated"}>
+      <BestFold icon="🔬" tone="amber" title="Backtest audit" hint={AI_BEST_FACTS.markets[sym].validated ? "passed" : "not validated"} open={showDetails}>
         <BestFacts sym={sym} />
       </BestFold>
-      <BestFold icon="💡" tone="teal" title="How AI-BEST decides">
+      <BestFold icon="💡" tone="teal" title="How AI-BEST decides" open={showDetails}>
         <ul className="space-y-1 text-[11.5px] font-semibold text-slate-700">
           <li>• Fast setups on finished 1-, 3- and 5-minute candles: support reversal, resistance rejection, breakout / breakdown and retest, VWAP reclaim / rejection, momentum expansion, catalyst impulse continuation. 15m-4h trends are context only.</li>
           <li>• {sym === "CRUDEOIL" ? "Crude: fresh material news (merged, rated, checked against the price reaction)" : "Natural Gas: an agreed GFS + ECMWF degree-day revision"} or the EIA report is the catalyst. It adds score; it never trades alone.</li>
@@ -134,7 +151,7 @@ function Market({ sym, now }: { sym: BestSym; now: number }) {
           <li>• Target ₹{settings.targetRs.toLocaleString("en-IN")} per lot {settings.mode === "net" ? "after brokerage, fees, taxes and slippage" : "before costs"}; the stop is the premium where the setup is wrong; reward : risk at least 1.2 : 1; a time exit; no entry in the last 30 minutes or just before the EIA report; daily loss and trade limits; no averaging, no chasing.</li>
           <li>• Score 0-100 (catalyst 25, price action 25, volume / momentum 20, levels / VWAP 15, option liquidity 15): 75+ needed to trigger. It is a ranking rule, not a probability.</li>
           {FEATURES.AI_BEST_RADAR && (
-            <li>• Opportunity Radar (top of the page): every developing setup on 1m / 3m / 5m, both sides — the existing scanner and the V2 engines before any score gate, option check or risk rule, plus strong volume candles, sudden reversals and breakout retests. Stages EARLY → DEVELOPING → CONFIRMED → EXTENDED; strength ranks the evidence (not a probability). Detection only: tap an opportunity for the option, stop, T1, T2, the ₹ target and what blocks execution — you decide.</li>
+            <li>• Opportunity Radar: the simple view puts only the strongest currently CONFIRMED, non-low-evidence setup on each side at the top. Early, developing, extended and low-evidence items stay in the expanded view. It is detection only; evidence strength is not a win probability.</li>
           )}
           {FEATURES.AI_BEST_V2 && (
             <>

@@ -1,7 +1,7 @@
 // AI-BEST's own card shells: a colourful fold that renders its body only when open, and a guard so a module error
 // pauses only that card (nothing here is shared with Ai Happy).
 
-import { Component, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 
 export type Tone = "sky" | "violet" | "amber" | "rose" | "emerald" | "indigo" | "orange" | "fuchsia" | "teal" | "slate";
 
@@ -21,6 +21,9 @@ const TONE: Record<Tone, { ring: string; chip: string; title: string; soft: stri
 
 export function BestFold({ title, icon, hint, tone = "indigo", open: start = false, children }: { title: string; icon: string; hint?: ReactNode; tone?: Tone; open?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(start);
+  // The page-level Simple / Full Analysis control can expand or collapse every detail section.
+  // A user can still open or close an individual fold after that global setting is applied.
+  useEffect(() => setOpen(start), [start]);
   const t = TONE[tone];
   return (
     <section className={`rounded-3xl bg-white p-3.5 shadow-md ring-2 ${t.ring}`}>

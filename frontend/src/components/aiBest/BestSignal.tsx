@@ -1,7 +1,5 @@
-// AI-BEST live signal: the verdict first (TRIGGERED / WATCH / NO TRADE / MCX CLOSED), then the exact contract, the
-// entry, the stop, T1 and the target with the rupees (net AND gross), the maximum loss, reward : risk, how long it
-// may take and when to get out; the score by part, and every mandatory check. Premiums beyond the entry are
-// Black-76 estimates. Nothing here is a promise.
+// AI-BEST V1 signal: the simple view shows only the verdict, trigger and four key option-premium levels.
+// The score, checks and detailed estimates are available in Full Analysis. Premiums beyond entry are modelled.
 
 import type { BestView } from "../../utils/aiBest/engine";
 import { AI_BEST_FACTS } from "../../utils/aiBest/facts";
@@ -22,13 +20,12 @@ function Row({ k, v, sub, tint }: { k: string; v: string; sub?: string; tint: st
 }
 
 /** stale = MCX open but the newest 1-minute candle is old: an old setup is labelled STALE and its plan is hidden. */
-export function BestSignal({ v, stale = null }: { v: BestView; stale?: Freshness | null }) {
+export function BestSignal({ v, stale = null, expanded = false }: { v: BestView; stale?: Freshness | null; expanded?: boolean }) {
   const look = VERDICT_LOOK[v.verdict];
   const d = v.decision;
   const opt = v.option?.chosen ?? null;
   const p = d?.plan ?? null;
   const facts = AI_BEST_FACTS.markets[v.sym];
-  const entryMax = p ? p.buy + 0.25 * (p.target - p.buy) : null;
   return (
     <section className={`overflow-hidden rounded-3xl bg-white shadow-lg ring-2 ${look.ring}`}>
       <div className={`h-2 bg-gradient-to-r ${BAR[v.verdict]}`} />
@@ -39,7 +36,8 @@ export function BestSignal({ v, stale = null }: { v: BestView; stale?: Freshness
           <span className={`ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-black ${facts.validated ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}`}>{facts.validated ? "Backtest passed (paper, modelled)" : "PAPER — NOT VALIDATED"}</span>
         </div>
         <p className="mt-1.5 text-[10.5px] font-black uppercase tracking-wider text-violet-500">Existing engine (v1)</p>
-        {!facts.validated && <p className="mt-1 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ {facts.short} Signals here are a paper forward test — not trade advice.</p>}
+        {!facts.validated && <p className="mt-1 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-orange-800">⚠ Backtest did not prove a profitable edge. This is paper-only — not a live recommendation.</p>}
+        {expanded && !facts.validated && <p className="text-[10.5px] font-semibold text-slate-500">{facts.short}</p> }
         {stale && (
           <div className="mt-2 rounded-2xl bg-amber-100 px-2.5 py-1.5 ring-1 ring-amber-300">
             <p className="text-[12.5px] font-black text-amber-950">⚠️ {d ? "STALE — NOT A LIVE OPPORTUNITY" : "STALE DATA — no live signal possible"}</p>
@@ -58,25 +56,30 @@ export function BestSignal({ v, stale = null }: { v: BestView; stale?: Freshness
         {v.verdict !== "CLOSED" && opt && p && d && !stale && (
           <>
             <p className="mt-2 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 px-2.5 py-1.5 text-[13px] font-black text-indigo-800">
-              🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness} · delta {opt.delta ?? "—"} · IV {opt.ivPct ?? "—"}% · spread {opt.spreadPct ?? "—"}%</span>
+              🎯 {opt.label} <span className="font-semibold text-slate-500">· {opt.moneyness}{expanded ? ` · delta ${opt.delta ?? "—"} · IV ${opt.ivPct ?? "—"}% · spread ${opt.spreadPct ?? "—"}%` : ""}</span>
             </p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "If triggered: entry at" : facts.validated ? "Buy at (ask)" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} sub={`skip above ₹${px(entryMax)}`} />
-              <Row tint="bg-rose-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={`future ${px(p.futStop)}`} />
-              <Row tint="bg-violet-50" k="T1 — stop to cost" v={`₹${px(p.t1)}`} sub={`future ${px(p.futT1)}`} />
-              <Row tint="bg-emerald-50" k={facts.validated ? "Target (sell at bid)" : "Paper exit at target (bid)"} v={`₹${px(p.target)}`} sub={`future ${px(p.futTarget)}`} />
-              <Row tint="bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
-              <Row tint="bg-rose-50" k="Max loss at stop" v={rs(p.maxLossRs)} sub={`reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
-              <Row tint="bg-amber-50" k="Needs the future to move" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
-              <Row tint="bg-amber-50" k="Time" v={`~${p.holdMin} min`} sub={`exit by ${clock(v.now + p.timeExitMin * 60_000)} if not done`} />
+              <Row tint="bg-sky-50" k={v.verdict !== "TRIGGERED" ? "If triggered · paper entry" : "Paper entry (ask)"} v={`₹${px(p.buy)}`} />
+              <Row tint="bg-rose-50" k="Stop (premium)" v={`₹${px(p.stop)}`} sub={expanded ? `future ${px(p.futStop)}` : undefined} />
+              <Row tint="bg-violet-50" k="T1" v={`₹${px(p.t1)}`} sub={expanded ? `future ${px(p.futT1)}` : undefined} />
+              <Row tint="bg-emerald-50" k="Paper target (bid)" v={`₹${px(p.target)}`} sub={expanded ? `future ${px(p.futTarget)}` : undefined} />
+              {expanded && (
+                <>
+                  <Row tint="bg-emerald-50" k="Net profit at target" v={rs(p.netRs)} sub={`gross ${rs(p.grossRs)} · charges ${rs(p.chargesRs)} · slippage ${rs(p.slippageRs)}`} />
+                  <Row tint="bg-rose-50" k="Max loss at stop" v={rs(p.maxLossRs)} sub={`reward : risk ${Number.isFinite(p.rr) ? p.rr : "—"} : 1`} />
+                  <Row tint="bg-amber-50" k="Future move needed" v={px(p.movePts)} sub={`${Number.isFinite(p.moveAtr5) ? p.moveAtr5 : "—"} five-minute ATR`} />
+                  <Row tint="bg-amber-50" k="Time estimate" v={`~${p.holdMin} min`} sub={`exit by ${clock(v.now + p.timeExitMin * 60_000)} if not done`} />
+                </>
+              )}
             </div>
             <p className="mt-1.5 text-[10.5px] font-semibold text-slate-500">
-              {p.qty} units ({p.lots} lot{p.lots > 1 ? "s" : ""} of {v.lot}
-              {v.lotFromExchange ? "" : ", usual lot — exchange list not loaded"}). Bought at the live ask, sold at the bid; premiums beyond the entry are Black-76 estimates at today's implied volatility — not promises. Bid-ask spread paid: {rs(p.spreadRs)}.
+              {expanded
+                ? `${p.qty} units (${p.lots} lot${p.lots > 1 ? "s" : ""} of ${v.lot}${v.lotFromExchange ? "" : ", usual lot — exchange list not loaded"}). Bought at the live ask, sold at the bid; premiums beyond the entry are Black-76 estimates at today's implied volatility — not promises. Bid-ask spread paid: ${rs(p.spreadRs)}.`
+                : "Paper price plan only. Entry uses the live ask; exits are model estimates, not actual option fills."}
             </p>
           </>
         )}
-        {d && (
+        {expanded && d && (
           <div className="mt-2.5 rounded-2xl bg-gradient-to-br from-fuchsia-50 via-violet-50 to-cyan-50 p-2.5">
             <div className="flex items-baseline gap-2">
               <p className="text-[12px] font-black text-slate-800">Score {d.score.total}/100</p>
@@ -101,7 +104,7 @@ export function BestSignal({ v, stale = null }: { v: BestView; stale?: Freshness
             </div>
           </div>
         )}
-        {d && (
+        {expanded && d && (
           <ul className="mt-2 space-y-0.5">
             {d.checks.map((c) => (
               <li key={c.label} className={`text-[11.5px] font-semibold ${c.ok === true ? "text-slate-600" : "text-rose-700"}`}>
@@ -110,7 +113,7 @@ export function BestSignal({ v, stale = null }: { v: BestView; stale?: Freshness
             ))}
           </ul>
         )}
-        {!d && v.reasons.length > 0 && (
+        {expanded && !d && v.reasons.length > 0 && (
           <ul className="mt-2 space-y-0.5">
             {v.reasons.map((r) => (
               <li key={r} className="text-[11.5px] font-semibold text-slate-600">

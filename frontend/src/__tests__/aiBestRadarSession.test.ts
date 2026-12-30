@@ -551,13 +551,13 @@ describe("the newest minute while its pass waits for the 5-minute feed: a displa
     const fresh = new Set(pv.list.filter((t) => !tracked.list.some((x) => x.id === t.id)).map((t) => t.id));
     expect(fresh.size).toBe(1);
     const view = { sym: "NATURALGAS", now: OPEN + 30 * M + 7_000, status: "LIVE", price: 326.3, atr5: 0.9, items: [a, other], manual: {}, context: [], catalyst: null, rel: [] } as unknown as RadarView;
-    const html = renderToStaticMarkup(createElement(RadarPanel, { v: view, tracked: { list: tracked.list, asOf: OPEN + 29 * M, building: null, preview: { list: pv.list, asOf: OPEN + 30 * M, fresh } } }));
+    const html = renderToStaticMarkup(createElement(RadarPanel, { v: view, tracked: { list: tracked.list, asOf: OPEN + 29 * M, building: null, preview: { list: pv.list, asOf: OPEN + 30 * M, fresh } }, expanded: true }));
     expect(html).toContain(tracked.list[0].id);
     expect(html).not.toContain([...fresh][0]);
-    expect(html.match(/ID in a moment/g)?.length).toBe(2); // the bearish headline card and its row
+    expect(html.match(/ID in a moment/g)?.length).toBe(1); // the preview row only; early setups are no longer headline cards
     expect(html).toContain("1 new in the newest minute, shown without an ID");
     expect(html).toContain("0 confirmed · 1 developing · 1 early");
-    const html2 = renderToStaticMarkup(createElement(RadarPanel, { v: view, tracked: { list: pv.list, asOf: OPEN + 30 * M, building: null } }));
+    const html2 = renderToStaticMarkup(createElement(RadarPanel, { v: view, tracked: { list: pv.list, asOf: OPEN + 30 * M, building: null }, expanded: true }));
     expect(html2).not.toContain("ID in a moment");
     expect(html2).not.toContain("new in the newest minute");
     expect(html2).toContain([...fresh][0]);
