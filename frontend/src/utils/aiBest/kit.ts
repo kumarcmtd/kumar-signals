@@ -20,6 +20,7 @@ export const SETUP_LABEL: Record<SetupId, string> = {
   vwapRejection: "VWAP rejection",
   momentum: "Momentum expansion",
   impulse: "Catalyst impulse continuation",
+  rapidContinuation: "Rapid continuation breakdown / breakout",
 };
 
 export const BEST = {
