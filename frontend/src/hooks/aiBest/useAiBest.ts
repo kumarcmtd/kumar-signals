@@ -129,5 +129,5 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
     }
     if (updates.length) upsert(updates);
   }, [view, v2, bars1, excluded, signals, upsert, sym, costs, now, record]);
-  return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, lots: lots.data?.lots ?? null, feed: bars.data?.feed ?? null };
+  return { view, v2, radar, radarFeeds, bars1, loading: bars.isLoading || c5.isLoading, chain: chainData && !chainData.error ? chainData : null, chainAt, lots: lots.data?.lots ?? null, feed: bars.data?.feed ?? null, refresh: () => bars.refetch(), refreshing: bars.isFetching };
 }
