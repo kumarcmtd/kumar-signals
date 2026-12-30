@@ -129,18 +129,40 @@ function MarketCallCard({ sym, call }: { sym: BestSym; call: MarketCall }) {
         <span className={`shrink-0 rounded-full px-2 py-1 text-[9.5px] font-black ${tone}`}>{badge}</span>
       </div>
       <p className="mt-1 text-[10.5px] font-semibold leading-snug text-slate-600">{detail}</p>
-      {active && (
+      {(call.kind === "active" || call.kind === "blocked") && call.optionLabel && call.entry !== undefined && call.stop !== undefined && call.target !== undefined && (
         <div className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/70 p-2">
           <p className="text-[11px] font-black leading-snug text-slate-900">{call.optionLabel}</p>
           <div className="mt-1 grid grid-cols-2 gap-1.5">
-            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-600">Entry ₹{call.entry.toFixed(2)}</p>
-            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-rose-700">SL ₹{call.stop.toFixed(2)}</p>
-            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-600">T1 ₹{call.t1.toFixed(2)}</p>
-            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-emerald-700">Target ₹{call.target.toFixed(2)}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-600">Entry (ask) ₹{call.entry.toFixed(2)}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-rose-700">Stop ₹{call.stop.toFixed(2)}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-600">Live LTP / bid ₹{call.live?.toFixed(2) ?? "—"} / ₹{call.bid?.toFixed(2) ?? "—"}</p>
+            <p className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-emerald-700">Main T1 ₹{call.target.toFixed(2)}</p>
           </div>
-          <p className="mt-1 text-[9.5px] font-bold text-emerald-800">
-            Premium move +{call.premiumMove.toFixed(2)} points · modelled net ₹{Math.round(call.netRs).toLocaleString("en-IN")} for {call.lots} lot{call.lots === 1 ? "" : "s"}
-          </p>
+          {call.midpoint !== undefined && <p className="mt-1 text-[9px] font-semibold text-slate-500">Halfway mark ₹{call.midpoint.toFixed(2)} · main T1 is the per-lot rupee objective.</p>}
+          {call.premiumMove !== undefined && call.netRs !== undefined && call.lots !== undefined && (
+            <p className="mt-1 text-[9.5px] font-bold text-emerald-800">
+              Premium move +{call.premiumMove.toFixed(2)} points · modelled net ₹{Math.round(call.netRs).toLocaleString("en-IN")} for {call.lots} lot{call.lots === 1 ? "" : "s"}
+            </p>
+          )}
+          {call.probability && (
+            <div className="mt-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+              {call.probability.probabilityPct !== null ? (
+                <>
+                  <p className="text-[11px] font-black text-indigo-900">Observed T1-before-stop rate: {call.probability.probabilityPct}%</p>
+                  <p className="text-[9px] font-semibold text-slate-500">
+                    {call.probability.wins}/{call.probability.samples} completed {call.probability.label} calls · 95% range {call.probability.lower95Pct}–{call.probability.upper95Pct}%
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-[10.5px] font-black text-slate-700">Probability not calibrated yet</p>
+                  <p className="text-[9px] font-semibold text-slate-500">
+                    {call.probability.samples}/{call.probability.samples + call.probability.needed} completed live-option outcomes · collecting at least 30 before showing a percentage.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
