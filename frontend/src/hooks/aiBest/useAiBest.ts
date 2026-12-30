@@ -170,6 +170,7 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
       targetRs: settings.targetRs,
       targetMode: settings.mode,
       costKey: JSON.stringify(costs),
+      passedChecks: trackDecision?.pass === true,
       openedAt: now,
       lastBid: nowBid,
       lastBidAt: nowBid !== null ? chainAt : null,
@@ -228,8 +229,8 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
 
   const marketOptionPapers = useMemo(() => optionPapers.filter((e) => e.id.startsWith(`${sym}|`)), [optionPapers, sym]);
   const targetProbability = useMemo(
-    () => trackSetup ? estimateTargetProbability(marketOptionPapers, trackSetup.side, trackSetup.id, trackSetup.tf, { targetRs: settings.targetRs, mode: settings.mode, lots: settings.lots, costKey: JSON.stringify(costs) }) : null,
-    [marketOptionPapers, trackSetup, settings.targetRs, settings.mode, settings.lots, costs],
+    () => trackSetup ? estimateTargetProbability(marketOptionPapers, trackSetup.side, trackSetup.id, trackSetup.tf, { targetRs: settings.targetRs, mode: settings.mode, lots: settings.lots, costKey: JSON.stringify(costs), passedChecks: trackDecision?.pass === true }) : null,
+    [marketOptionPapers, trackSetup, trackDecision?.pass, settings.targetRs, settings.mode, settings.lots, costs],
   );
   // Minutes the server excluded (malformed Upstox rows): an open paper signal that passes one becomes "unknown".
   const excluded = useMemo(() => excludedSpans(bars.data?.candles), [bars.data]);
