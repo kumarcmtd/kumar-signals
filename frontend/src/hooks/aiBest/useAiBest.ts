@@ -157,7 +157,7 @@ export function useBestMarket(sym: BestSym, now: number, record = true, includeE
   }) : undefined, [trackable, trackSetup]);
   const paperAnalyses = useMemo(() => [{
     tf: "LIVE",
-    decision: trackable ? (trackSetup?.side === "CE" ? "BUY" : "SELL") as const : "WAIT" as const,
+    decision: (trackable ? (trackSetup?.side === "CE" ? "BUY" : "SELL") : "WAIT") as Decision6,
     insufficient: trackable ? null : "No triggered setup with a fresh, usable option and complete plan.",
     optSide: trackable ? trackSetup?.side ?? null : null,
     meta: paperMeta,
