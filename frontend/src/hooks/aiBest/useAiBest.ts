@@ -27,6 +27,9 @@ import { mayRecord } from "../../utils/aiBest/freshness";
 import { usableNews } from "../../utils/aiBest/news";
 import type { OptionsAnalytics } from "../../types";
 import { useBestBars } from "./useBestBars";
+import { useTradeLog } from "../useTradeLog";
+import type { TradeLogEntry } from "../../utils/tradeLogCore";
+import { estimateTargetProbability, type TargetProbability } from "../../utils/aiBest/probability";
 
 export interface BestMarket {
   view: BestView;
