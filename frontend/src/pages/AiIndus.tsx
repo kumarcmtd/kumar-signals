@@ -157,6 +157,12 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
     return tradePlan({ side: primary.side, opt: pick.chosen, futures: underlying, F: pick.F, T: pick.T, invalidation: primary.invalidation, atr5: atr15 ?? 0, pace, lot, tick: TICK_SIZE[symbol], minutesToClose, costs: DEFAULT_COSTS, s: { targetRs: AI_INDUS.targetRs, mode: "net", lots: 1 } });
   }, [primary, pick, underlying, atr15, pace, lot, symbol, minutesToClose]);
   const moveGate = plan ? aiIndusMoveGate(plan.movePts, atr15) : null;
+  // The stop this page actually uses is the nearer of the invalidation premium and entry - 10 points,
+  // so the reward:risk shown must be measured against THAT stop, not the far invalidation premium.
+  const planStop = plan ? aiIndusStop(plan.stop, plan.buy) : null;
+  const planRr = plan && planStop !== null && plan.buy > planStop
+    ? Math.round(((plan.target - plan.buy) / (plan.buy - planStop)) * 100) / 100
+    : null;
 
   const repeated = !!primary && symbolHistory.some((e) => e.meta?.label === primary.eventKey);
 
@@ -170,7 +176,7 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
     { ok: lotOk, label: "Lot size", note: lotOk ? String(lot) : "unknown" },
     { ok: !!primary, label: "Signal", note: primary ? primary.method + " " + TF[primary.timeframe] + " " + primary.side : "no TREND / IGNITION / ORB yet" },
     { ok: !!pick?.chosen, label: "Liquid strike", note: pick?.chosen ? pick.chosen.label : (pick?.reasons?.[0] ?? "no chain") },
-    { ok: !!plan, label: "₹2,000 plan", note: plan ? "RR " + plan.rr + ":1" : "cannot model" },
+    { ok: !!plan, label: "₹2,000 plan", note: plan ? "RR " + (planRr ?? "—") + ":1 at stop ₹" + (planStop ?? 0).toFixed(2) : "cannot model" },
     { ok: !!moveGate && moveGate.ok, label: "Move gate", note: moveGate?.ratio === null || moveGate?.ratio === undefined ? "no ATR" : moveGate.ratio + " × ATR15 (max " + AI_INDUS.moveAtr15Max + ")" },
     { ok: !repeated, label: "Not repeated", note: repeated ? "duplicate event" : "new event" },
   ];
