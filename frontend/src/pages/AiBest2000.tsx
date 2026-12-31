@@ -161,14 +161,14 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
 
   return (
     <div className="space-y-3">
-      {opportunity && <div className={"rounded-2xl border p-3 " + (opportunity.stage === "CONFIRMED" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50")}>
+      {opportunity && !justClosedSameSetup && <div className={"rounded-2xl border p-3 " + (opportunity.stage === "CONFIRMED" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50")}>
         <div className="flex items-center justify-between gap-2"><p className="text-[11px] font-black text-slate-800">{opportunity.side} · {TF_LABEL[opportunity.timeframe]} · {opportunity.method}</p><span className={"rounded-full px-2 py-1 text-[9px] font-black " + (opportunity.stage === "CONFIRMED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{opportunity.stage}</span></div>
         <p className="mt-1 text-[10px] text-slate-600">{opportunity.side === "PE" ? "Support breakdown" : "Resistance breakout"} at ₹{opportunity.level.toFixed(2)} · reference close ₹{opportunity.triggerPrice.toFixed(2)}.</p>
         <p className="mt-1 text-[10px] text-slate-500">Setup strength {opportunity.strength}/100 · not a probability · relative volume {opportunity.relativeVolume === null ? "unavailable" : opportunity.relativeVolume + "x"}.</p>
         {block && <p className="mt-1 text-[10px] font-semibold text-amber-800">Option call not issued: {block}</p>}
       </div>}
       {trackedOpen && trackedLast && <PaperCallCard symbol={symbol} entry={trackedLast} livePremium={trackedPremium} chain={chain} candles5={candles5} history={tracked}/>}
-      {justClosedSameSetup && <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-700">Last call closed · {STATUS_LABEL[trackedLast.status]}</p><p className="mt-1 text-[10px] text-slate-500">The call has been saved in Call Log History. Waiting for a fresh setup.</p></div>}
+      {justClosedSameSetup && <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-700">Last call closed · {trackedLast?.status ? STATUS_LABEL[trackedLast.status] : "Closed"}</p><p className="mt-1 text-[10px] text-slate-500">The call has been saved in Call Log History. Waiting for a fresh setup.</p></div>}
       {!trackedOpen && !opportunity && !justClosedSameSetup && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-600">No option call right now</p><p className="mt-1 text-[10px] text-slate-400">All seven timeframes are scanned. A paper option call appears only when a completed breakout, liquid MCX contract and ₹2,000 net plan pass.</p></div>}
       {opportunity && !justClosedSameSetup && !trackedOpen && block && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Option feasibility</p><p className="mt-1 text-[10px] text-slate-600">{block} {pick?.reasons?.join(" · ")}</p></div>}
     </div>
@@ -253,10 +253,18 @@ function MarketPanel({ symbol, now }: { symbol: AiBest2000Symbol; now: number })
 }
 
 function HistoryLine({ symbol, entry }: { symbol: AiBest2000Symbol; entry: TradeLogEntry }) {
+  const lotSize = symbol === "CRUDEOIL" ? 100 : 1250;
+  const exitPrice = typeof entry.exitPrice === "number" ? entry.exitPrice : null;
+  const pnlPoints = exitPrice === null ? null : exitPrice - entry.entry;
+  const grossPnl = pnlPoints === null ? null : pnlPoints * lotSize;
+  const pnlLabel = grossPnl === null ? "" : (grossPnl >= 0 ? "+₹" : "−₹") + Math.abs(grossPnl).toLocaleString("en-IN");
   return <div className="rounded-xl border border-slate-100 bg-white px-3 py-2">
     <div className="flex items-center justify-between gap-2"><p className="text-xs font-black text-slate-700">{entry.strike} {entry.optSide} · Entry ₹{entry.entry.toFixed(2)}</p><span className={"shrink-0 text-[9px] font-black " + (entry.status === "sl_hit" ? "text-rose-600" : entry.closed ? "text-emerald-600" : "text-sky-600")}>{STATUS_LABEL[entry.status]}</span></div>
     <p className="mt-1 text-[9px] text-slate-400">{MARKET_NAME[symbol]} · {entry.meta?.label ?? "AI-BEST 2000"} · Called {formatTime(entry.openedAt)}{entry.closedAt ? " · Closed " + formatTime(entry.closedAt) : ""}</p>
+    {entry.closed && exitPrice !== null && <p className={"mt-1 text-[10px] font-bold " + (grossPnl !== null && grossPnl < 0 ? "text-rose-600" : "text-emerald-600")}>Exit ₹{exitPrice.toFixed(2)} · {pnlPoints !== null && pnlPoints >= 0 ? "+" : ""}{pnlPoints?.toFixed(2)} premium points · Approx gross P&amp;L {pnlLabel}</p>}
+    {entry.closed && exitPrice === null && <p className="mt-1 text-[9px] text-slate-500">Closed · exit premium was not recorded.</p>}
     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-500"><span className={entry.targetsHit[0] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[0] ?? (entry.targetsHit[0] ? 1 : 0))} T1 ₹{entry.targets[0].toFixed(2)}</span><span className={entry.targetsHit[1] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[1] ?? (entry.targetsHit[1] ? 1 : 0))} T2 ₹{entry.targets[1].toFixed(2)}</span><span className={entry.targetsHit[2] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[2] ?? (entry.targetsHit[2] ? 1 : 0))} T3 ₹{entry.targets[2].toFixed(2)}</span><span>SL ₹{effectiveStopFor(entry).toFixed(2)}</span></div>
+    <p className="mt-1 text-[8px] text-slate-400">Approximate gross P&amp;L before brokerage, taxes and slippage.</p>
   </div>;
 }
 interface HistoryRow { symbol: AiBest2000Symbol; entry: TradeLogEntry; key: string; }
