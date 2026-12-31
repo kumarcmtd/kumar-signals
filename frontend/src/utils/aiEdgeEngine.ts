@@ -74,8 +74,6 @@ export const ENGINES: EngineDef[] = [
   { id: "aitest", label: "AI-Test (V2/Pro)", prefix: null, route: "/ai-test-v2" },
   // Ai Happy follows the other pages' calls; its own log keeps its own record.
   { id: "happy", label: "Ai Happy", prefix: "HAPPY", route: "/ai-happy" },
-  { id: "aiindus", label: "AI-INDUS", prefix: "AIINDUS", route: "/ai-indus" },
-  { id: "aibest2000", label: "AI-BEST 2000", prefix: "AIBEST2000", route: "/ai-best-2000" },
 ];
 
 export function engineForKey(key: string): EngineDef | null {
