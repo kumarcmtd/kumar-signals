@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Candle } from "../types";
 import type { TradeLogEntry } from "../utils/tradeLogCore";
 import type { McxSession } from "../utils/mcxSession";
-import { aiIndusMoveGate, atrBefore, buildAiIndusFrames, detectAiIndusSignal, scanAiIndusTimeframes, postExitVerdict, aiIndusCoach, AI_INDUS } from "../utils/aiIndus";
+import { aiIndusMoveGate, atrBefore, buildAiIndusFrames, detectAiIndusSignal, scanAiIndusTimeframes, postExitVerdict, aiIndusCoach, isEdgeTimeframe, AI_INDUS } from "../utils/aiIndus";
 import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExit";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS } from "../utils/strategy/costs";
@@ -277,5 +277,18 @@ describe("AI-INDUS entry coach", () => {
   });
   it("has no read without enough candles", () => {
     expect(aiIndusCoach(c15(5, 0.2), 2, 100, null).state).toBe("NO_TREND");
+  });
+});
+
+describe("AI-INDUS edge timeframes (from the AI Edge report)", () => {
+  it("lets Crude Oil trade only 30m and 1h, Natural Gas 1h, 15m and 10m", () => {
+    expect(isEdgeTimeframe("CRUDEOIL", 30)).toBe(true);
+    expect(isEdgeTimeframe("CRUDEOIL", 60)).toBe(true);
+    expect(isEdgeTimeframe("CRUDEOIL", 15)).toBe(false);
+    expect(isEdgeTimeframe("CRUDEOIL", 10)).toBe(false);
+    expect(isEdgeTimeframe("NATURALGAS", 60)).toBe(true);
+    expect(isEdgeTimeframe("NATURALGAS", 15)).toBe(true);
+    expect(isEdgeTimeframe("NATURALGAS", 30)).toBe(false);
+    expect(isEdgeTimeframe("NATURALGAS", 5)).toBe(false);
   });
 });
