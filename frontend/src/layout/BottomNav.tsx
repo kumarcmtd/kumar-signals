@@ -48,6 +48,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     title: "🏆 AI-Best (new) · 📈 Ai-Chart · 📰 Ai-News · ⚡ Super Fast · 💎 Ai-Trust · 🔁 AI-Up",
     items: [
       ...(FEATURES.AI_BEST ? [{ to: "/ai-best", label: "AI-Best", icon: Trophy }] : []),
+      { to: "/ai-best-2000", label: "AI-BEST 2000", icon: Crosshair },
       { to: "/ai-chart", label: "Ai-Chart", icon: CandlestickChart },
       { to: "/ai-news", label: "Ai-News", icon: Rss },
       { to: "/ai-super-fast", label: "Super Fast", icon: Zap },

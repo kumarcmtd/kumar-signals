@@ -34,6 +34,7 @@ import { lazy, Suspense } from "react";
 // Loaded on first visit: keeps the chart page out of the app's main bundle.
 const AiChartPage = lazy(() => import("./pages/AiChartPage").then((m) => ({ default: m.AiChartPage })));
 const AiHappy = lazy(() => import("./pages/AiHappy").then((m) => ({ default: m.AiHappy })));
+const AiBest2000 = lazy(() => import("./pages/AiBest2000").then((m) => ({ default: m.AiBest2000 })));
 const AiBest = lazy(() => import("./pages/AiBest").then((m) => ({ default: m.AiBest })));
 const AiCallReport = lazy(() => import("./pages/AiCallReport").then((m) => ({ default: m.AiCallReport })));
 import { LevelCrossScan } from "./pages/LevelCrossScan";
@@ -84,6 +85,14 @@ function App() {
           <Route path="/ai-20-20" element={<AiTwentyTwenty />} />
           <Route path="/ai-super-fast" element={<AiSuperFast />} />
           <Route path="/ai-lite" element={<AiLite />} />
+          <Route
+            path="/ai-best-2000"
+            element={
+              <Suspense fallback={<p className="text-[12px] text-slate-500 p-6 text-center">Loading AI-BEST 2000 paper engine…</p>}>
+                <AiBest2000 />
+              </Suspense>
+            }
+          />
           <Route
             path="/ai-happy"
             element={
