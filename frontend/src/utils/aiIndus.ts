@@ -452,3 +452,67 @@ export function postExitVerdict(optSide: "CE" | "PE", closedAt: number | null, c
     text: "After the close the price moved " + round2(Math.max(up, down)) + " pts either way — no clear follow-through.",
   };
 }
+
+/** The entry coach: when you open the page after the price has already moved, should you enter now,
+ *  wait for a pullback, or leave it alone? Read from the 15-minute trend, not from a signal. */
+export type CoachState = "ENTER" | "WAIT_PULLBACK" | "DONT_CHASE" | "TREND_OVER" | "NO_TREND";
+export interface EntryCoach {
+  state: CoachState;
+  side: AiIndusSide | null;
+  title: string;
+  detail: string;
+  /** How far the price is from EMA20, in 15-minute ATRs (signed in the trend's direction). */
+  distAtr: number | null;
+  /** The level to wait for on a pullback (EMA20). */
+  level: number | null;
+}
+
+export function aiIndusCoach(c15: Candle[], atr15: number | null, price: number | null, dayOpen: number | null): EntryCoach {
+  const none = (state: CoachState, title: string, detail: string): EntryCoach => ({ state, side: null, title, detail, distAtr: null, level: null });
+  if (!c15.length || price === null || atr15 === null || !(atr15 > 0)) {
+    return none("NO_TREND", "NO READ YET", "Not enough 15-minute candles to judge the trend. Wait for the data.");
+  }
+  const closes = [...c15.map((c) => c.close), price];
+  const fast = emaOf(closes, AI_INDUS.trendEmaFast);
+  const slow = emaOf(closes, AI_INDUS.trendEmaSlow);
+  if (fast === null || slow === null) {
+    return none("NO_TREND", "NO READ YET", "The EMA stack needs 50 fifteen-minute candles. Wait for the data.");
+  }
+  const gap = fast - slow;
+  if (Math.abs(gap) < atr15 * 0.15) {
+    return { state: "NO_TREND", side: null, title: "NO TREND — STAY OUT", detail: "EMA20 " + round2(fast) + " and EMA50 " + round2(slow) + " are flat together. A sideways market eats option premium.", distAtr: round2((price - fast) / atr15), level: round2(fast) };
+  }
+  const up = gap > 0;
+  const side: AiIndusSide = up ? "CE" : "PE";
+  const dist = (up ? price - fast : fast - price) / atr15;
+  const d = Math.round(dist * 10) / 10;
+
+  // Price on the wrong side of EMA20 by more than half an ATR: the leg has lost its momentum.
+  if (dist < -0.5) {
+    return { state: "TREND_OVER", side, title: "TREND OVER — DON'T ENTER", detail: "Price " + round2(price) + " is " + round2(Math.abs(dist)) + " ATR back through EMA20 " + round2(fast) + ". The " + (up ? "up" : "down") + " leg has stalled — wait for a fresh setup.", distAtr: d, level: round2(fast) };
+  }
+  // No new extreme in the last 6 bars while already stretched: the push has stopped.
+  const recent = c15.slice(-6);
+  if (recent.length === 6 && dist > 1.2) {
+    const hi = Math.max(...recent.map((c) => c.high));
+    const lo = Math.min(...recent.map((c) => c.low));
+    const noProgress = up ? hi < Math.max(...c15.slice(-20).map((c) => c.high)) : lo > Math.min(...c15.slice(-20).map((c) => c.low));
+    if (noProgress) {
+      return { state: "TREND_OVER", side, title: "TREND OVER — DON'T CHASE", detail: "No new " + (up ? "high" : "low") + " in the last 6 fifteen-minute bars and the price is already " + d + " ATR from EMA20 " + round2(fast) + ". The push has stopped.", distAtr: d, level: round2(fast) };
+    }
+  }
+  // Already far from the open of the session: most of the day's move is spent.
+  if (dayOpen !== null && dayOpen > 0) {
+    const dayMove = (up ? price - dayOpen : dayOpen - price) / atr15;
+    if (dayMove > 4) {
+      return { state: "DONT_CHASE", side, title: "DON'T CHASE — MOVE MOSTLY DONE", detail: "Price is already " + Math.round(dayMove) + " ATR from the day's open " + round2(dayOpen) + " (" + round2(Math.abs(price - dayOpen)) + " pts). Wait for a pullback to EMA20 " + round2(fast) + ".", distAtr: d, level: round2(fast) };
+    }
+  }
+  if (dist <= 1) {
+    return { state: "ENTER", side, title: "ENTER NOW — TREND FRESH", detail: "Price is " + d + " ATR from EMA20 " + round2(fast) + " with EMA20 " + (up ? ">" : "<") + " EMA50 — close to value, room to run. Stop below the last swing; target ₹2,000 net.", distAtr: d, level: round2(fast) };
+  }
+  if (dist <= 2) {
+    return { state: "WAIT_PULLBACK", side, title: "WAIT FOR PULLBACK", detail: "Price is " + d + " ATR above value (EMA20 " + round2(fast) + "). Don't buy the stretch — wait for a pullback to ~" + round2(fast) + " that holds, then enter.", distAtr: d, level: round2(fast) };
+  }
+  return { state: "DONT_CHASE", side, title: "DON'T CHASE — TOO EXTENDED", detail: "Price is " + d + " ATR from EMA20 " + round2(fast) + ". A pullback to ~" + round2(fast) + " is the next sensible entry, not here.", distAtr: d, level: round2(fast) };
+}
