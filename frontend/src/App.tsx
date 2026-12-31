@@ -35,6 +35,7 @@ import { lazy, Suspense } from "react";
 const AiChartPage = lazy(() => import("./pages/AiChartPage").then((m) => ({ default: m.AiChartPage })));
 const AiHappy = lazy(() => import("./pages/AiHappy").then((m) => ({ default: m.AiHappy })));
 const AiBest2000 = lazy(() => import("./pages/AiBest2000").then((m) => ({ default: m.AiBest2000 })));
+const AiIndus = lazy(() => import("./pages/AiIndus").then((m) => ({ default: m.AiIndus })));
 const AiBest = lazy(() => import("./pages/AiBest").then((m) => ({ default: m.AiBest })));
 const AiCallReport = lazy(() => import("./pages/AiCallReport").then((m) => ({ default: m.AiCallReport })));
 import { LevelCrossScan } from "./pages/LevelCrossScan";
@@ -85,6 +86,14 @@ function App() {
           <Route path="/ai-20-20" element={<AiTwentyTwenty />} />
           <Route path="/ai-super-fast" element={<AiSuperFast />} />
           <Route path="/ai-lite" element={<AiLite />} />
+          <Route
+            path="/ai-indus"
+            element={
+              <Suspense fallback={<p className="text-[12px] text-slate-500 p-6 text-center">Loading AI-INDUS paper engine…</p>}>
+                <AiIndus />
+              </Suspense>
+            }
+          />
           <Route
             path="/ai-best-2000"
             element={
