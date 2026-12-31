@@ -111,7 +111,7 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
   const pick = useMemo(() => (!opportunity || futuresPrice === null || chainAt === null) ? null : pickOption(symbol, opportunity.side, chain, chainAt, futuresPrice, now), [opportunity, symbol, chain, chainAt, futuresPrice, now]);
   const plan = useMemo(() => {
     if (!opportunity || opportunity.stage !== "CONFIRMED" || !pick?.chosen || pick.T === null || pick.F === null || futuresPrice === null || atr5 === null || lot === null) return null;
-    return tradePlan({ side: opportunity.side, opt: pick.chosen, futures: futuresPrice, F: pick.F, T: pick.T, invalidation: opportunity.invalidation, atr5, pace, lot, tick: TICK_SIZE[symbol], minutesToClose, costs: DEFAULT_COSTS, s: { targetRs: 2000, mode: "net", lots: 1 } });
+    return tradePlan({ side: opportunity.side, opt: pick.chosen, futures: futuresPrice, F: pick.F, T: pick.T, invalidation: opportunity.invalidation, atr5, pace, lot, tick: TICK_SIZE[symbol], minutesToClose, costs: DEFAULT_COSTS, s: { targetRs: 2000, mode: "net", lots: 1, stopRiskCapRs: 1000 } });
   }, [opportunity, pick, futuresPrice, atr5, pace, lot, symbol, minutesToClose]);
   const moveAtr = plan && opportunity?.atr ? plan.movePts / opportunity.atr : null;
   const issuedToday = Object.entries(allLogs).filter(([name]) => name.startsWith(PREFIX + "-")).reduce((sum, [, list]) => sum + list.filter((entry) => sessionDayKey(entry.openedAt) === sessionDayKey(now)).length, 0);
@@ -123,7 +123,7 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
       : open ? "An AI-BEST 2000 option call is already running for this commodity."
         : opportunity.stage !== "CONFIRMED" ? "Breakout is WATCH only: candle/volume confirmation has not passed."
           : !pick?.chosen ? (pick?.reasons[0] ?? "No liquid ATM/ITM option candidate.")
-            : !plan ? "The ₹2,000 NET target cannot be modelled from this option."
+            : !plan ? "The ₹2,000 NET target cannot be modelled within the ₹1,000 maximum net stop-risk per lot, or the option/underlying price model is unavailable."
               : !(plan.stop < plan.buy && plan.target > plan.buy) ? "Premium risk levels are invalid; paper call withheld."
                 : !(plan.rr >= 1.2) ? "Net reward:risk " + plan.rr + ":1 is below 1.2:1."
                   : plan.timeExitMin < 10 ? "Too little session time remains for the estimated option move."
@@ -143,6 +143,7 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
         "Entry uses live ask + configured slippage: ₹" + plan.buy.toFixed(2),
         "T1 estimates ₹2,000 NET / lot; underlying move " + plan.movePts.toFixed(2) + " points (" + (moveAtr === null ? "—" : moveAtr.toFixed(1)) + " trigger-timeframe ATR)",
         "Estimated max loss ₹" + plan.maxLossRs.toLocaleString("en-IN") + " / lot; net reward:risk " + plan.rr + ":1",
+        "Stop policy: maximum modelled net loss ₹1,000 per lot; structural invalidation must fit inside this cap.",
         "Estimated costs/spread/slippage ₹" + (plan.chargesRs + plan.spreadRs + plan.slippageRs).toLocaleString("en-IN"),
       ],
       confirmingTimeframes: allOpportunities.filter((item) => item.stage === "CONFIRMED" && item.side === opportunity.side).map((item) => TF_LABEL[item.timeframe]),
@@ -312,7 +313,7 @@ export function AiBest2000() {
       <div className="flex items-center justify-between gap-2"><div><p className="text-[11px] font-black text-blue-700">Kumar Signals Pro</p><p className="text-[10px] font-semibold text-slate-500">MCX Crude Oil & Natural Gas · CE/PE Options</p></div><span className={"rounded-full px-2.5 py-1 text-[9px] font-black " + (market?.isOpen ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600")}>{market?.isOpen ? "MCX OPEN" : "MCX CLOSED"}</span></div>
       <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-950">AI-BEST <span className="bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text text-transparent">2000</span></h1>
       <p className="text-[11px] leading-relaxed text-slate-600">Multi-timeframe support breakdown and resistance breakout scanner. Futures are reference data only; every published call is an MCX option premium paper call.</p>
-      <div className="mt-3 flex flex-wrap gap-1.5 text-[9px] font-black"><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">1m · 3m · 5m · 10m · 15m · 30m · 1h</span><span className="rounded-full bg-indigo-100 px-2.5 py-1 text-indigo-900">₹2,000 NET / lot at T1</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">PAPER ONLY · NO ORDERS</span></div>
+      <div className="mt-3 flex flex-wrap gap-1.5 text-[9px] font-black"><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">1m · 3m · 5m · 10m · 15m · 30m · 1h</span><span className="rounded-full bg-indigo-100 px-2.5 py-1 text-indigo-900">₹2,000 NET / lot at T1</span><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">₹1,000 MAX MODELLED LOSS / LOT</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">PAPER ONLY · NO ORDERS</span></div>
     </header>
     <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3"><p className="flex items-center gap-1.5 text-[11px] font-black text-amber-900"><ShieldCheck size={14}/> Separate paper engine</p><p className="mt-1 text-[10px] leading-relaxed text-amber-800">AI-BEST V1 is unchanged. This page uses its own AIBEST2000 history keys, records each issued option call, and never submits broker orders. New rules are not yet validated; historical probabilities remain blank until this engine builds resolved paper history.</p></section>
     <div className="space-y-4"><MarketPanel symbol="CRUDEOIL" now={now}/><MarketPanel symbol="NATURALGAS" now={now}/></div>
