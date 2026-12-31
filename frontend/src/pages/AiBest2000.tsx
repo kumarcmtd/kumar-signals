@@ -115,8 +115,9 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
   }, [opportunity, pick, futuresPrice, atr5, pace, lot, symbol, minutesToClose]);
   const moveAtr = plan && opportunity?.atr ? plan.movePts / opportunity.atr : null;
   const issuedToday = Object.entries(allLogs).filter(([name]) => name.startsWith(PREFIX + "-")).reduce((sum, [, list]) => sum + list.filter((entry) => sessionDayKey(entry.openedAt) === sessionDayKey(now)).length, 0);
+  const issuedTodayThisSymbol = history.filter((entry) => sessionDayKey(entry.openedAt) === sessionDayKey(now)).length;
   const dailyLoss = Object.entries(allLogs).filter(([name]) => name.startsWith(PREFIX + "-")).reduce((sum, [name, list]) => sum + list.filter((entry) => entry.closed && entry.closedAt !== null && sessionDayKey(entry.closedAt) === sessionDayKey(now) && (entry.status === "sl_hit" || entry.status === "closed_eod")).reduce((loss, entry) => loss + Math.max(0, (entry.entry - (entry.exitPrice ?? entry.stop)) * (name.includes("NATURALGAS") ? 1250 : 100)), 0), 0);
-  const cooldown = last && last.closed && last.status === "sl_hit" && last.closedAt !== null && now - last.closedAt < 10 * 60_000;
+  const cooldown = last && last.closed && last.status === "sl_hit" && last.closedAt !== null && now - last.closedAt < 5 * 60_000;
   const repeated = !!opportunity && history.some((entry) => entry.meta?.label === opportunity.eventKey);
   const block = !opportunity ? null
     : !canCreate ? (dataReason ?? "Data checks are not complete.")
@@ -127,8 +128,8 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
               : !(plan.stop < plan.buy && plan.target > plan.buy) ? "Premium risk levels are invalid; paper call withheld."
                 : !(plan.rr >= 1.2) ? "Net reward:risk " + plan.rr + ":1 is below 1.2:1."
                   : plan.timeExitMin < 10 ? "Too little session time remains for the estimated option move."
-                    : moveAtr !== null && moveAtr > 4 ? "₹2,000 NET needs " + moveAtr.toFixed(1) + " trigger-timeframe ATR; limit 4."
-                      : issuedToday >= 3 ? "Daily paper-call limit reached (3 across both markets)."
+                    : moveAtr !== null && moveAtr > 6 ? "₹2,000 NET needs " + moveAtr.toFixed(1) + " trigger-timeframe ATR; limit 6."
+                      : issuedToday >= 6 || issuedTodayThisSymbol >= 3 ? "Daily paper-call limit reached (maximum 6 total, 3 per commodity)."
                         : dailyLoss >= 4000 ? "Daily paper loss limit reached (₹4,000)."
                           : cooldown ? "10-minute cooldown after the last stop."
                             : repeated ? "This exact breakout event has already been recorded."
@@ -170,7 +171,7 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
       {trackedOpen && trackedLast && <PaperCallCard symbol={symbol} entry={trackedLast} livePremium={trackedPremium} chain={chain} candles5={candles5} history={tracked}/>}
       {justClosedSameSetup && <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-700">Last call closed · {trackedLast?.status ? STATUS_LABEL[trackedLast.status] : "Closed"}</p><p className="mt-1 text-[10px] text-slate-500">The call has been saved in Call Log History. Waiting for a fresh setup.</p></div>}
       {!trackedOpen && !opportunity && !justClosedSameSetup && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-600">No option call right now</p><p className="mt-1 text-[10px] text-slate-400">All seven timeframes are scanned. A paper option call appears only when a completed breakout, liquid MCX contract and ₹2,000 net plan pass.</p></div>}
-      {opportunity && !justClosedSameSetup && !trackedOpen && block && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Option feasibility</p><p className="mt-1 text-[10px] text-slate-600">{block} {pick?.reasons?.join(" · ")}</p></div>}
+      {opportunity && !justClosedSameSetup && !trackedOpen && block && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Option feasibility</p><p className="mt-1 text-[10px] text-slate-600">{block} {pick?.reasons?.join(" · ")}</p>{pick?.cands?.length ? <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">{pick.cands.map((candidate) => <p key={candidate.strike} className="text-[9px] text-slate-500">{candidate.moneyness} {candidate.strike} {candidate.side}: {candidate.ok ? "eligible" : candidate.reasons.join(", ")}</p>)}</div> : null}</div>}
     </div>
   );
 }
