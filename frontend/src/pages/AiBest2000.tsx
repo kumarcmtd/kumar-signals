@@ -275,10 +275,11 @@ export function AiBest2000() {
     for (const row of localRows) byId.set(row.key + "|" + row.entry.id, row);
     for (const row of ledger.data?.rows ?? []) {
       if (row.kind !== "log" || !row.k.startsWith(PREFIX + "-")) continue;
-      const existing = byId.get(row.id);
+      const ledgerKey = row.k + "|" + row.id;
+      const existing = byId.get(ledgerKey);
       if (existing && (existing.entry.closed || !row.e.closed)) continue;
       const symbol: AiBest2000Symbol = row.k.includes("NATURALGAS") ? "NATURALGAS" : "CRUDEOIL";
-      byId.set(row.id, { symbol, entry: row.e });
+      byId.set(ledgerKey, { symbol, entry: row.e, key: row.k });
     }
     return [...byId.values()].sort((a, b) => b.entry.openedAt - a.entry.openedAt);
   }, [localRows, ledger.data]);
