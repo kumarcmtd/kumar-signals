@@ -20,7 +20,7 @@ import { pickOption } from "../utils/aiBest/options";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS, LOT_SIZE, TICK_SIZE } from "../utils/strategy/costs";
 import {
-  AI_INDUS, AI_INDUS_TIMEFRAMES, atrBefore, buildAiIndusFrames, aiIndusMoveGate, scanAiIndusTimeframes, postExitVerdict,
+  AI_INDUS, AI_INDUS_TIMEFRAMES, atrBefore, buildAiIndusFrames, aiIndusMoveGate, scanAiIndusTimeframes, postExitVerdict, aiIndusCoach,
   type AiIndusSymbol, type AiIndusTimeframe, type PostExit,
 } from "../utils/aiIndus";
 import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExit";
@@ -218,6 +218,18 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
     }
   }, [allLogs, chainNow, now, slotKeys, setTradeLog]);
 
+  const dayKey = new Date(now + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const today5 = frames[5].filter((c) => new Date(Date.parse(c.date) + 5.5 * 3600_000).toISOString().slice(0, 10) === dayKey);
+  const dayOpen = today5.length ? today5[0].open : null;
+  const coach = aiIndusCoach(frames[15], atr15, underlying, dayOpen);
+  const coachTone = coach.state === "ENTER"
+    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+    : coach.state === "WAIT_PULLBACK"
+      ? "border-amber-200 bg-amber-50 text-amber-800"
+      : coach.state === "DONT_CHASE" || coach.state === "TREND_OVER"
+        ? "border-rose-200 bg-rose-50 text-rose-800"
+        : "border-slate-200 bg-slate-50 text-slate-600";
+
   const side = primary?.side ?? null;
   const ring = side === "CE" ? "border-emerald-200" : side === "PE" ? "border-rose-200" : "border-white";
   const glow = side === "CE" ? "shadow-[0_18px_40px_-24px_rgba(16,185,129,0.55)]" : side === "PE" ? "shadow-[0_18px_40px_-24px_rgba(244,63,94,0.55)]" : "shadow-[0_18px_40px_-24px_rgba(79,70,229,0.35)]";
@@ -252,6 +264,11 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
             </div>
           );
         })}
+      </div>
+
+      <div className={"mt-3 rounded-2xl border p-3 " + coachTone}>
+        <p className="text-[10px] font-black uppercase tracking-wide">{coach.side ? coach.side + " · " : ""}{coach.title}</p>
+        <p className="mt-1 text-[11px] leading-relaxed">{coach.detail}</p>
       </div>
 
       {primary && (

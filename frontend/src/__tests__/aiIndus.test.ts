@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Candle } from "../types";
 import type { TradeLogEntry } from "../utils/tradeLogCore";
 import type { McxSession } from "../utils/mcxSession";
-import { aiIndusMoveGate, atrBefore, buildAiIndusFrames, detectAiIndusSignal, scanAiIndusTimeframes, postExitVerdict, AI_INDUS } from "../utils/aiIndus";
+import { aiIndusMoveGate, atrBefore, buildAiIndusFrames, detectAiIndusSignal, scanAiIndusTimeframes, postExitVerdict, aiIndusCoach, AI_INDUS } from "../utils/aiIndus";
 import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExit";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS } from "../utils/strategy/costs";
@@ -243,5 +243,39 @@ describe("AI-INDUS post-exit verdict", () => {
     expect(postExitVerdict("CE", closedAt, bars, 35)?.verdict).toBe("flat");
     expect(postExitVerdict("CE", null, bars, 35)).toBeNull();
     expect(postExitVerdict("CE", closedAt, [], 35)).toBeNull();
+  });
+});
+
+describe("AI-INDUS entry coach", () => {
+  const c15 = (n: number, slope: number): Candle[] => Array.from({ length: n }, (_, i) => {
+    const c = 100 + i * slope;
+    return { date: istStamp(IST_OPEN + i * 15 * 60_000), open: c - slope, high: c + 1, low: c - 1, close: c, volume: 100, oi: 0 };
+  });
+  it("says ENTER when the trend is fresh and price is near EMA20", () => {
+    const bars = c15(60, 0.2);
+    const price = bars[bars.length - 1].close;
+    expect(aiIndusCoach(bars, 2, price, null).state).toBe("ENTER");
+  });
+  it("says WAIT FOR PULLBACK when price is stretched", () => {
+    const bars = c15(60, 0.2);
+    const price = bars[bars.length - 1].close + 2;
+    expect(aiIndusCoach(bars, 2, price, null).state).toBe("WAIT_PULLBACK");
+  });
+  it("says DON'T CHASE when price is far from EMA20", () => {
+    const bars = c15(60, 0.2);
+    const price = bars[bars.length - 1].close + 6;
+    expect(aiIndusCoach(bars, 2, price, null).state).toBe("DONT_CHASE");
+  });
+  it("says TREND OVER when price falls back through EMA20", () => {
+    const bars = c15(60, 0.2);
+    const price = bars[bars.length - 1].close - 4;
+    expect(aiIndusCoach(bars, 2, price, null).state).toBe("TREND_OVER");
+  });
+  it("says NO TREND when the EMA stack is flat", () => {
+    const bars = c15(60, 0);
+    expect(aiIndusCoach(bars, 2, 100, null).state).toBe("NO_TREND");
+  });
+  it("has no read without enough candles", () => {
+    expect(aiIndusCoach(c15(5, 0.2), 2, 100, null).state).toBe("NO_TREND");
   });
 });
