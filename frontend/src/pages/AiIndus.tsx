@@ -100,8 +100,12 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
   const feed = one.data?.feed ?? null;
   const feedAt = feed?.dataAt ?? one.data?.asOf ?? null;
   const feedFresh = !!feed && (feed.source === "UPSTOX" || feed.source === "SHARED_CACHE") && feedAt !== null && now - feedAt <= 3 * 60_000;
-  const last5Close = c5.length ? Date.parse(c5[c5.length - 1].date) + 5 * 60_000 : NaN;
-  const feed5Fresh = Number.isFinite(last5Close) && last5Close <= now && now - last5Close <= 10 * 60_000;
+  // /api/candles includes the 5-minute candle still forming (its close is in the FUTURE), so the
+  // old test "last5Close <= now" was false all session and blocked every call. Judge the last
+  // FINISHED 5-minute bar instead: frames[5] holds only bars whose close is already in the past.
+  const last5 = frames[5];
+  const last5Close = last5.length ? Date.parse(last5[last5.length - 1].date) + 5 * 60_000 : NaN;
+  const feed5Fresh = Number.isFinite(last5Close) && now - last5Close <= 10 * 60_000;
   const chain = options.data && !options.data.error ? options.data : undefined;
   const chainAt = chain ? options.dataUpdatedAt || null : null;
   const chainFresh = !!chain && chainAt !== null && now - chainAt <= 2 * 60_000;
