@@ -49,6 +49,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       ...(FEATURES.AI_BEST ? [{ to: "/ai-best", label: "AI-Best", icon: Trophy }] : []),
       { to: "/ai-best-2000", label: "AI-BEST 2000", icon: Crosshair },
+      { to: "/ai-indus", label: "AI-INDUS", icon: Activity },
       { to: "/ai-chart", label: "Ai-Chart", icon: CandlestickChart },
       { to: "/ai-news", label: "Ai-News", icon: Rss },
       { to: "/ai-super-fast", label: "Super Fast", icon: Zap },
