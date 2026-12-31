@@ -69,6 +69,7 @@ function ptsText(e: TradeLogEntry): string | null {
 }
 function methodOf(e: TradeLogEntry): string {
   const l = e.meta?.label ?? "";
+  if (l.includes("IGNITION-2")) return "IGNITION-2";
   if (l.includes("IGNITION")) return "IGNITION";
   if (l.includes("ORB")) return "ORB";
   return "AI-INDUS";
@@ -432,7 +433,7 @@ export function AiIndus() {
           <div className="absolute -right-10 -top-16 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
           <p className="relative text-[10px] font-black uppercase tracking-[0.25em] text-white/70">Momentum console</p>
           <h1 className="relative mt-1 text-3xl font-black tracking-tight">AI-INDUS</h1>
-          <p className="relative mt-1 text-[11px] leading-relaxed text-white/85">IGNITION (range ≥ 1.5 × ATR, body ≥ 60%, ATR expanding) or ORB (09:00–09:15 IST opening range). Target ₹2,000 NET per lot · 10-point premium stop · 45-minute time stop · 15-minute pre-close exit.</p>
+          <p className="relative mt-1 text-[11px] leading-relaxed text-white/85">IGNITION (range ≥ 1.5 × ATR, body ≥ 60%, ATR expanding), the softer IGNITION-2 (range ≥ 1.2 × ATR, body ≥ 45%, close in the outer 35%), or ORB (09:00–09:15 IST opening range). Target ₹2,000 NET per lot · 10-point premium stop · 45-minute time stop · 15-minute pre-close exit.</p>
           <div className="relative mt-2 flex flex-wrap gap-1.5 text-[9px] font-black">
             <span className="rounded-full bg-white/20 px-2 py-1">7 TIMEFRAMES</span>
             <span className="rounded-full bg-white/20 px-2 py-1">₹2,000 NET / LOT</span>

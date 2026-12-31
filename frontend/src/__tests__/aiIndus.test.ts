@@ -74,6 +74,20 @@ describe("AI-INDUS ignition detector", () => {
     expect(found?.relativeVolume).toBeNull();
   });
 
+  it("IGNITION-2 takes a candle the strict IGNITION rejects (body 59%, close in the outer 34%)", () => {
+    const bars = ignitionBars();
+    const last = bars[bars.length - 1];
+    last.open = 100; last.high = 103; last.low = 99.8; last.close = 101.9;
+    const found = detectAiIndusSignal("CRUDEOIL", 1, bars);
+    expect(found?.method).toBe("IGNITION-2");
+    expect(found?.side).toBe("CE");
+    expect(found?.reasons[0].startsWith("IGNITION-2:")).toBe(true);
+  });
+
+  it("strict IGNITION still wins when both would pass", () => {
+    expect(detectAiIndusSignal("CRUDEOIL", 1, ignitionBars())?.method).toBe("IGNITION");
+  });
+
   it("does not fire on quiet bars", () => {
     expect(detectAiIndusSignal("CRUDEOIL", 1, bars(40, 0.25, IST_OPEN))).toBeNull();
   });
