@@ -20,7 +20,7 @@ import { pickOption } from "../utils/aiBest/options";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS, LOT_SIZE, TICK_SIZE } from "../utils/strategy/costs";
 import {
-  AI_INDUS, AI_INDUS_TIMEFRAMES, atrBefore, buildAiIndusFrames, aiIndusMoveGate, scanAiIndusTimeframes, postExitVerdict, aiIndusCoach,
+  AI_INDUS, AI_INDUS_TIMEFRAMES, atrBefore, buildAiIndusFrames, aiIndusMoveGate, scanAiIndusTimeframes, postExitVerdict, aiIndusCoach, isEdgeTimeframe,
   type AiIndusSymbol, type AiIndusTimeframe, type PostExit,
 } from "../utils/aiIndus";
 import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExit";
@@ -122,7 +122,8 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
   const c30 = history30.data && "candles" in history30.data ? history30.data.candles ?? [] : [];
   const frames = useMemo(() => buildAiIndusFrames(m1, c5, c30, now), [m1, c5, c30, now]);
   const opportunities = useMemo(() => scanAiIndusTimeframes(symbol, frames), [symbol, frames]);
-  const primary = opportunities[0] ?? null;
+  // Only the timeframes the AI Edge report shows profitable for this symbol may open a call.
+  const primary = opportunities.find((o) => isEdgeTimeframe(symbol, o.timeframe)) ?? null;
   const bars5 = frames[5];
   const priceBars = frames[1].length ? frames[1] : bars5;
   const underlying = priceBars.length ? priceBars[priceBars.length - 1].close : null;
@@ -261,11 +262,13 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
             <div key={tf} className={"flex-1 rounded-lg border px-1 py-1 text-center " + (o ? (o.side === "CE" ? "border-emerald-200 bg-emerald-50" : "border-rose-200 bg-rose-50") : "border-slate-100 bg-slate-50")}>
               <p className="text-[8px] font-black text-slate-400">{TF[tf]}</p>
               <p className={"text-[8px] font-black " + (o ? (o.side === "CE" ? "text-emerald-600" : "text-rose-600") : "text-slate-300")}>{o ? o.side : "·"}</p>
+              <p className="text-[7px] font-bold text-slate-400">{isEdgeTimeframe(symbol, tf) ? "edge" : "—"}</p>
             </div>
           );
         })}
       </div>
 
+      <p className="mt-1 text-[8px] text-slate-400">edge = timeframe the AI Edge report shows profitable for {NAME[symbol]} — only those may open a call.</p>
       <div className={"mt-3 rounded-2xl border p-3 " + coachTone}>
         <p className="text-[10px] font-black uppercase tracking-wide">{coach.side ? coach.side + " · " : ""}{coach.title}</p>
         <p className="mt-1 text-[11px] leading-relaxed">{coach.detail}</p>
