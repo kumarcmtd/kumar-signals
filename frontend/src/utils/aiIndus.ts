@@ -391,3 +391,64 @@ export function aiIndusMoveGate(requiredMove: number | null, atr15: number | nul
   }
   return { ok: true, ratio, reason: null };
 }
+
+/** What the underlying did AFTER a call closed — the "was the stop right?" read. */
+export interface PostExit {
+  verdict: "saved" | "missed" | "flat";
+  /** The move in the call's own direction, points. */
+  movePts: number;
+  text: string;
+}
+
+/**
+ * After a call is closed, look at the next `minutes` of candles: did the price carry on in the
+ * call's direction (we were stopped out too early — "Sorry, we missed") or did it keep going
+ * against it (the stop saved us — "Oh, saved")? `neededPts` is the underlying move the T1 target
+ * needed (from the entry's own reason list); half of it is the threshold for a verdict.
+ */
+export function postExitVerdict(optSide: "CE" | "PE", closedAt: number | null, candles: Candle[], neededPts: number | null, minutes = 30): PostExit | null {
+  if (closedAt === null || !candles.length) return null;
+  const start = candles.findIndex((c) => Date.parse(c.date) >= closedAt);
+  if (start < 0) return null;
+  const base = candles[Math.max(0, start - 1)].close;
+  if (!(base > 0)) return null;
+  const end = closedAt + minutes * 60_000;
+  let hi = -Infinity;
+  let lo = Infinity;
+  let n = 0;
+  for (let i = start; i < candles.length; i++) {
+    const t = Date.parse(candles[i].date);
+    if (t > end) break;
+    hi = Math.max(hi, candles[i].high);
+    lo = Math.min(lo, candles[i].low);
+    n++;
+  }
+  if (!n) return null;
+  const up = hi - base;
+  const down = base - lo;
+  const favourable = optSide === "CE" ? up : down;
+  const adverse = optSide === "CE" ? down : up;
+  const need = neededPts && neededPts > 0 ? neededPts : Math.max(0.01, base * 0.004);
+  const threshold = need * 0.5;
+  const dirWord = optSide === "CE" ? "rose" : "fell";
+  const againstWord = optSide === "CE" ? "kept falling" : "kept rising";
+  if (favourable >= threshold && favourable >= adverse) {
+    return {
+      verdict: "missed",
+      movePts: round2(favourable),
+      text: "Sorry… we missed — after the close the price " + dirWord + " " + round2(favourable) + " pts the way the call wanted, enough for T1.",
+    };
+  }
+  if (adverse >= threshold) {
+    return {
+      verdict: "saved",
+      movePts: round2(adverse),
+      text: "Oh… saved — after the close the price " + againstWord + " " + round2(adverse) + " pts against the call. The stop was right.",
+    };
+  }
+  return {
+    verdict: "flat",
+    movePts: round2(Math.max(up, down)),
+    text: "After the close the price moved " + round2(Math.max(up, down)) + " pts either way — no clear follow-through.",
+  };
+}

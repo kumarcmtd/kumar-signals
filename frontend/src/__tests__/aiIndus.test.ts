@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Candle } from "../types";
 import type { TradeLogEntry } from "../utils/tradeLogCore";
 import type { McxSession } from "../utils/mcxSession";
-import { aiIndusMoveGate, atrBefore, buildAiIndusFrames, detectAiIndusSignal, scanAiIndusTimeframes, AI_INDUS } from "../utils/aiIndus";
+import { aiIndusMoveGate, atrBefore, buildAiIndusFrames, detectAiIndusSignal, scanAiIndusTimeframes, postExitVerdict, AI_INDUS } from "../utils/aiIndus";
 import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExit";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS } from "../utils/strategy/costs";
@@ -215,5 +215,33 @@ describe("AI-INDUS exits", () => {
   it("never invents a close without a live premium", () => {
     const now = 1_000_000_000;
     expect(aiIndusExit(openEntry(now - 60 * 60_000), null, now, session(23 * 60 + 30 - 5))).toBeNull();
+  });
+});
+
+describe("AI-INDUS post-exit verdict", () => {
+  const at = (i: number) => IST_OPEN + i * 5 * 60_000;
+  function after(bars: { hi: number; lo: number }[], closedAt: number): Candle[] {
+    return bars.map((b, i) => ({ date: istStamp(at(i)), open: 100, high: b.hi, low: b.lo, close: (b.hi + b.lo) / 2, volume: 100, oi: 0 }));
+  }
+  it("says 'missed' when the price ran the call's way after a CE stop-out", () => {
+    const closedAt = at(1) + 1000;
+    const bars = after([{ hi: 100.2, lo: 99.8 }, { hi: 100.2, lo: 99.8 }, { hi: 112, lo: 100 }, { hi: 118, lo: 111 }, { hi: 120, lo: 116 }], closedAt);
+    const v = postExitVerdict("CE", closedAt, bars, 35);
+    expect(v?.verdict).toBe("missed");
+    expect(v?.text).toContain("Sorry");
+  });
+  it("says 'saved' when the price kept falling after a CE stop-out", () => {
+    const closedAt = at(1) + 1000;
+    const bars = after([{ hi: 100.2, lo: 99.8 }, { hi: 100.2, lo: 99.8 }, { hi: 100, lo: 88 }, { hi: 89, lo: 80 }, { hi: 84, lo: 78 }], closedAt);
+    const v = postExitVerdict("CE", closedAt, bars, 35);
+    expect(v?.verdict).toBe("saved");
+    expect(v?.text).toContain("Oh");
+  });
+  it("is flat when nothing moves, and null without candles or a close time", () => {
+    const closedAt = at(1) + 1000;
+    const bars = after([{ hi: 100.2, lo: 99.8 }, { hi: 100.2, lo: 99.8 }, { hi: 100.5, lo: 99.5 }], closedAt);
+    expect(postExitVerdict("CE", closedAt, bars, 35)?.verdict).toBe("flat");
+    expect(postExitVerdict("CE", null, bars, 35)).toBeNull();
+    expect(postExitVerdict("CE", closedAt, [], 35)).toBeNull();
   });
 });
