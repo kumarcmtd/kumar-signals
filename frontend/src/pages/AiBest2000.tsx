@@ -14,7 +14,7 @@ import { sessionDayKey } from "../utils/tradeLogStats";
 import { pickOption, expiryLabel } from "../utils/aiBest/options";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS, TICK_SIZE } from "../utils/strategy/costs";
-import { AI_BEST_2000_TIMEFRAMES, atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, isOpenAiBest2000Call, scanAiBest2000Timeframes, type AiBest2000Opportunity, type AiBest2000Side, type AiBest2000Symbol, type AiBest2000Timeframe } from "../utils/aiBest2000";
+import { AI_BEST_2000_TIMEFRAMES, atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, classifyAiBest2000Feed, isOpenAiBest2000Call, scanAiBest2000Timeframes, type AiBest2000FeedState, type AiBest2000Opportunity, type AiBest2000Side, type AiBest2000Symbol, type AiBest2000Timeframe } from "../utils/aiBest2000";
 import type { Decision6 } from "../utils/timeframeEngine";
 import type { Candle, OptionsAnalytics } from "../types";
 
@@ -170,10 +170,27 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
       </div>}
       {trackedOpen && trackedLast && <PaperCallCard symbol={symbol} entry={trackedLast} livePremium={trackedPremium} chain={chain} candles5={candles5} history={tracked}/>}
       {justClosedSameSetup && <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-700">Last call closed · {trackedLast?.status ? STATUS_LABEL[trackedLast.status] : "Closed"}</p><p className="mt-1 text-[10px] text-slate-500">The call has been saved in Call Log History. Waiting for a fresh setup.</p></div>}
-      {!trackedOpen && !opportunity && !justClosedSameSetup && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-600">No option call right now</p><p className="mt-1 text-[10px] text-slate-400">All seven timeframes are scanned. A paper option call appears only when a completed breakout, liquid MCX contract and ₹2,000 net plan pass.</p></div>}
+      {!trackedOpen && !opportunity && !justClosedSameSetup && <div className="rounded-2xl border border-cyan-200 bg-gradient-to-br from-cyan-50 via-white to-indigo-50 p-4 text-center shadow-sm"><span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-lg">◉</span><p className="text-xs font-black text-indigo-900">SCANNER ACTIVE · NO VALID OPTION CALL</p><p className="mt-1 text-[10px] text-slate-600">Market data and all seven timeframes are monitored. No setup has passed every candle, option-liquidity and risk check yet.</p><p className="mt-2 text-[9px] font-bold text-emerald-700">This is not a feed failure. Waiting for a qualified setup.</p></div>}
       {opportunity && !justClosedSameSetup && !trackedOpen && block && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Option feasibility</p><p className="mt-1 text-[10px] text-slate-600">{block} {pick?.reasons?.join(" · ")}</p>{pick?.cands?.length ? <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">{pick.cands.map((candidate) => <p key={candidate.strike} className="text-[9px] text-slate-500">{candidate.moneyness} {candidate.strike} {candidate.side}: {candidate.ok ? "eligible" : candidate.reasons.join(", ")}</p>)}</div> : null}</div>}
     </div>
   );
+}
+
+function ageLabel(at: number | null, now: number): string {
+  if (at === null || !Number.isFinite(at) || at <= 0) return "not received";
+  const seconds = Math.max(0, Math.floor((now - at) / 1000));
+  if (seconds < 10) return "just now";
+  if (seconds < 60) return seconds + "s ago";
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? minutes + "m ago" : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m ago";
+}
+function FeedPulse({ state }: { state: AiBest2000FeedState }) {
+  const live = state === "RECEIVED";
+  return <span className="relative flex h-3 w-3 shrink-0">{live && <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70"/>}<span className={"relative h-3 w-3 rounded-full " + (live ? "bg-emerald-500" : state === "STALE" ? "bg-amber-500" : "bg-slate-300")}/></span>;
+}
+function FeedTile({ title, state, value, detail, age }: { title: string; state: AiBest2000FeedState; value: string; detail: string; age: string }) {
+  const palette = state === "RECEIVED" ? "border-emerald-200 from-emerald-50 to-white text-emerald-800" : state === "STALE" ? "border-amber-200 from-amber-50 to-white text-amber-800" : "border-slate-200 from-slate-50 to-white text-slate-500";
+  return <div className={"min-w-0 rounded-2xl border bg-gradient-to-br p-3 shadow-sm " + palette}><div className="flex items-center justify-between gap-1"><p className="truncate text-[10px] font-black uppercase">{title}</p><FeedPulse state={state}/></div><p className="mt-2 text-xs font-black">{value}</p><p className="mt-1 truncate text-[9px] text-slate-600">{detail}</p><p className="mt-1 text-[8px] font-bold text-slate-400">{age}</p></div>;
 }
 
 function MarketPanel({ symbol, now }: { symbol: AiBest2000Symbol; now: number }) {
@@ -193,18 +210,17 @@ function MarketPanel({ symbol, now }: { symbol: AiBest2000Symbol; now: number })
   const priceBars = frames[1].length ? frames[1] : bars5;
   const underlying = priceBars.length ? priceBars[priceBars.length - 1].close : null;
   const atr5 = bars5.length ? atrBefore(bars5, bars5.length - 1) : null;
+
   const feed = one.data?.feed ?? null;
   const feedAt = feed?.dataAt ?? one.data?.asOf ?? null;
-  const feedFresh = !!feed && (feed.source === "UPSTOX" || feed.source === "SHARED_CACHE") && feedAt !== null && now - feedAt <= 3 * 60_000;
-  // /api/candles includes the 5-minute candle still forming (its close is in the FUTURE), so the
-  // old test "last5Close <= now" was false all session and blocked every call. Judge the last
-  // FINISHED 5-minute bar instead: frames[5] holds only bars whose close is already in the past.
+  const feedState = classifyAiBest2000Feed(!!feed && (feed.source === "UPSTOX" || feed.source === "SHARED_CACHE"), feedAt, now, 3 * 60_000);
+  // frames[5] contains completed 5-minute bars only; the current forming candle is deliberately excluded.
   const last5 = frames[5];
-  const last5Close = last5.length ? Date.parse(last5[last5.length - 1].date) + 5 * 60_000 : NaN;
-  const feed5Fresh = Number.isFinite(last5Close) && now - last5Close <= 10 * 60_000;
+  const last5Close = last5.length ? Date.parse(last5[last5.length - 1].date) + 5 * 60_000 : null;
+  const fiveState = classifyAiBest2000Feed(last5.length > 0, last5Close, now, 10 * 60_000);
   const chain = options.data && !options.data.error ? options.data : undefined;
   const chainAt = chain ? options.dataUpdatedAt || null : null;
-  const chainFresh = !!chain && chainAt !== null && now - chainAt <= 2 * 60_000;
+  const chainState = classifyAiBest2000Feed(!!chain && !options.isError, chainAt, now, 2 * 60_000);
   const name5 = five.data && "tradingSymbol" in five.data ? five.data.tradingSymbol : null;
   const name1 = one.data?.symbol ?? feed?.contract ?? null;
   const namesKnown = !!name5 && !!name1;
@@ -213,44 +229,48 @@ function MarketPanel({ symbol, now }: { symbol: AiBest2000Symbol; now: number })
   const incomplete = [...m1, ...c5].some((c) => !!c.rowCheck && Date.parse(c.date) >= qualityCutoff);
   const lot = contracts.data?.lots?.[symbol] ?? null;
   const lotOk = typeof lot === "number" && lot > 0;
-  const dataOk = feedFresh && feed5Fresh && namesKnown && !mismatch && !incomplete && lotOk;
-  const canCreate = session.isOpen && dataOk && chainFresh;
+  const contractState: AiBest2000FeedState = !namesKnown ? "WAITING" : mismatch ? "STALE" : "RECEIVED";
+  const lotState: AiBest2000FeedState = lotOk && !contracts.isError ? "RECEIVED" : contracts.isError ? "STALE" : "WAITING";
+  const received = [feedState, fiveState, chainState, contractState, lotState].filter((v) => v === "RECEIVED").length;
+  const dataOk = feedState === "RECEIVED" && fiveState === "RECEIVED" && contractState === "RECEIVED" && !incomplete && lotOk;
+  const canCreate = session.isOpen && dataOk && chainState === "RECEIVED";
   const dataReason = !session.isOpen ? "MCX is closed; new paper entries pause."
-    : !feedFresh ? "MCX one-minute feed is stale or unavailable."
-      : !feed5Fresh ? "MCX five-minute feed is stale or unavailable."
+    : feedState !== "RECEIVED" ? "MCX one-minute feed is stale or unavailable."
+      : fiveState !== "RECEIVED" ? "MCX five-minute feed is stale or unavailable."
         : !namesKnown ? "The one-minute and five-minute contract names are not both known."
           : mismatch ? "Contract mismatch: 1m " + name1 + " vs 5m " + name5 + "."
             : incomplete ? "Recent Upstox candle rows are incomplete."
-              : !chainFresh ? "The live MCX option chain is stale or unavailable."
+              : chainState !== "RECEIVED" ? "The live MCX option chain is stale or unavailable."
                 : !lotOk ? "Exchange lot size is not verified." : null;
   const minutesToClose = Math.max(0, session.closeMin - session.minutes);
   const lastTwo = frames[1].slice(-2);
   const pace = lastTwo.length === 2 ? Math.max(Math.abs(lastTwo[1].close - lastTwo[0].close), (atr5 ?? 0) * 0.03) : Math.max((atr5 ?? 0) * 0.05, 0.01);
-  const currentChain = chainFresh ? chain : undefined;
+  const currentChain = chainState === "RECEIVED" ? chain : undefined;
 
-  return (
-    <section className="space-y-3">
-      <div className="rounded-2xl border border-sky-100 bg-white p-3 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2"><span className="text-xl">{symbol === "CRUDEOIL" ? "🛢️" : "🔥"}</span><div><p className="text-sm font-black text-slate-900">{MARKET_NAME[symbol]}</p><p className="text-[9px] text-slate-500">MCX futures reference · {name1 ?? "contract unknown"}</p></div></div>
-          <span className={"rounded-full px-2 py-1 text-[9px] font-black " + (dataOk ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{dataOk ? "FEED VERIFIED" : "CHECK DATA"}</span>
-        </div>
-        <div className="mt-2 grid grid-cols-2 gap-2"><StatTile label="Underlying reference" value={underlying === null ? "—" : underlying.toFixed(2)}/><StatTile label="Option chain" value={chainFresh ? "Fresh" : "Unavailable"} tone={chainFresh ? "text-emerald-600" : "text-rose-600"}/></div>
-        <p className="mt-2 text-[9px] text-slate-400">1m source: {feed?.source ?? "unknown"} · exchange data: {formatTime(feedAt)} · 5m contract: {name5 ?? "unknown"}</p>
-        {dataReason && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-[10px] font-semibold text-amber-800">{dataReason}</p>}
+  return <section className="overflow-hidden rounded-[28px] border border-white bg-white shadow-[0_12px_36px_rgba(30,64,175,0.10)]">
+    <div className="relative overflow-hidden bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 p-4 text-white">
+      <div className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full bg-cyan-300/25 blur-2xl"/>
+      <div className="relative flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-2.5"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-2xl">{symbol === "CRUDEOIL" ? "🛢️" : "🔥"}</span><div className="min-w-0"><p className="text-base font-black">{MARKET_NAME[symbol]}</p><p className="truncate text-[9px] font-semibold text-blue-100">MCX FUTURES · REFERENCE DATA ONLY</p><p className="truncate text-[9px] text-blue-100">{name1 ?? "Waiting for contract name"}</p></div></div><span className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1.5 text-[9px] font-black ring-1 ring-white/20"><FeedPulse state={received === 5 ? "RECEIVED" : received >= 3 ? "STALE" : "WAITING"}/>{received}/5 DATA</span></div>
+      <div className="mt-4 flex items-end justify-between gap-3"><div><p className="text-[9px] font-bold uppercase tracking-wide text-blue-100">Underlying reference price</p><p className="mt-0.5 text-3xl font-black tabular-nums">{underlying === null ? "—" : underlying.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p><p className="mt-1 text-[9px] text-blue-100">Not an option premium · not a futures trade signal</p></div><div className="text-right"><p className="text-[9px] font-bold text-blue-100">MARKET SESSION</p><p className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-2.5 py-1.5 text-[10px] font-black"><span className={"h-2 w-2 rounded-full " + (session.isOpen ? "animate-pulse bg-emerald-300" : "bg-slate-300")}/>{session.isOpen ? "MCX OPEN" : "MCX CLOSED"}</p><p className="mt-1 text-[9px] text-blue-100">{session.isOpen ? "Scanning completed candles" : "New entries paused"}</p></div></div>
+    </div>
+    <div className="space-y-3 bg-gradient-to-br from-sky-50 via-white to-fuchsia-50 p-3">
+      <div className="flex items-center justify-between gap-2"><div><p className="text-[11px] font-black uppercase text-slate-800">LIVE DATA MONITOR</p><p className="text-[9px] text-slate-500">Exchange timestamp · actual data age</p></div><span className="rounded-full bg-white px-2 py-1 text-[8px] font-black text-indigo-700 shadow-sm">1m 20s · 5m 15s · OPTIONS 20s</span></div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <FeedTile title="1-minute candles" state={feedState} value={feedState === "RECEIVED" ? "✓ DATA RECEIVED" : feedState} detail={(feed?.source ?? "Source unknown") + " · " + m1.length + " candles"} age={"Exchange " + formatTime(feedAt) + " · " + ageLabel(feedAt, now)}/>
+        <FeedTile title="5-minute candles" state={fiveState} value={fiveState === "RECEIVED" ? "✓ DATA RECEIVED" : fiveState} detail={c5.length + " candles · " + (name5 ?? "contract unknown")} age={"Last completed " + formatTime(last5Close) + " · fetch " + ageLabel(five.dataUpdatedAt || null, now)}/>
+        <FeedTile title="MCX option chain" state={chainState} value={chainState === "RECEIVED" ? "✓ DATA RECEIVED" : chainState} detail={chain ? chain.rows.length + " strikes · " + (chain.expiry ?? "expiry unknown") : options.isError ? "Request failed" : "Waiting for quotes"} age={"Quote cache " + ageLabel(chainAt, now)}/>
+        <FeedTile title="Contract match" state={contractState} value={mismatch ? "MISMATCH" : namesKnown ? "MATCHED" : "WAITING"} detail={"1m " + (name1 ?? "—") + " · 5m " + (name5 ?? "—")} age={mismatch ? "Signal generation blocked" : "Symbols must match exactly"}/>
+        <FeedTile title="Exchange lot master" state={lotState} value={lotOk ? lot.toLocaleString("en-IN") + " units" : "NOT VERIFIED"} detail={lotOk ? "Verified lot size for " + symbol : "Lot size unavailable"} age={"Master refresh " + ageLabel(contracts.dataUpdatedAt || null, now)}/>
       </div>
-      <div className="grid grid-cols-7 gap-1">
-        {AI_BEST_2000_TIMEFRAMES.map((tf) => {
-          const item = opportunities.find((o) => o.timeframe === tf);
-          const cellClass = item?.stage === "CONFIRMED" ? "border-emerald-200 bg-emerald-50" : item ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-white";
-          const sideClass = item?.side === "PE" ? "text-rose-600" : item?.side === "CE" ? "text-emerald-600" : "text-slate-300";
-          return <div key={tf} className={"rounded-lg border p-1 text-center " + cellClass}><p className="text-[9px] font-black text-slate-600">{TF_LABEL[tf]}</p><p className={"text-[8px] font-bold " + sideClass}>{item ? item.side + (item.stage === "CONFIRMED" ? " ✓" : " …") : "—"}</p></div>;
-        })}
-      </div>
+      {incomplete && <div className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-[10px] font-bold text-amber-900">⚠ DATA QUALITY WARNING · Recent incomplete candle rows detected. Affected calls are blocked.</div>}
+      {mismatch && <div className="rounded-xl border border-rose-300 bg-rose-50 p-2.5 text-[10px] font-bold text-rose-900">⚠ CONTRACT MISMATCH · {name1} vs {name5}. New calls are blocked.</div>}
+      {dataReason && <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[10px] font-semibold text-amber-900">Why new calls are paused: {dataReason}</div>}
+      <div className="flex items-center justify-between rounded-xl border border-indigo-100 bg-white px-3 py-2"><div className="flex items-center gap-2"><span className="relative flex h-2.5 w-2.5"><span className="absolute h-full w-full animate-ping rounded-full bg-indigo-400 opacity-60"/><span className="relative h-2.5 w-2.5 rounded-full bg-indigo-600"/></span><div><p className="text-[10px] font-black text-indigo-900">7-TIMEFRAME SCANNER ACTIVE</p><p className="text-[8px] text-slate-500">Completed candles only · no forced calls</p></div></div><p className="text-[9px] font-black text-indigo-700">{opportunities.length} setup{opportunities.length === 1 ? "" : "s"}</p></div>
+      <div className="grid grid-cols-7 gap-1">{AI_BEST_2000_TIMEFRAMES.map((tf) => { const item = opportunities.find((o) => o.timeframe === tf); const cell = item?.stage === "CONFIRMED" ? "border-emerald-300 from-emerald-100 to-green-50" : item ? "border-amber-300 from-amber-100 to-orange-50" : "border-slate-200 from-white to-slate-50"; const side = item?.side === "PE" ? "text-rose-600" : item?.side === "CE" ? "text-emerald-700" : "text-slate-400"; return <div key={tf} className={"rounded-xl border bg-gradient-to-b p-1.5 text-center shadow-sm " + cell}><p className="text-[9px] font-black text-slate-700">{TF_LABEL[tf]}</p><p className={"mt-0.5 text-[8px] font-black " + side}>{item ? item.side + (item.stage === "CONFIRMED" ? " ✓" : " · WATCH") : "NO SETUP"}</p></div>; })}</div>
       <PaperTracker symbol={symbol} opportunity={primary} chain={currentChain} chainAt={chainAt} futuresPrice={underlying} atr5={atr5} pace={pace} lot={lotOk ? lot : null} canCreate={canCreate} dataReason={dataReason} minutesToClose={minutesToClose} allOpportunities={opportunities} candles5={c5} now={now}/>
-      {opportunities.length > 1 && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Other timeframe observations</p>{opportunities.slice(1, 5).map((item) => <p key={item.eventKey} className="mt-1 text-[10px] text-slate-600">{TF_LABEL[item.timeframe]} · {item.side} · {item.stage} · {item.method} · level {item.level.toFixed(2)}</p>)}</div>}
-    </section>
-  );
+      {opportunities.length > 1 && <div className="rounded-2xl border border-violet-100 bg-white p-3 shadow-sm"><p className="text-[10px] font-black uppercase text-violet-800">Other timeframe observations</p>{opportunities.slice(1, 5).map((item) => <p key={item.eventKey} className="mt-1 text-[10px] text-slate-600">{TF_LABEL[item.timeframe]} · {item.side} · {item.stage} · {item.method} · level {item.level.toFixed(2)}</p>)}</div>}
+    </div>
+  </section>;
 }
 
 function HistoryLine({ symbol, entry }: { symbol: AiBest2000Symbol; entry: TradeLogEntry }) {
@@ -327,14 +347,14 @@ export function AiBest2000() {
   const targetCount = resolved.filter(({ entry }) => entry.status === "stopped_after_t1" || entry.status === "target3_hit").length;
   const stopCount = resolved.filter(({ entry }) => entry.status === "sl_hit").length;
 
-  return <div className="-mx-4 -mt-4 min-h-screen space-y-4 bg-[#F4F7FB] px-3 pb-8 pt-3 text-slate-800">
-    <header className="rounded-3xl border border-sky-100 bg-gradient-to-br from-sky-100 via-cyan-50 to-violet-100 p-4 shadow-md">
-      <div className="flex items-center justify-between gap-2"><div><p className="text-[11px] font-black text-blue-700">Kumar Signals Pro</p><p className="text-[10px] font-semibold text-slate-500">MCX Crude Oil & Natural Gas · CE/PE Options</p></div><span className={"rounded-full px-2.5 py-1 text-[9px] font-black " + (market?.isOpen ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600")}>{market?.isOpen ? "MCX OPEN" : "MCX CLOSED"}</span></div>
-      <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-950">AI-BEST <span className="bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 bg-clip-text text-transparent">2000</span></h1>
-      <p className="text-[11px] leading-relaxed text-slate-600">Multi-timeframe support breakdown and resistance breakout scanner. Futures are reference data only; every published call is an MCX option premium paper call.</p>
+  return <div className="-mx-4 -mt-4 min-h-screen space-y-4 bg-gradient-to-br from-sky-100 via-indigo-50 to-fuchsia-50 px-3 pb-8 pt-3 text-slate-800">
+    <header className="rounded-[28px] border border-white bg-gradient-to-r from-blue-700 via-indigo-600 to-fuchsia-600 p-4 text-white shadow-[0_14px_36px_rgba(79,70,229,0.24)]">
+      <div className="flex items-center justify-between gap-2"><div><p className="text-[11px] font-black text-cyan-100">Kumar Signals Pro</p><p className="text-[10px] font-semibold text-blue-100">MCX Crude Oil & Natural Gas · CE/PE Options</p></div><span className={"rounded-full px-2.5 py-1 text-[9px] font-black " + (market?.isOpen ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600")}>{market?.isOpen ? "MCX OPEN" : "MCX CLOSED"}</span></div>
+      <h1 className="mt-2 text-3xl font-black tracking-tight text-white">AI-BEST <span className="text-cyan-200">2000</span></h1>
+      <p className="text-[11px] leading-relaxed text-blue-100">Colourful digital scanner for MCX CE/PE options. Futures are reference prices only; option quotes are used for paper calls.</p><div className="mt-3 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/20"><span className="relative flex h-2.5 w-2.5"><span className="absolute h-full w-full animate-ping rounded-full bg-emerald-300 opacity-70"/><span className="relative h-2.5 w-2.5 rounded-full bg-emerald-300"/></span><span className="text-[10px] font-black">DATA MONITOR ACTIVE · EACH FEED SHOWS ITS REAL AGE</span></div>
       <div className="mt-3 flex flex-wrap gap-1.5 text-[9px] font-black"><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">1m · 3m · 5m · 10m · 15m · 30m · 1h</span><span className="rounded-full bg-indigo-100 px-2.5 py-1 text-indigo-900">₹2,000 NET / lot at T1</span><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">₹1,000 MAX MODELLED LOSS / LOT</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">PAPER ONLY · NO ORDERS</span></div>
     </header>
-    <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3"><p className="flex items-center gap-1.5 text-[11px] font-black text-amber-900"><ShieldCheck size={14}/> Separate paper engine</p><p className="mt-1 text-[10px] leading-relaxed text-amber-800">AI-BEST V1 is unchanged. This page uses its own AIBEST2000 history keys, records each issued option call, and never submits broker orders. New rules are not yet validated; historical probabilities remain blank until this engine builds resolved paper history.</p></section>
+    <section className="rounded-2xl border border-cyan-200 bg-gradient-to-r from-white via-cyan-50 to-violet-50 p-3 shadow-sm"><p className="flex items-center gap-1.5 text-[11px] font-black text-indigo-900"><ShieldCheck size={14}/> DATA STATUS ≠ TRADE SIGNAL</p><p className="mt-1 text-[10px] leading-relaxed text-slate-600">A green data light means fresh market data arrived. WAIT / WATCH means the strategy has not qualified a call. AI-BEST V1 remains unchanged. Paper engine only; no broker orders.</p></section>
     <div className="space-y-4"><MarketPanel symbol="CRUDEOIL" now={now}/><MarketPanel symbol="NATURALGAS" now={now}/></div>
     <section className="rounded-3xl bg-white p-4 shadow-md"><p className="mb-3 flex items-center gap-1.5 text-xs font-black uppercase text-slate-600"><Target size={14} className="text-orange-500"/> AI-BEST 2000 · Track Record</p><div className="grid grid-cols-4 gap-2"><StatTile label="Calls issued" value={String(allRows.length)}/><StatTile label="Resolved" value={String(resolved.length)}/><StatTile label="Target exits" value={String(targetCount)} tone="text-emerald-600"/><StatTile label="SL exits" value={String(stopCount)} tone="text-rose-600"/></div><p className="mt-2 text-[9px] text-slate-400">Target exits mean calls that locked T2/T3 profit. Breakevens are separate. This is a paper record, not broker execution.</p></section>
     <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">

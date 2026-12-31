@@ -124,3 +124,19 @@ describe("AI-BEST 2000 trend-continuation entries", () => {
     expect(found?.stage).toBe("CONFIRMED");
   });
 });
+
+
+describe("AI-BEST 2000 feed display states", () => {
+  it("shows received only for recent exchange data", async () => {
+    const { classifyAiBest2000Feed } = await import("../utils/aiBest2000");
+    expect(classifyAiBest2000Feed(true, 95_000, 100_000, 10_000)).toBe("RECEIVED");
+  });
+  it("marks old data stale", async () => {
+    const { classifyAiBest2000Feed } = await import("../utils/aiBest2000");
+    expect(classifyAiBest2000Feed(true, 50_000, 100_000, 10_000)).toBe("STALE");
+  });
+  it("does not show empty data as received", async () => {
+    const { classifyAiBest2000Feed } = await import("../utils/aiBest2000");
+    expect(classifyAiBest2000Feed(false, 99_000, 100_000, 10_000)).toBe("WAITING");
+  });
+});

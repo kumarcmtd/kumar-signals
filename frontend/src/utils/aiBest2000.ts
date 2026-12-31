@@ -266,3 +266,12 @@ export function calculateAiBest2000TargetRates(entries: readonly TradeLogEntry[]
   });
   return { samples, earlySample: samples < 30, rates };
 }
+
+
+export type AiBest2000FeedState = "RECEIVED" | "STALE" | "WAITING";
+
+/** Exchange-data timestamp based state. A successful HTTP fetch alone is not proof of fresh market data. */
+export function classifyAiBest2000Feed(hasData: boolean, exchangeAt: number | null, now: number, maxAgeMs: number): AiBest2000FeedState {
+  if (!hasData || exchangeAt === null || !Number.isFinite(exchangeAt)) return "WAITING";
+  return exchangeAt <= now && now - exchangeAt <= maxAgeMs ? "RECEIVED" : "STALE";
+}
