@@ -31,12 +31,12 @@ export type AiIndusMethod = "IGNITION" | "IGNITION-2" | "TREND" | "ORB";
 /**
  * Timeframes allowed to open a call, taken from the AI Edge report (3 months, every engine pooled,
  * rupees at 1 lot): Crude Oil 30 min +₹41,930 (PF 1.88) and 1 hour +₹2,270 make money, 15 min −₹1,990
- * and 10 min −₹17,050 lose; Natural Gas 1 hour +₹50,378 (PF 1.89), 15 min +₹11,940 and 10 min +₹3,812
+ * and 10 min −₹17,050 lose; 15 min is kept as a third Crude slot by the owner's choice; Natural Gas 1 hour +₹50,378 (PF 1.89), 15 min +₹11,940 and 10 min +₹3,812
  * make money, 30 min −₹2,751 loses. Every timeframe is still scanned and shown — the others just
  * cannot trigger a call.
  */
 export const AI_INDUS_EDGE_TIMEFRAMES: Record<AiIndusSymbol, AiIndusTimeframe[]> = {
-  CRUDEOIL: [30, 60],
+  CRUDEOIL: [30, 60, 15],
   NATURALGAS: [60, 15, 10],
 };
 
