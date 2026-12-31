@@ -28,23 +28,6 @@ export type AiIndusSymbol = "CRUDEOIL" | "NATURALGAS";
 export type AiIndusSide = "CE" | "PE";
 export type AiIndusMethod = "IGNITION" | "IGNITION-2" | "TREND" | "ORB";
 
-/**
- * The AI Edge report (3 months, every engine pooled, rupees at 1 lot) on which TIMEFRAMES made money:
- *   Crude Oil  : 30 min +₹41,930 (34 trades, PF 1.88) · 1 hour +₹2,270 · 15 min −₹1,990 · 10 min −₹17,050
- *   Natural Gas: 1 hour +₹50,378 (53 trades, PF 1.89) · 15 min +₹11,940 · 10 min +₹3,812 · 30 min −₹2,751
- * AI-INDUS therefore only lets a call open on the timeframes that report shows profitable for that
- * symbol; every timeframe is still scanned and shown, they just cannot trigger a call.
- */
-export const AI_INDUS_EDGE_TIMEFRAMES: Record<AiIndusSymbol, AiIndusTimeframe[]> = {
-  CRUDEOIL: [30, 60],
-  NATURALGAS: [60, 15, 10],
-};
-
-/** True when the AI Edge report shows this symbol+timeframe making money. */
-export function isEdgeTimeframe(symbol: AiIndusSymbol, tf: AiIndusTimeframe): boolean {
-  return AI_INDUS_EDGE_TIMEFRAMES[symbol].includes(tf);
-}
-
 export const AI_INDUS = {
   /** The underlying move the Rs 2,000 target needs, as a multiple of the 15-minute ATR. */
   moveAtr15Max: 1.2,
