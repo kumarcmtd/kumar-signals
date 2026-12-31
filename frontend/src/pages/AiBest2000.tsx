@@ -9,7 +9,8 @@ import { useAppStore, type TradeLogEntry } from "../store/appStore";
 import { CallReviewCard } from "../components/CallReviewCard";
 import { PriceScale, ProfitEstimate, tickMarks } from "../components/CallCardKit";
 import { reviewCall, medianWinnerMinutes } from "../utils/callReviewEngine";
-import { mcxSessionAt, sessionDayKey } from "../utils/mcxSession";
+import { mcxSessionAt } from "../utils/mcxSession";
+import { sessionDayKey } from "../utils/tradeLogStats";
 import { pickOption, expiryLabel } from "../utils/aiBest/options";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS, TICK_SIZE } from "../utils/strategy/costs";
@@ -107,7 +108,6 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
   const history = allLogs[key] ?? [];
   const last = history[history.length - 1];
   const open = last && !last.closed ? last : null;
-  const livePremium = open ? liveLtpFor(chain, open.strike, open.optSide) : null;
   const pick = useMemo(() => (!opportunity || futuresPrice === null || chainAt === null) ? null : pickOption(symbol, opportunity.side, chain, chainAt, futuresPrice, now), [opportunity, symbol, chain, chainAt, futuresPrice, now]);
   const plan = useMemo(() => {
     if (!opportunity || opportunity.stage !== "CONFIRMED" || !pick?.chosen || pick.T === null || pick.F === null || futuresPrice === null || atr5 === null || lot === null) return null;
@@ -252,7 +252,7 @@ function HistoryLine({ symbol, entry }: { symbol: AiBest2000Symbol; entry: Trade
     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-500"><span className={entry.targetsHit[0] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[0] ?? (entry.targetsHit[0] ? 1 : 0))} T1 ₹{entry.targets[0].toFixed(2)}</span><span className={entry.targetsHit[1] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[1] ?? (entry.targetsHit[1] ? 1 : 0))} T2 ₹{entry.targets[1].toFixed(2)}</span><span className={entry.targetsHit[2] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[2] ?? (entry.targetsHit[2] ? 1 : 0))} T3 ₹{entry.targets[2].toFixed(2)}</span><span>SL ₹{effectiveStopFor(entry).toFixed(2)}</span></div>
   </div>;
 }
-interface HistoryRow { symbol: AiBest2000Symbol; entry: TradeLogEntry; }
+interface HistoryRow { symbol: AiBest2000Symbol; entry: TradeLogEntry; key: string; }
 interface DayStats { dateKey: string; label: string; target: number; breakeven: number; sl: number; other: number; total: number; }
 
 export function AiBest2000() {
@@ -266,13 +266,13 @@ export function AiBest2000() {
     for (const [key, entries] of Object.entries(tradeLogs)) {
       if (!key.startsWith(PREFIX + "-")) continue;
       const symbol: AiBest2000Symbol = key.includes("NATURALGAS") ? "NATURALGAS" : "CRUDEOIL";
-      for (const entry of entries) rows.push({ symbol, entry });
+      for (const entry of entries) rows.push({ symbol, entry, key });
     }
     return rows;
   }, [tradeLogs]);
   const allRows = useMemo(() => {
     const byId = new Map<string, HistoryRow>();
-    for (const row of localRows) byId.set(row.entry.id, row);
+    for (const row of localRows) byId.set(row.key + "|" + row.entry.id, row);
     for (const row of ledger.data?.rows ?? []) {
       if (row.kind !== "log" || !row.k.startsWith(PREFIX + "-")) continue;
       const existing = byId.get(row.id);
