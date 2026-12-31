@@ -131,7 +131,7 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
                     : moveAtr !== null && moveAtr > 6 ? "₹2,000 NET needs " + moveAtr.toFixed(1) + " trigger-timeframe ATR; limit 6."
                       : issuedToday >= 6 || issuedTodayThisSymbol >= 3 ? "Daily paper-call limit reached (maximum 6 total, 3 per commodity)."
                         : dailyLoss >= 4000 ? "Daily paper loss limit reached (₹4,000)."
-                          : cooldown ? "10-minute cooldown after the last stop."
+                          : cooldown ? "5-minute cooldown after the last stop."
                             : repeated ? "This exact breakout event has already been recorded."
                               : null;
   const canIssue = !!opportunity && !block && !!pick?.chosen && !!plan;
