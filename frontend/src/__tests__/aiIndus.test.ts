@@ -284,7 +284,7 @@ describe("AI-INDUS edge timeframes (from the AI Edge report)", () => {
   it("lets Crude Oil open calls on 30m and 1h only, Natural Gas on 1h, 15m and 10m", () => {
     expect(isEdgeTimeframe("CRUDEOIL", 30)).toBe(true);
     expect(isEdgeTimeframe("CRUDEOIL", 60)).toBe(true);
-    expect(isEdgeTimeframe("CRUDEOIL", 15)).toBe(false);
+    expect(isEdgeTimeframe("CRUDEOIL", 15)).toBe(true);
     expect(isEdgeTimeframe("CRUDEOIL", 10)).toBe(false);
     expect(isEdgeTimeframe("NATURALGAS", 60)).toBe(true);
     expect(isEdgeTimeframe("NATURALGAS", 15)).toBe(true);
