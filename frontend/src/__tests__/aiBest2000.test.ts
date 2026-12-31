@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Candle } from "../types";
 import type { TradeLogEntry } from "../utils/tradeLogCore";
 import { atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, detectAiBest2000Breakout } from "../utils/aiBest2000";
+import { futuresForStop, netRs, stopAtRiskCap } from "../utils/aiBest/target";
+import { b76 } from "../utils/strategy/black76";
+import { DEFAULT_COSTS } from "../utils/strategy/costs";
 function flatBars(count: number, tf: number): Candle[] {
   return Array.from({ length: count }, (_, i) => {
     const base = 100 + Math.sin(i / 3) * 0.05;
@@ -33,5 +36,37 @@ describe("AI-BEST 2000 breakout engine", () => {
   it("does not invent probabilities before comparable calls resolve", () => {
     const records: TradeLogEntry[] = []; const result = calculateAiBest2000TargetRates(records, "PE", 15);
     expect(result.samples).toBe(0); expect(result.rates.every((rate) => rate.percentage === null)).toBe(true);
+  });
+});
+
+describe("AI-BEST 2000 stop-risk buffer", () => {
+  it("widens a very tight structural stop to the ₹1,000 net risk ceiling for one crude lot", () => {
+    const buy = 313.55;
+    const stop = stopAtRiskCap(buy, 312.70, 100, 0.05, 0.05, 1000, DEFAULT_COSTS);
+    expect(stop).not.toBeNull();
+    expect(stop!).toBeLessThan(312.70);
+    expect(-netRs(buy, Math.max(0, stop! - 0.05), 100, DEFAULT_COSTS)).toBeLessThanOrEqual(1000.5);
+  });
+
+  it("withholds a setup when the structural invalidation would exceed the ₹1,000 cap", () => {
+    expect(stopAtRiskCap(313.55, 300, 100, 0.05, 0.05, 1000, DEFAULT_COSTS)).toBeNull();
+  });
+});
+
+describe("AI-BEST 2000 stop futures mapping", () => {
+  it("maps a lower CE premium to a lower underlying futures price", () => {
+    const expectedFuture = 97;
+    const premium = b76(expectedFuture, 100, 0.05, 0.30, true);
+    const mapped = futuresForStop(premium, "CE", 100, 0.05, 0.30, 0, 100);
+    expect(mapped).not.toBeNull();
+    expect(mapped!).toBeCloseTo(expectedFuture, 5);
+  });
+
+  it("maps a lower PE premium to a higher underlying futures price", () => {
+    const expectedFuture = 103;
+    const premium = b76(expectedFuture, 100, 0.05, 0.30, false);
+    const mapped = futuresForStop(premium, "PE", 100, 0.05, 0.30, 0, 100);
+    expect(mapped).not.toBeNull();
+    expect(mapped!).toBeCloseTo(expectedFuture, 5);
   });
 });

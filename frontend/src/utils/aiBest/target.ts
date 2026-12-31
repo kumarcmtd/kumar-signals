@@ -14,6 +14,8 @@ export interface TargetSettings {
   targetRs: number;
   mode: "net" | "gross";
   lots: number;
+  /** Optional net stop-risk ceiling per lot; only callers that set it are affected. */
+  stopRiskCapRs?: number;
 }
 
 /** Brokerage (per order), exchange fee, SEBI fee, CTT on the sell, stamp duty on the buy, GST: rupees for `qty` units. */
@@ -35,7 +37,7 @@ export function sellForNet(buy: number, qty: number, target: number, c: CostMode
   return (target + buy * qty * (1 + k + c.stampBuyPct / 100) + 2 * c.brokeragePerOrder * g) / (qty * (1 - k - c.cttSellPct / 100));
 }
 
-/** The futures price at which the option's fair value reaches `mid` (bisection; null if out of reach). */
+/** The futures price at which the option's fair value reaches `mid` on the profit side. */
 export function futuresFor(mid: number, side: Side, K: number, T: number, sigma: number, basis: number, from: number): number | null {
   const call = side === "CE";
   const val = (F: number) => b76(F + basis, K, T, sigma, call);
@@ -46,6 +48,29 @@ export function futuresFor(mid: number, side: Side, K: number, T: number, sigma:
     const m = (lo + hi) / 2;
     if ((val(m) - mid) * (val(lo) - mid) > 0) lo = m;
     else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Map a lower option premium to the futures price that would produce it (the stop side). */
+export function futuresForStop(mid: number, side: Side, K: number, T: number, sigma: number, basis: number, from: number): number | null {
+  if (![mid, K, T, sigma, basis, from].every(Number.isFinite) || mid <= 0 || T <= 0 || sigma <= 0 || from <= 0) return null;
+  const call = side === "CE";
+  const val = (F: number) => b76(F + basis, K, T, sigma, call);
+  let lo = call ? from * 0.75 : from;
+  let hi = call ? from : from * 1.25;
+  let vLo = val(lo);
+  const vHi = val(hi);
+  if ((vLo - mid) * (vHi - mid) > 0) return null;
+  for (let i = 0; i < 80; i++) {
+    const m = (lo + hi) / 2;
+    const v = val(m);
+    if ((v - mid) * (vLo - mid) > 0) {
+      lo = m;
+      vLo = v;
+    } else {
+      hi = m;
+    }
   }
   return (lo + hi) / 2;
 }
@@ -78,6 +103,35 @@ export interface TradePlan {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Choose a wider option-premium stop up to a net rupee-risk ceiling.
+ * If the underlying structural invalidation itself would exceed the ceiling,
+ * return null so the caller can withhold the setup instead of hiding excess risk.
+ */
+export function stopAtRiskCap(
+  buy: number,
+  structuralStop: number,
+  qty: number,
+  slip: number,
+  tick: number,
+  riskCapRs: number,
+  costs: CostModel
+): number | null {
+  if (![buy, structuralStop, qty, slip, tick, riskCapRs].every(Number.isFinite) ||
+      buy <= 0 || structuralStop <= 0 || qty <= 0 || tick <= 0 || riskCapRs <= 0) return null;
+
+  const structuralLoss = Math.max(0, -netRs(buy, Math.max(0, structuralStop - slip), qty, costs));
+  if (structuralLoss > riskCapRs + 0.5) return null;
+
+  const capFill = sellForNet(buy, qty, -riskCapRs, costs);
+  const capQuote = Math.ceil((capFill + slip - 1e-9) / tick) * tick;
+  if (!Number.isFinite(capQuote) || capQuote <= 0) return null;
+
+  // A lower premium stop gives the trade enough room, but never beyond the
+  // structural stop if that stop already uses nearly the full risk allowance.
+  return r2(Math.min(structuralStop, capQuote));
+}
 
 export interface PlanInput {
   side: Side;
@@ -126,12 +180,25 @@ export function tradePlan(x: PlanInput): TradePlan | null {
   const futT1 = x.futures + (futTarget - x.futures) / 2;
   const bidAt = (F: number, T: number) => Math.max(x.tick, b76(F + basis, opt.strike, T, sigma, x.side === "CE") * (1 - h));
   const t1 = bidAt(futT1, Math.max(1e-6, x.T - hold / 2 / 870 / 252));
-  // A quick stop: the invalidation reached soon (little time decay), sold at the bid.
-  const stop = Math.min(bidAt(x.invalidation, x.T), opt.bid);
+  // Start with the option premium at the underlying structural invalidation.
+  const structuralStop = Math.min(bidAt(x.invalidation, x.T), opt.bid);
+  let stop = structuralStop;
+  let futStop = x.invalidation;
+  if (x.s.stopRiskCapRs !== undefined) {
+    const capForAllLots = x.s.stopRiskCapRs * lots;
+    const cappedStop = stopAtRiskCap(buy, structuralStop, qty, slip, x.tick, capForAllLots, c);
+    if (cappedStop === null) return null;
+    stop = cappedStop;
+    // Keep the underlying stop display consistent with the widened premium stop.
+    const mappedStop = futuresForStop(Math.max(x.tick, stop / (1 - h)), x.side, opt.strike, x.T, sigma, basis, x.futures);
+    if (mappedStop === null) return null;
+    futStop = mappedStop;
+  }
   const charges = chargesFor(buy, sellFill, qty, c);
   const net = netRs(buy, sellFill, qty, c);
   const loss = Math.max(0, -netRs(buy, Math.max(0, stop - slip), qty, c));
-  const notes: string[] = ["The stop premium is an estimate for the future reaching the invalidation; a fast move can fill worse."];
+  const notes: string[] = ["The stop premium is modelled from the underlying structural invalidation; actual fills can be worse."];
+  if (x.s.stopRiskCapRs !== undefined) notes.push("Stop uses a maximum modelled net loss of Rs " + x.s.stopRiskCapRs.toLocaleString("en-IN") + " per lot. Setups whose structural stop exceeds this cap are withheld.");
   if (x.s.mode === "gross") notes.push("Target set as GROSS: costs come off it.");
   if (opt.thetaSession !== null) notes.push(`Time decay about Rs ${Math.round(Math.abs(opt.thetaSession) * qty)} per session at this strike (estimate).`);
   const timeExit = Math.min(Math.max(15, 2 * hold), 60, Math.max(0, x.minutesToClose - 15));
@@ -144,7 +211,7 @@ export function tradePlan(x: PlanInput): TradePlan | null {
     stop: r2(stop),
     futTarget: r2(futTarget),
     futT1: r2(futT1),
-    futStop: r2(x.invalidation),
+    futStop: r2(futStop),
     movePts: r2(movePts),
     moveAtr5: x.atr5 > 0 ? Math.round((movePts / x.atr5) * 10) / 10 : NaN,
     grossRs: Math.round((target - opt.ask) * qty),
