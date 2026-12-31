@@ -37,7 +37,7 @@ export function sellForNet(buy: number, qty: number, target: number, c: CostMode
   return (target + buy * qty * (1 + k + c.stampBuyPct / 100) + 2 * c.brokeragePerOrder * g) / (qty * (1 - k - c.cttSellPct / 100));
 }
 
-/** The futures price at which the option's fair value reaches `mid` (bisection; null if out of reach). */
+/** The futures price at which the option's fair value reaches `mid` on the profit side. */
 export function futuresFor(mid: number, side: Side, K: number, T: number, sigma: number, basis: number, from: number): number | null {
   const call = side === "CE";
   const val = (F: number) => b76(F + basis, K, T, sigma, call);
@@ -48,6 +48,29 @@ export function futuresFor(mid: number, side: Side, K: number, T: number, sigma:
     const m = (lo + hi) / 2;
     if ((val(m) - mid) * (val(lo) - mid) > 0) lo = m;
     else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Map a lower option premium to the futures price that would produce it (the stop side). */
+export function futuresForStop(mid: number, side: Side, K: number, T: number, sigma: number, basis: number, from: number): number | null {
+  if (![mid, K, T, sigma, basis, from].every(Number.isFinite) || mid <= 0 || T <= 0 || sigma <= 0 || from <= 0) return null;
+  const call = side === "CE";
+  const val = (F: number) => b76(F + basis, K, T, sigma, call);
+  let lo = call ? from * 0.75 : from;
+  let hi = call ? from : from * 1.25;
+  let vLo = val(lo);
+  const vHi = val(hi);
+  if ((vLo - mid) * (vHi - mid) > 0) return null;
+  for (let i = 0; i < 80; i++) {
+    const m = (lo + hi) / 2;
+    const v = val(m);
+    if ((v - mid) * (vLo - mid) > 0) {
+      lo = m;
+      vLo = v;
+    } else {
+      hi = m;
+    }
   }
   return (lo + hi) / 2;
 }
@@ -162,11 +185,12 @@ export function tradePlan(x: PlanInput): TradePlan | null {
   let stop = structuralStop;
   let futStop = x.invalidation;
   if (x.s.stopRiskCapRs !== undefined) {
-    const cappedStop = stopAtRiskCap(buy, structuralStop, qty, slip, x.tick, x.s.stopRiskCapRs, c);
+    const capForAllLots = x.s.stopRiskCapRs * lots;
+    const cappedStop = stopAtRiskCap(buy, structuralStop, qty, slip, x.tick, capForAllLots, c);
     if (cappedStop === null) return null;
     stop = cappedStop;
     // Keep the underlying stop display consistent with the widened premium stop.
-    const mappedStop = futuresFor(Math.max(x.tick, stop / (1 - h)), x.side, opt.strike, x.T, sigma, basis, x.futures);
+    const mappedStop = futuresForStop(Math.max(x.tick, stop / (1 - h)), x.side, opt.strike, x.T, sigma, basis, x.futures);
     if (mappedStop === null) return null;
     futStop = mappedStop;
   }
