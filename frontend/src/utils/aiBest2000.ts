@@ -17,7 +17,7 @@ export interface AiBest2000Opportunity {
   timeframe: AiBest2000Timeframe;
   side: AiBest2000Side;
   stage: "WATCH" | "CONFIRMED";
-  method: "DIRECT BREAK" | "RETEST BREAK";
+  method: "DIRECT BREAK" | "RETEST BREAK" | "TREND CONTINUATION";
   level: number;
   triggerPrice: number;
   invalidation: number;
@@ -97,7 +97,7 @@ function emaSeries(values: number[], period: number): number[] {
  */
 export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: AiBest2000Timeframe, candles: Candle[]): AiBest2000Opportunity | null {
   const index = candles.length - 1;
-  if (index < 52) return null;
+  if (index < 22) return null;
   const current = candles[index];
   const previous = candles[index - 1];
   if (current.rowCheck || previous.rowCheck) return null;
@@ -143,6 +143,7 @@ export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: Ai
     }
     if (retestAdded) continue;
 
+    if (index < 52) continue;
     const aligned = side === "CE"
       ? e9[index] > e21[index] && e21[index] > e50[index] && current.close > e21[index]
       : e9[index] < e21[index] && e21[index] < e50[index] && current.close < e21[index];
