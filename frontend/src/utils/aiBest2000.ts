@@ -7,6 +7,11 @@ export type AiBest2000Timeframe = (typeof AI_BEST_2000_TIMEFRAMES)[number];
 export type AiBest2000Symbol = "CRUDEOIL" | "NATURALGAS";
 export type AiBest2000Side = "CE" | "PE";
 
+/** Closed paper calls belong in history, never in the live call-card area. */
+export function isOpenAiBest2000Call(entry: Pick<TradeLogEntry, "closed"> | null | undefined): boolean {
+  return !!entry && !entry.closed;
+}
+
 export interface AiBest2000Opportunity {
   symbol: AiBest2000Symbol;
   timeframe: AiBest2000Timeframe;
