@@ -472,6 +472,15 @@ export function AiIndus() {
   const verdicts = rows.map(({ symbol, entry }) => postOf(symbol, entry)).filter((p): p is PostExit => p !== null);
   const savedCount = verdicts.filter((v) => v.verdict === "saved").length;
   const missedCount = verdicts.filter((v) => v.verdict === "missed").length;
+  // Rupees at one lot — the AI Edge way: net, profit factor, per trade (not win rate).
+  const closedWithExit = rows.filter(({ entry }) => entry.closed && entry.exitPrice !== undefined && entry.status !== "data_unknown");
+  const rupeesOf = (sym: AiIndusSymbol, e: TradeLogEntry) => Math.round(((e.exitPrice ?? e.entry) - e.entry) * LOT_SIZE[sym]);
+  const netRs = closedWithExit.reduce((s, { symbol, entry }) => s + rupeesOf(symbol, entry), 0);
+  const grossWin = closedWithExit.reduce((s, { symbol, entry }) => { const r = rupeesOf(symbol, entry); return s + (r > 0 ? r : 0); }, 0);
+  const grossLoss = closedWithExit.reduce((s, { symbol, entry }) => { const r = rupeesOf(symbol, entry); return s + (r < 0 ? -r : 0); }, 0);
+  const profitFactor = grossLoss > 0 ? Math.round((grossWin / grossLoss) * 100) / 100 : null;
+  const perTradeRs = closedWithExit.length ? Math.round(netRs / closedWithExit.length) : null;
+  const rs = (n: number) => (n < 0 ? "−" : "+") + "₹" + Math.abs(Math.round(n)).toLocaleString("en-IN");
   const resolved = rows.filter(({ entry }) => entry.closed && ["sl_hit", "stopped_breakeven", "stopped_after_t1", "target3_hit"].includes(entry.status));
   const wins = resolved.filter(({ entry }) => entry.status === "stopped_after_t1" || entry.status === "target3_hit").length;
   const losses = resolved.filter(({ entry }) => entry.status === "sl_hit").length;
@@ -536,6 +545,9 @@ export function AiIndus() {
         <section className="mt-4 rounded-3xl border border-slate-200 bg-white/95 p-4 shadow-sm">
           <p className="flex items-center gap-1.5 text-xs font-black text-slate-800"><Target size={14} className="text-amber-500" /> Honest maths</p>
           <div className="mt-2 grid grid-cols-3 gap-2">
+            <Cell k="Net ₹ (1 lot)" v={closedWithExit.length ? rs(netRs) : "—"} c={netRs >= 0 ? "text-emerald-600" : "text-rose-600"} />
+            <Cell k="Profit factor" v={profitFactor === null ? "—" : profitFactor.toFixed(2)} c={profitFactor !== null && profitFactor >= 1 ? "text-emerald-600" : "text-slate-700"} />
+            <Cell k="Per trade" v={perTradeRs === null ? "—" : rs(perTradeRs)} c={(perTradeRs ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"} />
             <Cell k="Calls issued" v={String(rows.length)} />
             <Cell k="Resolved" v={String(resolved.length)} />
             <Cell k="Wins T1+" v={String(wins)} c="text-emerald-600" />
@@ -543,6 +555,7 @@ export function AiIndus() {
             <Cell k="Time exits" v={String(timeExits)} />
             <Cell k="Calls / session" v={String(perSession)} />
           </div>
+          <p className="mt-1.5 text-[9px] leading-relaxed text-slate-400">Net ₹ and profit factor are rupees at one lot on the closed calls (exit premium − entry, × lot: Crude 100, Gas 1,250) — the same basis AI Edge uses. Win rate alone is not an edge: an engine can win most calls and still lose money.</p>
           <p className="mt-2 text-[10px] leading-relaxed text-slate-500">₹2,000 NET per lot = 20 premium points on the 100-barrel Crude lot, about 1.7 points on the 1,250-unit Gas lot. 100 wins = 2,000 points; at a 50% win rate that is about 200 calls. There is no daily call cap on this page — every signal that passes the data and plan gates is recorded. At the pace so far ({perSession} per session) 200 calls needs about {eta === null ? "—" : eta} sessions. Arithmetic, not a forecast.</p>
         </section>
 
