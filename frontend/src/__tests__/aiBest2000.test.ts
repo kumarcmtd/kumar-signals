@@ -102,6 +102,11 @@ describe("AI-BEST 2000 trend-continuation entries", () => {
     bars[i].high = direction === "up" ? base + 0.28 : base + 0.05;
     bars[i].low = direction === "up" ? base - 0.08 : base - 0.28;
     bars[i].volume = 180;
+    // Keep the current trigger inside the wider 20-bar range: this specifically
+    // exercises the new continuation detector rather than the old 20-bar break.
+    const priorSwing = count - 12;
+    if (direction === "up") bars[priorSwing].high = bars[priorSwing].close + 0.85;
+    else bars[priorSwing].low = bars[priorSwing].close - 0.85;
     return bars;
   }
 
