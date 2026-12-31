@@ -1,12 +1,12 @@
-// AI-INDUS — momentum page (dark design), a different engine from AI-BEST 2000.
+// AI-INDUS — own design language: a dark trading console (neon cyan/lime on near-black, mono
+// numerals, gate pills, a ticket card). No other page in the app looks like this.
 //
-// Signal: IGNITION (range/ATR expansion candle) or ORB (opening range breakout).
-// Target: Rs 2,000 NET per lot, the owner's objective.
-// Exits: 10-point premium stop, 45-minute time stop, 15-minute pre-close exit.
+// Engine: IGNITION (range/ATR expansion candle) or ORB (09:00–09:15 IST opening range break).
+// Target Rs 2,000 NET per lot; 10-point premium stop, 45-minute time stop, 15-minute pre-close exit.
 // Paper only. History keys: AIINDUS-CRUDEOIL / AIINDUS-NATURALGAS.
 
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Flame, ShieldCheck, Target, TrendingDown, TrendingUp, Zap } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowUpRight, Crosshair, Radio, ShieldCheck, Timer, Zap } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useCandles, useHistory30m, useMarketStatus, useOptionsAnalytics } from "../api/hooks";
@@ -26,7 +26,7 @@ import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExi
 import type { Decision6 } from "../utils/timeframeEngine";
 
 const PREFIX = "AIINDUS";
-const NAME: Record<AiIndusSymbol, string> = { CRUDEOIL: "Crude Oil", NATURALGAS: "Natural Gas" };
+const NAME: Record<AiIndusSymbol, string> = { CRUDEOIL: "CRUDE OIL", NATURALGAS: "NATURAL GAS" };
 const TF: Record<AiIndusTimeframe, string> = { 1: "1m", 3: "3m", 5: "5m", 10: "10m", 15: "15m", 30: "30m", 60: "1h" };
 
 function useClock() {
@@ -34,8 +34,11 @@ function useClock() {
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 5_000); return () => window.clearInterval(t); }, []);
   return now;
 }
-function clock(ms: number | null): string {
+function hhmm(ms: number | null): string {
   return ms === null ? "—" : new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+}
+function istClock(now: number): string {
+  return new Date(now).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 function statusOf(e: TradeLogEntry): string {
   const r = aiIndusExitReason(e);
@@ -50,24 +53,26 @@ function statusOf(e: TradeLogEntry): string {
   return e.status.toUpperCase();
 }
 function tone(e: TradeLogEntry): string {
-  if (!e.closed) return "text-sky-300";
+  if (!e.closed) return "text-cyan-300";
   if (e.status === "sl_hit") return "text-rose-400";
-  if (e.status === "target3_hit" || e.status === "stopped_after_t1") return "text-emerald-400";
-  return "text-slate-300";
+  if (e.status === "target3_hit" || e.status === "stopped_after_t1") return "text-lime-300";
+  return "text-slate-400";
 }
-function Tile({ label, value, tone: t = "text-slate-100" }: { label: string; value: string; tone?: string }) {
-  return <div className="rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2"><p className="text-[9px] uppercase tracking-wide text-slate-500">{label}</p><p className={"mt-0.5 text-sm font-black tabular-nums " + t}>{value}</p></div>;
+
+function Cell({ k, v, c = "text-white" }: { k: string; v: string; c?: string }) {
+  return <div className="rounded-xl bg-white/[0.04] px-2.5 py-2"><p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">{k}</p><p className={"mt-0.5 font-mono text-[13px] font-bold tabular-nums " + c}>{v}</p></div>;
 }
-function Gate({ ok, label, note }: { ok: boolean; label: string; note?: string }) {
+
+function Pill({ ok, label, note }: { ok: boolean; label: string; note?: string }) {
   return (
-    <div className="flex items-start gap-2 py-1">
-      <span className={"mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-black " + (ok ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300")}>{ok ? "✓" : "×"}</span>
-      <div className="min-w-0"><p className={"text-[11px] font-bold " + (ok ? "text-slate-200" : "text-slate-400")}>{label}</p>{note && <p className="text-[10px] leading-snug text-slate-500">{note}</p>}</div>
+    <div className={"flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 " + (ok ? "border-lime-400/20 bg-lime-400/[0.06]" : "border-rose-400/20 bg-rose-400/[0.06]")} title={note}>
+      <span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (ok ? "bg-lime-300 shadow-[0_0_6px_#a3e635]" : "bg-rose-400")} />
+      <span className={"truncate text-[10px] font-semibold " + (ok ? "text-slate-300" : "text-rose-200")}>{label}</span>
     </div>
   );
 }
 
-function MarketPanel({ symbol, now }: { symbol: AiIndusSymbol; now: number }) {
+function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) {
   const one = useBestBars(symbol);
   const five = useCandles(symbol, "5", { marked: true });
   const history30 = useHistory30m(symbol, true);
@@ -126,22 +131,22 @@ function MarketPanel({ symbol, now }: { symbol: AiIndusSymbol; now: number }) {
   const repeated = !!primary && history.some((e) => e.meta?.label === primary.eventKey);
 
   const gates: { ok: boolean; label: string; note?: string }[] = [
-    { ok: session.isOpen, label: "MCX session open", note: session.isOpen ? "closes " + session.closeLabel : "market closed — new paper entries pause" },
-    { ok: feedFresh, label: "1-minute feed fresh (≤ 3 min)", note: feed ? (feed.source ?? "unknown") + " · " + clock(feedAt) : "no feed" },
-    { ok: feed5Fresh, label: "5-minute feed fresh (≤ 10 min)", note: name5 ?? "contract unknown" },
-    { ok: namesKnown && !mismatch, label: "Contract names match (1m = 5m)", note: namesKnown ? (mismatch ? name1 + " vs " + name5 : name1 ?? "") : "name unknown" },
-    { ok: !incomplete, label: "No bad Upstox row in 30 min", note: incomplete ? "a rowCheck row was seen" : "clean" },
-    { ok: chainFresh, label: "Option chain fresh (≤ 2 min)", note: chainFresh ? "live" : "stale or unavailable" },
-    { ok: lotOk, label: "Lot size verified", note: lotOk ? String(lot) : "unknown" },
-    { ok: !!primary, label: "Signal (IGNITION or ORB)", note: primary ? primary.method + " · " + TF[primary.timeframe] + " · " + primary.side : "no signal on any of the 7 timeframes" },
-    { ok: !open, label: "No call already running", note: open ? open.strike + " " + open.optSide + " running" : "free" },
-    { ok: !!pick?.chosen, label: "Liquid ATM/ITM option found", note: pick?.chosen ? pick.chosen.label : (pick?.reasons?.[0] ?? "no chain") },
-    { ok: !!plan, label: "₹2,000 NET plan modelled", note: plan ? "buy ₹" + plan.buy.toFixed(2) + " → target ₹" + plan.target.toFixed(2) + " (RR " + plan.rr + ":1)" : "cannot model from this option" },
-    { ok: !!moveGate && moveGate.ok, label: "Move gate ≤ " + AI_INDUS.moveAtr15Max + " × ATR(15m)", note: moveGate?.ratio === null || moveGate?.ratio === undefined ? "no ATR yet" : (plan ? Math.round(plan.movePts) + " pts = " + moveGate.ratio + " × ATR(15m)" : "—") },
-    { ok: issuedToday < AI_INDUS.dailyCalls, label: "Daily call cap " + AI_INDUS.dailyCalls, note: issuedToday + " issued today" },
-    { ok: dailyLoss < AI_INDUS.dailyLossRs, label: "Daily loss cap ₹" + AI_INDUS.dailyLossRs.toLocaleString("en-IN"), note: "₹" + Math.round(dailyLoss) + " lost today" },
-    { ok: !cooldown, label: AI_INDUS.cooldownMin + "-min cooldown after a stop", note: cooldown ? "wait" : "ready" },
-    { ok: !repeated, label: "Event not already recorded", note: repeated ? "duplicate" : "new" },
+    { ok: session.isOpen, label: "Session", note: session.isOpen ? "MCX open, closes " + session.closeLabel : "MCX closed" },
+    { ok: feedFresh, label: "1m feed", note: (feed?.source ?? "unknown") + " · " + hhmm(feedAt) },
+    { ok: feed5Fresh, label: "5m feed", note: name5 ?? "contract unknown" },
+    { ok: namesKnown && !mismatch, label: "Contracts match", note: namesKnown ? (mismatch ? name1 + " vs " + name5 : name1 ?? "") : "name unknown" },
+    { ok: !incomplete, label: "Rows clean", note: "no bad Upstox row in 30 min" },
+    { ok: chainFresh, label: "Option chain", note: "≤ 2 min" },
+    { ok: lotOk, label: "Lot size", note: lotOk ? String(lot) : "unknown" },
+    { ok: !!primary, label: "Signal", note: primary ? primary.method + " " + TF[primary.timeframe] + " " + primary.side : "no signal" },
+    { ok: !open, label: "No open call", note: open ? open.strike + " " + open.optSide + " running" : "free" },
+    { ok: !!pick?.chosen, label: "Liquid strike", note: pick?.chosen ? pick.chosen.label : (pick?.reasons?.[0] ?? "no chain") },
+    { ok: !!plan, label: "₹2,000 plan", note: plan ? "RR " + plan.rr + ":1" : "cannot model" },
+    { ok: !!moveGate && moveGate.ok, label: "Move gate", note: moveGate?.ratio === null || moveGate?.ratio === undefined ? "no ATR" : moveGate.ratio + " × ATR15 (max " + AI_INDUS.moveAtr15Max + ")" },
+    { ok: issuedToday < AI_INDUS.dailyCalls, label: "Daily cap", note: issuedToday + " / " + AI_INDUS.dailyCalls },
+    { ok: dailyLoss < AI_INDUS.dailyLossRs, label: "Loss cap", note: "₹" + Math.round(dailyLoss) + " / ₹" + AI_INDUS.dailyLossRs.toLocaleString("en-IN") },
+    { ok: !cooldown, label: "Cooldown", note: cooldown ? "wait " + AI_INDUS.cooldownMin + "m" : "ready" },
+    { ok: !repeated, label: "Not repeated", note: repeated ? "duplicate event" : "new event" },
   ];
   const allOk = gates.every((g) => g.ok);
   const canIssue = allOk && !!primary && !!plan && !!pick?.chosen;
@@ -178,88 +183,119 @@ function MarketPanel({ symbol, now }: { symbol: AiIndusSymbol; now: number }) {
     if (closed) setTradeLog(key, [...tracked.slice(0, -1), closed.entry]);
   }, [tracked, chainNow, now, key, setTradeLog]);
 
+  const side = primary?.side ?? null;
+  const accent = side === "CE" ? "text-lime-300" : side === "PE" ? "text-rose-300" : "text-slate-500";
+  const rail = side === "CE" ? "from-lime-400/70" : side === "PE" ? "from-rose-400/70" : "from-slate-600/50";
+
   return (
-    <section className="rounded-3xl border border-white/10 bg-[#0E1626] p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">{symbol === "CRUDEOIL" ? <Flame size={16} /> : <Zap size={16} />}</span>
-          <div><p className="text-sm font-black text-slate-100">{NAME[symbol]}</p><p className="text-[9px] text-slate-500">{name1 ?? "contract unknown"} · MCX futures reference</p></div>
-        </div>
-        <span className={"rounded-full px-2 py-1 text-[9px] font-black " + (dataOk ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300")}>{dataOk ? "DATA OK" : "CHECK DATA"}</span>
-      </div>
-
-      <div className="mt-3 grid grid-cols-4 gap-2">
-        <Tile label="Underlying" value={underlying === null ? "—" : underlying.toFixed(2)} />
-        <Tile label="ATR 15m" value={atr15 === null ? "—" : atr15.toFixed(2)} />
-        <Tile label="Session" value={session.isOpen ? "OPEN" : "CLOSED"} tone={session.isOpen ? "text-emerald-300" : "text-slate-400"} />
-        <Tile label="Time to close" value={minutesToClose + "m"} />
-      </div>
-
-      <div className="mt-3 flex gap-1">
-        {AI_INDUS_TIMEFRAMES.map((tf) => {
-          const o = opportunities.find((x) => x.timeframe === tf);
-          return <div key={tf} className={"flex-1 rounded-lg border px-1 py-1 text-center " + (o ? (o.side === "CE" ? "border-emerald-500/40 bg-emerald-500/10" : "border-rose-500/40 bg-rose-500/10") : "border-white/5 bg-white/[0.02]")}>
-            <p className="text-[8px] font-black text-slate-500">{TF[tf]}</p>
-            <p className={"text-[8px] font-black " + (o ? (o.side === "CE" ? "text-emerald-300" : "text-rose-300") : "text-slate-700")}>{o ? o.side : "·"}</p>
-          </div>;
-        })}
-      </div>
-
-      {primary && (
-        <div className={"mt-3 rounded-2xl border p-3 " + (primary.side === "CE" ? "border-emerald-500/30 bg-emerald-500/[0.07]" : "border-rose-500/30 bg-rose-500/[0.07]")}>
-          <div className="flex items-center justify-between gap-2">
-            <p className={"flex items-center gap-1.5 text-lg font-black " + (primary.side === "CE" ? "text-emerald-300" : "text-rose-300")}>{primary.side === "CE" ? <TrendingUp size={18} /> : <TrendingDown size={18} />} {primary.side} · {primary.method}</p>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-black text-slate-300">{TF[primary.timeframe]} · {primary.strength}/100</span>
+    <section className="relative overflow-hidden rounded-[26px] border border-white/[0.07] bg-[#0A0F1A] shadow-[0_20px_60px_-30px_rgba(0,0,0,0.9)]">
+      <div className={"absolute inset-y-0 left-0 w-[3px] bg-gradient-to-b to-transparent " + rail} />
+      <div className="p-4 pl-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] tracking-[0.3em] text-slate-500">{NAME[symbol]}</p>
+            <p className="mt-1 font-mono text-[26px] font-bold leading-none tracking-tight text-white tabular-nums">{underlying === null ? "—" : underlying.toFixed(2)}</p>
+            <p className="mt-1 truncate text-[9px] text-slate-500">{name1 ?? "contract unknown"} · ATR15 {atr15 === null ? "—" : atr15.toFixed(2)} · close in {minutesToClose}m</p>
           </div>
-          <p className="mt-1 text-[11px] text-slate-300">{primary.method === "ORB" ? "Opening range breakout" : "Momentum ignition"} · level ₹{primary.level.toFixed(2)} · close ₹{primary.triggerPrice.toFixed(2)} · invalidation ₹{primary.invalidation.toFixed(2)}</p>
-          <ul className="mt-2 space-y-0.5">{primary.reasons.map((r) => <li key={r} className="text-[10px] leading-snug text-slate-400">• {r}</li>)}</ul>
-        </div>
-      )}
-
-      <div className="mt-3 rounded-2xl border border-white/5 bg-black/20 p-3">
-        <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wide text-slate-400"><Activity size={12} /> Gate board {firstFail ? <span className="ml-auto normal-case text-amber-300">blocked: {firstFail.label}</span> : <span className="ml-auto normal-case text-emerald-300">all gates pass</span>}</p>
-        <div className="mt-1 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-          {gates.map((g) => <Gate key={g.label} ok={g.ok} label={g.label} note={g.note} />)}
-        </div>
-      </div>
-
-      {trackedLast && (
-        <div className="mt-3 rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent p-3">
-          <div className="flex items-start justify-between gap-2">
-            <div><p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Paper call · {clock(trackedLast.openedAt)}</p><p className="text-base font-black text-slate-100">{trackedLast.strike} {trackedLast.optSide} · entry ₹{trackedLast.entry.toFixed(2)}</p></div>
-            <span className={"text-[10px] font-black " + tone(trackedLast)}>{statusOf(trackedLast)}</span>
-          </div>
-          <div className="mt-2 grid grid-cols-4 gap-2">
-            <Tile label="T1 target" value={"₹" + trackedLast.targets[0].toFixed(2)} tone="text-emerald-300" />
-            <Tile label="T2" value={"₹" + trackedLast.targets[1].toFixed(2)} tone="text-emerald-300" />
-            <Tile label="T3" value={"₹" + trackedLast.targets[2].toFixed(2)} tone="text-emerald-300" />
-            <Tile label="Stop" value={"₹" + effectiveStopFor(trackedLast).toFixed(2)} tone="text-rose-300" />
-            <Tile label="Live premium" value={livePremium === null ? "—" : "₹" + livePremium.toFixed(2)} tone="text-indigo-300" />
-            <Tile label="Exit" value={trackedLast.closed ? (trackedLast.exitPrice !== undefined ? "₹" + trackedLast.exitPrice.toFixed(2) : "—") : "—"} />
-            <Tile label="Lot" value={LOT_SIZE[symbol].toLocaleString("en-IN")} />
-            <Tile label="Age" value={trackedLast.closed && trackedLast.closedAt ? Math.max(0, Math.round((trackedLast.closedAt - trackedLast.openedAt) / 60_000)) + "m" : Math.max(0, Math.round((now - trackedLast.openedAt) / 60_000)) + "m"} />
+          <div className="flex flex-col items-end gap-1.5">
+            <span className={"flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold " + (dataOk ? "border-lime-400/30 text-lime-300" : "border-amber-400/30 text-amber-300")}>
+              <span className={"h-1.5 w-1.5 rounded-full " + (dataOk ? "animate-pulse bg-lime-300" : "bg-amber-300")} />{dataOk ? "LIVE" : "CHECK DATA"}
+            </span>
+            <span className={"rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold " + (session.isOpen ? "border-cyan-400/30 text-cyan-300" : "border-white/10 text-slate-500")}>{session.isOpen ? "MCX OPEN" : "MCX CLOSED"}</span>
           </div>
         </div>
-      )}
 
-      {!trackedLast && !primary && (
-        <div className="mt-3 rounded-2xl border border-dashed border-white/10 p-4 text-center">
-          <p className="text-xs font-black text-slate-300">No signal right now</p>
-          <p className="mt-1 text-[10px] text-slate-500">Both detectors scan all seven timeframes. A call appears only when a completed ignition candle or opening-range break passes every gate above.</p>
+        <div className="mt-3 flex gap-1">
+          {AI_INDUS_TIMEFRAMES.map((tf) => {
+            const o = opportunities.find((x) => x.timeframe === tf);
+            return (
+              <div key={tf} className={"flex-1 rounded-lg border px-1 py-1 text-center " + (o ? (o.side === "CE" ? "border-lime-400/40 bg-lime-400/10" : "border-rose-400/40 bg-rose-400/10") : "border-white/[0.05] bg-white/[0.02]")}>
+                <p className="font-mono text-[8px] font-bold text-slate-500">{TF[tf]}</p>
+                <p className={"font-mono text-[9px] font-bold " + (o ? (o.side === "CE" ? "text-lime-300" : "text-rose-300") : "text-slate-700")}>{o ? o.side : "·"}</p>
+              </div>
+            );
+          })}
         </div>
-      )}
+
+        {primary && (
+          <div className={"mt-3 rounded-2xl border p-3 " + (primary.side === "CE" ? "border-lime-400/25 bg-lime-400/[0.05]" : "border-rose-400/25 bg-rose-400/[0.05]")}>
+            <div className="flex items-end justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className={"font-mono text-[34px] font-black leading-none " + accent}>{primary.side}</span>
+                <span className={"flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold " + (primary.side === "CE" ? "bg-lime-400/15 text-lime-200" : "bg-rose-400/15 text-rose-200")}>
+                  {primary.side === "CE" ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}{primary.method}
+                </span>
+              </div>
+              <div className="text-right">
+                <p className="font-mono text-[10px] text-slate-500">{TF[primary.timeframe]} · strength</p>
+                <p className="font-mono text-[15px] font-bold text-white tabular-nums">{primary.strength}<span className="text-[10px] text-slate-500">/100</span></p>
+              </div>
+            </div>
+            <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+              <div className={"h-full rounded-full " + (primary.side === "CE" ? "bg-lime-400" : "bg-rose-400")} style={{ width: primary.strength + "%" }} />
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <Cell k="Level" v={primary.level.toFixed(2)} />
+              <Cell k="Close" v={primary.triggerPrice.toFixed(2)} />
+              <Cell k="Invalidation" v={primary.invalidation.toFixed(2)} c="text-rose-300" />
+            </div>
+            <ul className="mt-2 space-y-0.5">{primary.reasons.map((r) => <li key={r} className="font-mono text-[9.5px] leading-relaxed text-slate-400">› {r}</li>)}</ul>
+          </div>
+        )}
+
+        <div className="mt-3">
+          <p className="mb-1.5 flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">
+            <Crosshair size={11} /> Gate board
+            <span className={"ml-auto normal-case tracking-normal " + (firstFail ? "text-amber-300" : "text-lime-300")}>{firstFail ? "blocked · " + firstFail.label : "all clear"}</span>
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {gates.map((g) => <Pill key={g.label} ok={g.ok} label={g.label} note={g.note} />)}
+          </div>
+          {firstFail?.note && <p className="mt-1.5 font-mono text-[9px] text-slate-500">why: {firstFail.note}</p>}
+        </div>
+
+        {trackedLast && (
+          <div className="relative mt-3 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.07] to-transparent p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-slate-500">Paper ticket · {hhmm(trackedLast.openedAt)}</p>
+                <p className="mt-0.5 font-mono text-[19px] font-bold leading-none text-white tabular-nums">{trackedLast.strike} {trackedLast.optSide} <span className="text-[12px] text-slate-400">@ ₹{trackedLast.entry.toFixed(2)}</span></p>
+              </div>
+              <span className={"font-mono text-[10px] font-bold " + tone(trackedLast)}>{statusOf(trackedLast)}</span>
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              <Cell k="T1" v={"₹" + trackedLast.targets[0].toFixed(2)} c="text-lime-300" />
+              <Cell k="T2" v={"₹" + trackedLast.targets[1].toFixed(2)} c="text-lime-300" />
+              <Cell k="T3" v={"₹" + trackedLast.targets[2].toFixed(2)} c="text-lime-300" />
+              <Cell k="Stop" v={"₹" + effectiveStopFor(trackedLast).toFixed(2)} c="text-rose-300" />
+              <Cell k="Live" v={livePremium === null ? "—" : "₹" + livePremium.toFixed(2)} c="text-cyan-300" />
+              <Cell k="Exit" v={trackedLast.closed && trackedLast.exitPrice !== undefined ? "₹" + trackedLast.exitPrice.toFixed(2) : "—"} />
+              <Cell k="Lot" v={LOT_SIZE[symbol].toLocaleString("en-IN")} />
+              <Cell k="Age" v={(trackedLast.closed && trackedLast.closedAt ? Math.max(0, Math.round((trackedLast.closedAt - trackedLast.openedAt) / 60_000)) : Math.max(0, Math.round((now - trackedLast.openedAt) / 60_000))) + "m"} />
+            </div>
+          </div>
+        )}
+
+        {!trackedLast && !primary && (
+          <div className="mt-3 rounded-2xl border border-dashed border-white/10 px-4 py-5 text-center">
+            <p className="font-mono text-[11px] font-bold text-slate-300">NO SIGNAL RIGHT NOW</p>
+            <p className="mt-1 text-[10px] text-slate-500">Both detectors scan all seven timeframes. A call appears only when a completed ignition candle or an opening-range break passes every gate.</p>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
 
-function HistoryLine({ symbol, entry }: { symbol: AiIndusSymbol; entry: TradeLogEntry }) {
+function HistoryRow({ symbol, entry }: { symbol: AiIndusSymbol; entry: TradeLogEntry }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2">
-      <div className="min-w-0">
-        <p className="text-[11px] font-black text-slate-200">{entry.strike} {entry.optSide} · entry ₹{entry.entry.toFixed(2)}</p>
-        <p className="text-[9px] text-slate-500">{NAME[symbol]} · {clock(entry.openedAt)}{entry.closedAt ? " → " + clock(entry.closedAt) : ""} · T1 ₹{entry.targets[0].toFixed(2)} · stop ₹{entry.stop.toFixed(2)}</p>
+    <div className="flex items-center gap-3 border-l border-white/[0.06] py-2 pl-3">
+      <span className="w-9 shrink-0 font-mono text-[9px] text-slate-500">{hhmm(entry.openedAt)}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-mono text-[11px] font-bold text-slate-200">{entry.strike} {entry.optSide} · ₹{entry.entry.toFixed(2)} <span className="text-slate-500">→ T1 ₹{entry.targets[0].toFixed(2)}</span></p>
+        <p className="text-[9px] text-slate-500">{NAME[symbol]} · stop ₹{entry.stop.toFixed(2)}{entry.closedAt ? " · closed " + hhmm(entry.closedAt) : ""}</p>
       </div>
-      <span className={"shrink-0 text-[9px] font-black " + tone(entry)}>{statusOf(entry)}</span>
+      <span className={"shrink-0 font-mono text-[9px] font-bold " + tone(entry)}>{statusOf(entry)}</span>
     </div>
   );
 }
@@ -286,42 +322,66 @@ export function AiIndus() {
   const eta = perSession > 0 ? Math.ceil(200 / perSession) : null;
 
   return (
-    <div className="-mx-4 -mt-4 min-h-screen bg-[#070B14] px-3 pb-10 pt-4 text-slate-200">
-      <header className="rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-600/25 via-[#0E1626] to-[#0E1626] p-4">
-        <div className="flex items-center justify-between">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-300">Kumar Signals Pro</p>
-          <span className={"rounded-full px-2 py-0.5 text-[9px] font-black " + (market?.isOpen ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-slate-400")}>{market?.isOpen ? "MCX OPEN" : "MCX CLOSED"}</span>
+    <div className="-mx-4 -mt-4 min-h-screen bg-[#05070D] px-3 pb-12 pt-4 text-slate-200">
+      <div className="pointer-events-none fixed inset-0 opacity-[0.35]" style={{ backgroundImage: "radial-gradient(60% 40% at 80% 0%, rgba(34,211,238,0.10), transparent 60%), radial-gradient(50% 35% at 0% 30%, rgba(163,230,53,0.07), transparent 60%)" }} />
+
+      <div className="relative">
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-500 text-[13px] font-black text-[#05070D]">AI</span>
+            <div>
+              <p className="font-mono text-[13px] font-black tracking-[0.18em] text-white">INDUS</p>
+              <p className="font-mono text-[8px] tracking-[0.25em] text-slate-500">MOMENTUM CONSOLE</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="font-mono text-[15px] font-bold tabular-nums text-white">{istClock(now)}</p>
+            <p className="font-mono text-[8px] tracking-[0.2em] text-slate-500">IST · {market?.isOpen ? "MCX OPEN" : "MCX CLOSED"}</p>
+          </div>
+        </header>
+
+        <section className="relative mt-4 overflow-hidden rounded-[26px] border border-white/10 bg-[#0A0F1A] p-5">
+          <div className="absolute -right-20 -top-24 h-60 w-60 rounded-full bg-cyan-500/20 blur-3xl" />
+          <div className="absolute -bottom-28 -left-16 h-56 w-56 rounded-full bg-indigo-500/20 blur-3xl" />
+          <div className="relative">
+            <p className="flex items-center gap-1.5 font-mono text-[9px] font-bold tracking-[0.3em] text-cyan-300/80"><Radio size={11} /> KUMAR SIGNALS PRO</p>
+            <h1 className="mt-2 font-mono text-[40px] font-black leading-none tracking-tighter text-white">AI<span className="text-cyan-400">·</span>INDUS</h1>
+            <p className="mt-2 max-w-[36ch] text-[11px] leading-relaxed text-slate-400">Two detectors — <span className="text-lime-300">IGNITION</span> (range ≥ 1.5 × ATR, body ≥ 60%, ATR expanding) and <span className="text-lime-300">ORB</span> (09:00–09:15 IST opening range). Target ₹2,000 NET per lot.</p>
+            <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[9px] font-bold">
+              <span className="rounded-md border border-cyan-400/25 bg-cyan-400/10 px-2 py-1 text-cyan-200">7 TIMEFRAMES</span>
+              <span className="rounded-md border border-lime-400/25 bg-lime-400/10 px-2 py-1 text-lime-200">₹2,000 NET / LOT</span>
+              <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-slate-300">PAPER · NO ORDERS</span>
+            </div>
+          </div>
+        </section>
+
+        <div className="mt-4 space-y-4">
+          <MarketConsole symbol="CRUDEOIL" now={now} />
+          <MarketConsole symbol="NATURALGAS" now={now} />
         </div>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-white">AI<span className="text-indigo-400">-</span>INDUS</h1>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Momentum engine: an IGNITION candle (range ≥ 1.5 × ATR, body ≥ 60%, ATR expanding) or an opening-range breakout (09:00–09:15 IST). Target ₹2,000 NET per lot; 10-point premium stop, 45-minute time stop, 15-minute pre-close exit. Paper only — no broker orders.</p>
-        <div className="mt-3 flex flex-wrap gap-1.5 text-[9px] font-black">
-          <span className="rounded-full bg-indigo-500/20 px-2.5 py-1 text-indigo-200">7 timeframes</span>
-          <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-emerald-300">₹2,000 NET / lot</span>
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-slate-300">PAPER · NO ORDERS</span>
-        </div>
-      </header>
 
-      <div className="mt-4 space-y-4"><MarketPanel symbol="CRUDEOIL" now={now} /><MarketPanel symbol="NATURALGAS" now={now} /></div>
+        <section className="mt-4 rounded-[26px] border border-white/[0.07] bg-[#0A0F1A] p-4">
+          <p className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500"><Activity size={11} className="text-cyan-300" /> Track record</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            <Cell k="Calls" v={String(rows.length)} />
+            <Cell k="Resolved" v={String(resolved.length)} />
+            <Cell k="Wins T1+" v={String(wins)} c="text-lime-300" />
+            <Cell k="Stops" v={String(losses)} c="text-rose-300" />
+            <Cell k="Time exits" v={String(timeExits)} />
+            <Cell k="Calls / session" v={String(perSession)} />
+          </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">₹2,000 NET per lot = 20 premium points on the 100-barrel Crude lot, about 1.7 points on the 1,250-unit Gas lot. 100 wins = 2,000 points; at a 50% win rate that is about 200 calls; at the {AI_INDUS.dailyCalls}-call daily cap about 67 sessions. At the pace so far ({perSession} per session) 200 calls needs about {eta === null ? "—" : eta} sessions. Arithmetic, not a forecast.</p>
+        </section>
 
-      <section className="mt-4 rounded-3xl border border-white/10 bg-[#0E1626] p-4">
-        <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-slate-400"><Target size={14} className="text-orange-400" /> Honest maths</p>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <Tile label="Calls issued" value={String(rows.length)} />
-          <Tile label="Resolved" value={String(resolved.length)} />
-          <Tile label="Wins (T1+) " value={String(wins)} tone="text-emerald-300" />
-          <Tile label="Stop hits" value={String(losses)} tone="text-rose-300" />
-          <Tile label="Time / pre-close" value={String(timeExits)} />
-          <Tile label="Calls / session" value={String(perSession)} />
-        </div>
-        <p className="mt-2 text-[10px] leading-relaxed text-slate-500">₹2,000 NET per lot = 20 premium points on the 100-barrel Crude lot, about 1.7 points on the 1,250-unit Gas lot. 100 wins = 2,000 points; at a 50% win rate that is about 200 calls; at the {AI_INDUS.dailyCalls}-call daily cap about 67 sessions. At the pace so far ({perSession} calls per session) 200 calls needs about {eta === null ? "—" : eta} sessions. Arithmetic, not a forecast.</p>
-      </section>
+        <section className="mt-4 rounded-[26px] border border-white/[0.07] bg-[#0A0F1A] p-4">
+          <p className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500"><ShieldCheck size={11} className="text-lime-300" /> Ledger</p>
+          {rows.length === 0
+            ? <p className="py-5 text-center font-mono text-[10px] text-slate-500">NO AI-INDUS CALLS YET — a call is recorded the moment a signal passes every gate.</p>
+            : <div className="mt-1 space-y-0">{rows.slice(0, 12).map(({ symbol, entry }) => <HistoryRow key={entry.id} symbol={symbol} entry={entry} />)}</div>}
+        </section>
 
-      <section className="mt-4 rounded-3xl border border-white/10 bg-[#0E1626] p-4">
-        <p className="mb-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-slate-400"><ShieldCheck size={14} className="text-sky-400" /> AI-INDUS call history</p>
-        {rows.length === 0 ? <p className="py-4 text-center text-xs text-slate-500">No AI-INDUS paper calls yet. A call is recorded the moment a signal passes every gate.</p> : <div className="space-y-2">{rows.slice(0, 12).map(({ symbol, entry }) => <HistoryLine key={entry.id} symbol={symbol} entry={entry} />)}</div>}
-      </section>
-
-      <p className="mt-3 px-3 text-center text-[9px] leading-relaxed text-slate-600">Educational paper simulation only, not financial advice. Futures are reference-only. Actual fills, spread, IV, theta and slippage can differ from the model.</p>
+        <p className="mt-4 flex items-center justify-center gap-1.5 font-mono text-[8px] tracking-[0.15em] text-slate-600"><Timer size={9} /> PAPER SIMULATION · NOT FINANCIAL ADVICE · <Zap size={9} /> NO BROKER ORDERS</p>
+      </div>
     </div>
   );
 }
