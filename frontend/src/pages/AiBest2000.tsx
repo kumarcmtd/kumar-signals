@@ -259,7 +259,7 @@ export function AiBest2000() {
   const now = useClock();
   const { data: market } = useMarketStatus();
   const tradeLogs = useAppStore((s) => s.tradeLogs);
-  const ledger = useLedger(12);
+  const ledger = useLedger(24);
   const [historyOpen, setHistoryOpen] = useState(false);
   const localRows = useMemo(() => {
     const rows: HistoryRow[] = [];
@@ -274,7 +274,9 @@ export function AiBest2000() {
     const byId = new Map<string, HistoryRow>();
     for (const row of localRows) byId.set(row.entry.id, row);
     for (const row of ledger.data?.rows ?? []) {
-      if (row.kind !== "log" || !row.k.startsWith(PREFIX + "-") || byId.has(row.id)) continue;
+      if (row.kind !== "log" || !row.k.startsWith(PREFIX + "-")) continue;
+      const existing = byId.get(row.id);
+      if (existing && (existing.entry.closed || !row.e.closed)) continue;
       const symbol: AiBest2000Symbol = row.k.includes("NATURALGAS") ? "NATURALGAS" : "CRUDEOIL";
       byId.set(row.id, { symbol, entry: row.e });
     }
