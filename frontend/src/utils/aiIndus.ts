@@ -26,7 +26,7 @@ export const AI_INDUS_TIMEFRAMES = [1, 3, 5, 10, 15, 30, 60] as const;
 export type AiIndusTimeframe = (typeof AI_INDUS_TIMEFRAMES)[number];
 export type AiIndusSymbol = "CRUDEOIL" | "NATURALGAS";
 export type AiIndusSide = "CE" | "PE";
-export type AiIndusMethod = "IGNITION" | "ORB";
+export type AiIndusMethod = "IGNITION" | "IGNITION-2" | "ORB";
 
 export const AI_INDUS = {
   /** The underlying move the Rs 2,000 target needs, as a multiple of the 15-minute ATR. */
@@ -57,6 +57,12 @@ export const AI_INDUS = {
   ignitionExpand: 1.3,
   /** Relative volume that confirms when the feed carries volume (never a veto when it does not). */
   ignitionRelVol: 1.3,
+  /** IGNITION-2: the softer version of the same shape — looser numbers for quiet sessions. */
+  ignition2RangeAtr: 1.2,
+  ignition2Body: 0.45,
+  ignition2CloseLoc: 0.65,
+  ignition2Expand: 1.15,
+  ignition2RelVol: 1.2,
   /** ORB: first 15 minutes of the session, break within the first 90 minutes. */
   orbStartMin: 9 * 60,
   orbEndMin: 9 * 60 + 15,
@@ -152,8 +158,15 @@ function key(tf: AiIndusTimeframe, side: AiIndusSide, method: AiIndusMethod, lev
   return ["AI-INDUS", String(tf) + "m", side, method, String(round2(level)), new Date(triggerAt).toISOString()].join(" · ");
 }
 
-/** IGNITION: a range/ATR expansion candle that closes at its extreme. */
-function ignitionAt(symbol: AiIndusSymbol, tf: AiIndusTimeframe, candles: Candle[], index: number, ageBars: number): AiIndusOpportunity | null {
+/** One set of numbers for the ignition shape. IGNITION is the strict one; IGNITION-2 the softer one. */
+interface IgnitionRule { method: "IGNITION" | "IGNITION-2"; rangeAtr: number; body: number; closeLoc: number; expand: number; relVol: number }
+const IGNITION_RULES: IgnitionRule[] = [
+  { method: "IGNITION", rangeAtr: AI_INDUS.ignitionRangeAtr, body: AI_INDUS.ignitionBody, closeLoc: AI_INDUS.ignitionCloseLoc, expand: AI_INDUS.ignitionExpand, relVol: AI_INDUS.ignitionRelVol },
+  { method: "IGNITION-2", rangeAtr: AI_INDUS.ignition2RangeAtr, body: AI_INDUS.ignition2Body, closeLoc: AI_INDUS.ignition2CloseLoc, expand: AI_INDUS.ignition2Expand, relVol: AI_INDUS.ignition2RelVol },
+];
+
+/** IGNITION / IGNITION-2: a range/ATR expansion candle that closes at its extreme. */
+function ignitionAt(symbol: AiIndusSymbol, tf: AiIndusTimeframe, candles: Candle[], index: number, ageBars: number, rule: IgnitionRule): AiIndusOpportunity | null {
   if (index < 22) return null;
   const current = candles[index];
   if (current.rowCheck || candles[index - 1].rowCheck) return null;
@@ -163,34 +176,34 @@ function ignitionAt(symbol: AiIndusSymbol, tf: AiIndusTimeframe, candles: Candle
   if (atr === null || fast === null || slow === null || !(atr > 0) || !(slow > 0)) return null;
   const range = current.high - current.low;
   if (!(range > 0)) return null;
-  if (range < atr * AI_INDUS.ignitionRangeAtr) return null;
+  if (range < atr * rule.rangeAtr) return null;
   const body = current.close - current.open;
-  if (Math.abs(body) / range < AI_INDUS.ignitionBody) return null;
+  if (Math.abs(body) / range < rule.body) return null;
   const up = body > 0;
   const closeLoc = up ? (current.close - current.low) / range : (current.high - current.close) / range;
-  if (closeLoc < AI_INDUS.ignitionCloseLoc) return null;
+  if (closeLoc < rule.closeLoc) return null;
   const expansion = fast / slow;
-  if (expansion < AI_INDUS.ignitionExpand) return null;
+  if (expansion < rule.expand) return null;
   const relVol = relativeVolume(candles, index);
-  if (relVol !== null && relVol < AI_INDUS.ignitionRelVol) return null;
+  if (relVol !== null && relVol < rule.relVol) return null;
 
   const side: AiIndusSide = up ? "CE" : "PE";
   const level = up ? current.high : current.low;
   const invalidation = up ? current.low - atr * 0.2 : current.high + atr * 0.2;
   const triggerAt = Date.parse(current.date) + tf * MINUTE;
   const strength = Math.max(0, Math.min(100, Math.round(
-    Math.min(30, (range / atr - AI_INDUS.ignitionRangeAtr) / 1.5 * 30) +
-    Math.min(25, (Math.abs(body) / range - AI_INDUS.ignitionBody) / 0.4 * 25) +
-    Math.min(25, (closeLoc - AI_INDUS.ignitionCloseLoc) / 0.25 * 25) +
-    Math.min(20, (expansion - AI_INDUS.ignitionExpand) / 0.7 * 20),
+    Math.min(30, (range / atr - rule.rangeAtr) / 1.5 * 30) +
+    Math.min(25, (Math.abs(body) / range - rule.body) / 0.4 * 25) +
+    Math.min(25, (closeLoc - rule.closeLoc) / 0.25 * 25) +
+    Math.min(20, (expansion - rule.expand) / 0.7 * 20),
   )));
   return {
-    symbol, timeframe: tf, side, method: "IGNITION", stage: "CONFIRMED",
+    symbol, timeframe: tf, side, method: rule.method, stage: "CONFIRMED",
     level: round2(level), triggerPrice: round2(current.close), invalidation: round2(invalidation),
     atr: round2(atr), relativeVolume: relVol === null ? null : round2(relVol), volumeKnown: relVol !== null,
-    strength, triggerAt, ageBars, eventKey: key(tf, side, "IGNITION", level, triggerAt),
+    strength, triggerAt, ageBars, eventKey: key(tf, side, rule.method, level, triggerAt),
     reasons: [
-      "IGNITION: range " + round2(range) + " = " + round2(range / atr) + " × ATR(14)",
+      rule.method + ": range " + round2(range) + " = " + round2(range / atr) + " × ATR(14)",
       "Body " + Math.round(Math.abs(body) / range * 100) + "% of the range; close in the outer " + Math.round((1 - closeLoc) * 100) + "%",
       "ATR(5) " + round2(fast) + " vs ATR(20) " + round2(slow) + " → expansion " + round2(expansion) + "×",
       relVol === null ? "Relative volume unavailable — volume is not used as a veto" : "Relative volume " + round2(relVol) + "×",
@@ -260,8 +273,10 @@ export function detectAiIndusSignal(symbol: AiIndusSymbol, timeframe: AiIndusTim
   for (let ageBars = 0; ageBars < AI_INDUS.scanBars; ageBars++) {
     const index = candles.length - 1 - ageBars;
     if (index < 0) break;
-    const ignition = ignitionAt(symbol, timeframe, candles, index, ageBars);
-    if (ignition) return ignition;
+    for (const rule of IGNITION_RULES) {
+      const ignition = ignitionAt(symbol, timeframe, candles, index, ageBars, rule);
+      if (ignition) return ignition;
+    }
     const orb = orbAt(symbol, timeframe, candles, index, ageBars);
     if (orb) return orb;
   }
