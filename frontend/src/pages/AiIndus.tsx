@@ -101,10 +101,20 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
   const contracts = useQuery({ queryKey: ["ai-best-contracts"], queryFn: api.aiBestContracts, staleTime: 6 * 60 * 60_000, refetchInterval: false });
   const allLogs = useAppStore((s) => s.tradeLogs);
   const setTradeLog = useAppStore((s) => s.setTradeLog);
-  const key = PREFIX + "-" + symbol;
-  const history = allLogs[key] ?? [];
-  const last = history[history.length - 1];
-  const open = last && !last.closed ? last : null;
+  // No cap on the number of calls: five concurrent slots per commodity, each its own trade-log key
+  // (AIINDUS-CRUDEOIL-1 .. -5). A slot is free when its newest entry is closed or absent.
+  const SLOTS = 5;
+  const slotKeys = Array.from({ length: SLOTS }, (_, i) => PREFIX + "-" + symbol + "-" + (i + 1));
+  const slotLists = slotKeys.map((k) => allLogs[k] ?? []);
+  const symbolHistory = slotKeys.flatMap((_, i) => slotLists[i]);
+  const openCalls = slotKeys.flatMap((k, i) => {
+    const l = slotLists[i][slotLists[i].length - 1];
+    return l && !l.closed ? [{ key: k, entry: l }] : [];
+  });
+  const freeSlot = slotKeys.find((_, i) => {
+    const l = slotLists[i][slotLists[i].length - 1];
+    return !l || l.closed;
+  }) ?? null;
 
   const session = mcxSessionAt(now);
   const m1 = one.data?.candles ?? [];
@@ -148,10 +158,7 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
   }, [primary, pick, underlying, atr15, pace, lot, symbol, minutesToClose]);
   const moveGate = plan ? aiIndusMoveGate(plan.movePts, atr15) : null;
 
-  const issuedToday = Object.entries(allLogs).filter(([k]) => k.startsWith(PREFIX + "-")).reduce((s, [, list]) => s + list.filter((e) => sessionDayKey(e.openedAt) === sessionDayKey(now)).length, 0);
-  const dailyLoss = Object.entries(allLogs).filter(([k]) => k.startsWith(PREFIX + "-")).reduce((s, [k, list]) => s + list.filter((e) => e.closed && e.closedAt !== null && sessionDayKey(e.closedAt) === sessionDayKey(now) && (e.status === "sl_hit" || e.status === "closed_eod" || e.status === "closed_manual")).reduce((loss, e) => loss + Math.max(0, (e.entry - (e.exitPrice ?? e.stop)) * LOT_SIZE[k.includes("NATURALGAS") ? "NATURALGAS" : "CRUDEOIL"]), 0), 0);
-  const cooldown = !!last && last.closed && last.status === "sl_hit" && last.closedAt !== null && now - last.closedAt < AI_INDUS.cooldownMin * 60_000;
-  const repeated = !!primary && history.some((e) => e.meta?.label === primary.eventKey);
+  const repeated = !!primary && symbolHistory.some((e) => e.meta?.label === primary.eventKey);
 
   const gates: { ok: boolean; label: string; note?: string }[] = [
     { ok: session.isOpen, label: "Session", note: session.isOpen ? "MCX open, closes " + session.closeLabel : "MCX closed" },
@@ -161,14 +168,10 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
     { ok: !incomplete, label: "Rows clean", note: "no bad Upstox row in 30 min" },
     { ok: chainFresh, label: "Option chain", note: "≤ 2 min" },
     { ok: lotOk, label: "Lot size", note: lotOk ? String(lot) : "unknown" },
-    { ok: !!primary, label: "Signal", note: primary ? primary.method + " " + TF[primary.timeframe] + " " + primary.side : "no ignition or ORB yet" },
-    { ok: !open, label: "No open call", note: open ? open.strike + " " + open.optSide + " running" : "free" },
+    { ok: !!primary, label: "Signal", note: primary ? primary.method + " " + TF[primary.timeframe] + " " + primary.side : "no TREND / IGNITION / ORB yet" },
     { ok: !!pick?.chosen, label: "Liquid strike", note: pick?.chosen ? pick.chosen.label : (pick?.reasons?.[0] ?? "no chain") },
     { ok: !!plan, label: "₹2,000 plan", note: plan ? "RR " + plan.rr + ":1" : "cannot model" },
     { ok: !!moveGate && moveGate.ok, label: "Move gate", note: moveGate?.ratio === null || moveGate?.ratio === undefined ? "no ATR" : moveGate.ratio + " × ATR15 (max " + AI_INDUS.moveAtr15Max + ")" },
-    { ok: issuedToday < AI_INDUS.dailyCalls, label: "Daily cap", note: issuedToday + " / " + AI_INDUS.dailyCalls },
-    { ok: dailyLoss < AI_INDUS.dailyLossRs, label: "Loss cap", note: "₹" + Math.round(dailyLoss) + " / ₹" + AI_INDUS.dailyLossRs.toLocaleString("en-IN") },
-    { ok: !cooldown, label: "Cooldown", note: cooldown ? "wait " + AI_INDUS.cooldownMin + "m" : "ready" },
     { ok: !repeated, label: "Not repeated", note: repeated ? "duplicate event" : "new event" },
   ];
   const allOk = gates.every((g) => g.ok);
@@ -194,17 +197,20 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
     ? { strike: pick.chosen.strike, optSide: primary.side, entry: plan.buy, stop, targets: [plan.target, plan.buy + (plan.target - plan.buy) * 1.6, plan.buy + (plan.target - plan.buy) * 2.25] as [number, number, number] }
     : null;
   const decision = canIssue && primary ? (primary.side === "CE" ? "STRONG BUY" : "STRONG SELL") as Decision6 : "WAIT";
-  const tracked = useEliteTradeLog(key, decision, canIssue && primary ? primary.side : null, projection, chainNow, meta);
-  const trackedLast = tracked[tracked.length - 1];
-  const livePremium = trackedLast && !trackedLast.closed ? liveLtpFor(chainNow, trackedLast.strike, trackedLast.optSide) : null;
+  // The signal opens in the first free slot; an event already recorded never opens again.
+  useEliteTradeLog(freeSlot, decision, canIssue && primary ? primary.side : null, projection, chainNow, meta);
 
+  // The two time exits (45-minute time stop, 15-minute pre-close) apply to every open slot.
   useEffect(() => {
-    const latest = tracked[tracked.length - 1];
-    if (!latest || latest.closed) return;
-    const ltp = liveLtpFor(chainNow, latest.strike, latest.optSide);
-    const closed = aiIndusExit(latest, ltp, now, mcxSessionAt(now));
-    if (closed) setTradeLog(key, [...tracked.slice(0, -1), closed.entry]);
-  }, [tracked, chainNow, now, key, setTradeLog]);
+    for (const k of slotKeys) {
+      const list = allLogs[k] ?? [];
+      const latest = list[list.length - 1];
+      if (!latest || latest.closed) continue;
+      const ltp = liveLtpFor(chainNow, latest.strike, latest.optSide);
+      const closed = aiIndusExit(latest, ltp, now, mcxSessionAt(now));
+      if (closed) setTradeLog(k, [...list.slice(0, -1), closed.entry]);
+    }
+  }, [allLogs, chainNow, now, slotKeys, setTradeLog]);
 
   const side = primary?.side ?? null;
   const ring = side === "CE" ? "border-emerald-200" : side === "PE" ? "border-rose-200" : "border-white";
@@ -277,38 +283,40 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
         {firstFail?.note && <p className="mt-1.5 text-[10px] text-slate-500">why: {firstFail.note}</p>}
       </div>
 
-      {trackedLast && (
-        <div className="mt-3 rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[10px] font-bold text-slate-500">Created on {when(trackedLast.openedAt)} at ₹{trackedLast.entry.toFixed(2)}</p>
-            <span className={"text-[10px] font-black " + tone(trackedLast)}>{statusOf(trackedLast)}</span>
-          </div>
-          <div className="mt-1 flex items-start justify-between gap-2">
-            <div>
-              <p className="text-[17px] font-black leading-tight text-slate-900">{contractOf(trackedLast)}</p>
-              <p className="text-[10px] text-slate-500">{NAME[symbol]} · {methodOf(trackedLast)}</p>
+      {openCalls.map(({ entry }) => {
+        const lp = liveLtpFor(chainNow, entry.strike, entry.optSide);
+        return (
+          <div key={entry.id} className="mt-3 rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[10px] font-bold text-slate-500">Created on {when(entry.openedAt)} at ₹{entry.entry.toFixed(2)}</p>
+              <span className={"text-[10px] font-black " + tone(entry)}>{statusOf(entry)}</span>
             </div>
-            <div className="text-right">
-              <p className="text-[19px] font-black text-indigo-600 tabular-nums">{livePremium === null ? (trackedLast.exitPrice !== undefined ? "₹" + trackedLast.exitPrice.toFixed(2) : "—") : "₹" + livePremium.toFixed(2)}</p>
-              <p className="text-[9px] text-slate-400">{trackedLast.closed ? "exit premium" : "current premium"}</p>
+            <div className="mt-1 flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[17px] font-black leading-tight text-slate-900">{contractOf(entry)}</p>
+                <p className="text-[10px] text-slate-500">{NAME[symbol]} · {methodOf(entry)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[19px] font-black text-indigo-600 tabular-nums">{lp === null ? "—" : "₹" + lp.toFixed(2)}</p>
+                <p className="text-[9px] text-slate-400">current premium</p>
+              </div>
             </div>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-slate-600">
+              {entry.targets.map((t, i) => (
+                <span key={i} className={entry.targetsHit[i] ? "text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[i] ?? (entry.targetsHit[i] ? 1 : 0))} T{i + 1} ₹{t.toFixed(2)}</span>
+              ))}
+              <span className="text-rose-600">SL ₹{effectiveStopFor(entry).toFixed(2)}</span>
+            </div>
+            <PriceScale entry={entry} current={lp} className="mt-2" />
+            <ProfitEstimate trade={entry} current={lp} lotSize={LOT_SIZE[symbol]} />
           </div>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-slate-600">
-            {trackedLast.targets.map((t, i) => (
-              <span key={i} className={trackedLast.targetsHit[i] ? "text-emerald-600" : ""}>{tickMarks(trackedLast.targetTouches?.[i] ?? (trackedLast.targetsHit[i] ? 1 : 0))} T{i + 1} ₹{t.toFixed(2)}</span>
-            ))}
-            <span className="text-rose-600">SL ₹{effectiveStopFor(trackedLast).toFixed(2)}</span>
-            {ptsText(trackedLast) && <span className={tone(trackedLast)}>{ptsText(trackedLast)}</span>}
-          </div>
-          <PriceScale entry={trackedLast} current={trackedLast.closed ? null : livePremium} className="mt-2" />
-          <ProfitEstimate trade={trackedLast} current={trackedLast.closed ? (trackedLast.exitPrice ?? null) : livePremium} lotSize={LOT_SIZE[symbol]} />
-        </div>
-      )}
+        );
+      })}
 
-      {!trackedLast && !primary && (
+      {!openCalls.length && !primary && (
         <div className="mt-3 rounded-2xl border border-dashed border-indigo-100 bg-indigo-50/40 px-4 py-5 text-center">
           <p className="text-[11px] font-black text-slate-600">No signal right now</p>
-          <p className="mt-1 text-[10px] text-slate-500">Both detectors scan all seven timeframes. A call appears only when a completed ignition candle or an opening-range break passes every gate.</p>
+          <p className="mt-1 text-[10px] text-slate-500">All four detectors scan all seven timeframes. A call appears when any of them passes the data and plan gates — with no cap on how many calls a day.</p>
         </div>
       )}
     </section>
@@ -474,7 +482,7 @@ export function AiIndus() {
             <Cell k="Time exits" v={String(timeExits)} />
             <Cell k="Calls / session" v={String(perSession)} />
           </div>
-          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">₹2,000 NET per lot = 20 premium points on the 100-barrel Crude lot, about 1.7 points on the 1,250-unit Gas lot. 100 wins = 2,000 points; at a 50% win rate that is about 200 calls; at the {AI_INDUS.dailyCalls}-call daily cap about 67 sessions. At the pace so far ({perSession} per session) 200 calls needs about {eta === null ? "—" : eta} sessions. Arithmetic, not a forecast.</p>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">₹2,000 NET per lot = 20 premium points on the 100-barrel Crude lot, about 1.7 points on the 1,250-unit Gas lot. 100 wins = 2,000 points; at a 50% win rate that is about 200 calls. There is no daily call cap on this page — every signal that passes the data and plan gates is recorded. At the pace so far ({perSession} per session) 200 calls needs about {eta === null ? "—" : eta} sessions. Arithmetic, not a forecast.</p>
         </section>
 
         <p className="mt-4 px-3 text-center text-[9px] leading-relaxed text-slate-400">Educational paper simulation only, not financial advice. Futures are reference-only. Every call is an MCX CE/PE option contract. Actual fills, spread, IV, theta and slippage can differ from the model.</p>
