@@ -20,8 +20,8 @@ import { pickOption } from "../utils/aiBest/options";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS, LOT_SIZE, TICK_SIZE } from "../utils/strategy/costs";
 import {
-  AI_INDUS, AI_INDUS_TIMEFRAMES, atrBefore, buildAiIndusFrames, aiIndusMoveGate, scanAiIndusTimeframes,
-  type AiIndusSymbol, type AiIndusTimeframe,
+  AI_INDUS, AI_INDUS_TIMEFRAMES, atrBefore, buildAiIndusFrames, aiIndusMoveGate, scanAiIndusTimeframes, postExitVerdict,
+  type AiIndusSymbol, type AiIndusTimeframe, type PostExit,
 } from "../utils/aiIndus";
 import { aiIndusExit, aiIndusExitReason, aiIndusStop } from "../utils/aiIndusExit";
 import type { Decision6 } from "../utils/timeframeEngine";
@@ -329,10 +329,12 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
   );
 }
 
-function CallHistoryCard({ symbol, entry }: { symbol: AiIndusSymbol; entry: TradeLogEntry }) {
+function CallHistoryCard({ symbol, entry, post, expanded, onToggle }: { symbol: AiIndusSymbol; entry: TradeLogEntry; post: PostExit | null; expanded: boolean; onToggle: () => void }) {
   const p = ptsText(entry);
+  const tone_ = post?.verdict === "saved" ? "text-emerald-700 bg-emerald-50 border-emerald-200" : post?.verdict === "missed" ? "text-rose-700 bg-rose-50 border-rose-200" : "text-slate-600 bg-slate-50 border-slate-200";
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <button onClick={onToggle} className="w-full text-left">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[13px] font-black leading-tight text-slate-900">{NAME[symbol]} · {entry.strike} {entry.optSide} · {methodOf(entry)}</p>
@@ -355,7 +357,22 @@ function CallHistoryCard({ symbol, entry }: { symbol: AiIndusSymbol; entry: Trad
           <span key={i} className={entry.targetsHit[i] ? "text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[i] ?? (entry.targetsHit[i] ? 1 : 0))} T{i + 1} ₹{t.toFixed(2)}</span>
         ))}
         <span className="text-rose-600">SL ₹{entry.stop.toFixed(2)}</span>
+        <span className="ml-auto text-indigo-500">{expanded ? "▲ less" : "▼ what happened next"}</span>
       </div>
+      </button>
+      {expanded && (
+        <div className={"mt-2 rounded-xl border p-2.5 " + tone_}>
+          {post ? (
+            <>
+              <p className="text-[11px] font-black">{post.verdict === "saved" ? "OH… SAVED" : post.verdict === "missed" ? "SORRY… WE MISSED" : "NO CLEAR FOLLOW-THROUGH"}</p>
+              <p className="mt-0.5 text-[10px] leading-relaxed">{post.text}</p>
+              <p className="mt-1 text-[9px] opacity-70">Underlying move after the close: {post.movePts} pts (next 30 min, 5m candles)</p>
+            </>
+          ) : (
+            <p className="text-[10px] text-slate-500">{entry.closed ? "No candle data for the 30 minutes after this call closed." : "Still running — the after-move is shown once it closes."}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -409,6 +426,20 @@ export function AiIndus() {
   const { data: market } = useMarketStatus();
   const tradeLogs = useAppStore((s) => s.tradeLogs);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [openCall, setOpenCall] = useState<string | null>(null);
+  const fiveCrude = useCandles("CRUDEOIL", "5", { marked: true });
+  const fiveNg = useCandles("NATURALGAS", "5", { marked: true });
+  const candlesOf = (s: AiIndusSymbol) => {
+    const d = s === "CRUDEOIL" ? fiveCrude.data : fiveNg.data;
+    return d && "candles" in d ? d.candles ?? [] : [];
+  };
+  const neededOf = (e: TradeLogEntry): number | null => {
+    const line = (e.meta?.reasons ?? []).find((r) => /underlying move [\d.]+ pts/.test(r));
+    const m = line ? /underlying move ([\d.]+) pts/.exec(line) : null;
+    return m ? Number(m[1]) : null;
+  };
+  const postOf = (symbol: AiIndusSymbol, e: TradeLogEntry): PostExit | null =>
+    e.closed ? postExitVerdict(e.optSide, e.closedAt, candlesOf(symbol), neededOf(e)) : null;
   const rows = useMemo(() => {
     const out: { symbol: AiIndusSymbol; entry: TradeLogEntry }[] = [];
     for (const [k, entries] of Object.entries(tradeLogs)) {
@@ -418,6 +449,9 @@ export function AiIndus() {
     }
     return out.sort((a, b) => b.entry.openedAt - a.entry.openedAt);
   }, [tradeLogs]);
+  const verdicts = rows.map(({ symbol, entry }) => postOf(symbol, entry)).filter((p): p is PostExit => p !== null);
+  const savedCount = verdicts.filter((v) => v.verdict === "saved").length;
+  const missedCount = verdicts.filter((v) => v.verdict === "missed").length;
   const resolved = rows.filter(({ entry }) => entry.closed && ["sl_hit", "stopped_breakeven", "stopped_after_t1", "target3_hit"].includes(entry.status));
   const wins = resolved.filter(({ entry }) => entry.status === "stopped_after_t1" || entry.status === "target3_hit").length;
   const losses = resolved.filter(({ entry }) => entry.status === "sl_hit").length;
@@ -463,11 +497,12 @@ export function AiIndus() {
 
         <section className="mt-4 rounded-3xl border border-slate-200 bg-white/95 p-4 shadow-sm">
           <p className="flex items-center gap-1.5 text-xs font-black text-slate-800"><ShieldCheck size={14} className="text-indigo-500" /> Call History</p>
-          <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Every AI-INDUS paper call ever made, newest first — exact time and price it was called, and once closed, the exact time and price of whichever target / breakeven / stop / time rule closed it.</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Every AI-INDUS paper call ever made, newest first — exact time and price it was called, and once closed, the exact time and price of whichever target / breakeven / stop / time rule closed it. Tap a card to see what the price did after it closed.</p>
+          {verdicts.length > 0 && <p className="mt-1 text-[10px] font-bold text-slate-600">After the close: <span className="text-emerald-600">saved {savedCount}</span> · <span className="text-rose-600">missed {missedCount}</span> · flat {verdicts.length - savedCount - missedCount}</p>}
           {rows.length === 0
             ? <p className="py-5 text-center text-[11px] text-slate-400">No AI-INDUS calls yet. A call is recorded the moment a signal passes every gate.</p>
             : <div className="mt-3 space-y-2">
-              {(historyOpen ? rows : rows.slice(0, 6)).map(({ symbol, entry }) => <CallHistoryCard key={entry.id} symbol={symbol} entry={entry} />)}
+              {(historyOpen ? rows : rows.slice(0, 6)).map(({ symbol, entry }) => <CallHistoryCard key={entry.id} symbol={symbol} entry={entry} post={postOf(symbol, entry)} expanded={openCall === entry.id} onToggle={() => setOpenCall((v) => (v === entry.id ? null : entry.id))} />)}
               {rows.length > 6 && <button onClick={() => setHistoryOpen((v) => !v)} className="flex w-full items-center justify-center gap-1 py-2 text-[11px] font-black text-indigo-600">{historyOpen ? "Show less" : "Show all " + rows.length} <ChevronDown size={13} className={historyOpen ? "rotate-180" : ""} /></button>}
             </div>}
         </section>
