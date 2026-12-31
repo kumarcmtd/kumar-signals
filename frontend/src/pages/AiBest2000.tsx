@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronDown, ShieldCheck, Target, TrendingDown, TrendingUp } from "lucide-react";
+import { CalendarDays, ShieldCheck, Target, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useCandles, useHistory30m, useLedger, useMarketStatus, useOptionsAnalytics } from "../api/hooks";
@@ -14,7 +14,7 @@ import { sessionDayKey } from "../utils/tradeLogStats";
 import { pickOption, expiryLabel } from "../utils/aiBest/options";
 import { tradePlan } from "../utils/aiBest/target";
 import { DEFAULT_COSTS, TICK_SIZE } from "../utils/strategy/costs";
-import { AI_BEST_2000_TIMEFRAMES, atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, scanAiBest2000Timeframes, type AiBest2000Opportunity, type AiBest2000Side, type AiBest2000Symbol, type AiBest2000Timeframe } from "../utils/aiBest2000";
+import { AI_BEST_2000_TIMEFRAMES, atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, isOpenAiBest2000Call, scanAiBest2000Timeframes, type AiBest2000Opportunity, type AiBest2000Side, type AiBest2000Symbol, type AiBest2000Timeframe } from "../utils/aiBest2000";
 import type { Decision6 } from "../utils/timeframeEngine";
 import type { Candle, OptionsAnalytics } from "../types";
 
@@ -155,20 +155,22 @@ function PaperTracker({ symbol, opportunity, chain, chainAt, futuresPrice, atr5,
   const decision = canIssue && opportunity ? (opportunity.side === "CE" ? "STRONG BUY" : "STRONG SELL") as Decision6 : "WAIT";
   const tracked = useEliteTradeLog(key, decision, canIssue && opportunity ? opportunity.side : null, projection, chain, meta);
   const trackedLast = tracked[tracked.length - 1];
-  const trackedOpen = !!trackedLast && !trackedLast.closed;
+  const trackedOpen = isOpenAiBest2000Call(trackedLast);
+  const justClosedSameSetup = !!trackedLast?.closed && (!opportunity || trackedLast.meta?.label === opportunity.eventKey);
   const trackedPremium = trackedOpen && trackedLast ? liveLtpFor(chain, trackedLast.strike, trackedLast.optSide) : null;
 
   return (
     <div className="space-y-3">
-      {opportunity && <div className={"rounded-2xl border p-3 " + (opportunity.stage === "CONFIRMED" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50")}>
+      {opportunity && !justClosedSameSetup && <div className={"rounded-2xl border p-3 " + (opportunity.stage === "CONFIRMED" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50")}>
         <div className="flex items-center justify-between gap-2"><p className="text-[11px] font-black text-slate-800">{opportunity.side} · {TF_LABEL[opportunity.timeframe]} · {opportunity.method}</p><span className={"rounded-full px-2 py-1 text-[9px] font-black " + (opportunity.stage === "CONFIRMED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{opportunity.stage}</span></div>
         <p className="mt-1 text-[10px] text-slate-600">{opportunity.side === "PE" ? "Support breakdown" : "Resistance breakout"} at ₹{opportunity.level.toFixed(2)} · reference close ₹{opportunity.triggerPrice.toFixed(2)}.</p>
         <p className="mt-1 text-[10px] text-slate-500">Setup strength {opportunity.strength}/100 · not a probability · relative volume {opportunity.relativeVolume === null ? "unavailable" : opportunity.relativeVolume + "x"}.</p>
         {block && <p className="mt-1 text-[10px] font-semibold text-amber-800">Option call not issued: {block}</p>}
       </div>}
-      {trackedLast && <PaperCallCard symbol={symbol} entry={trackedLast} livePremium={trackedPremium} chain={chain} candles5={candles5} history={tracked}/>}
-      {!trackedLast && !opportunity && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-600">No option call right now</p><p className="mt-1 text-[10px] text-slate-400">All seven timeframes are scanned. A paper option call appears only when a completed breakout, liquid MCX contract and ₹2,000 net plan pass.</p></div>}
-      {opportunity && !trackedLast && block && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Option feasibility</p><p className="mt-1 text-[10px] text-slate-600">{block} {pick?.reasons?.join(" · ")}</p></div>}
+      {trackedOpen && trackedLast && <PaperCallCard symbol={symbol} entry={trackedLast} livePremium={trackedPremium} chain={chain} candles5={candles5} history={tracked}/>}
+      {justClosedSameSetup && <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-700">Last call closed · {trackedLast?.status ? STATUS_LABEL[trackedLast.status] : "Closed"}</p><p className="mt-1 text-[10px] text-slate-500">The call has been saved in Call Log History. Waiting for a fresh setup.</p></div>}
+      {!trackedOpen && !opportunity && !justClosedSameSetup && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-center"><p className="text-xs font-black text-slate-600">No option call right now</p><p className="mt-1 text-[10px] text-slate-400">All seven timeframes are scanned. A paper option call appears only when a completed breakout, liquid MCX contract and ₹2,000 net plan pass.</p></div>}
+      {opportunity && !justClosedSameSetup && !trackedOpen && block && <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-black uppercase text-slate-500">Option feasibility</p><p className="mt-1 text-[10px] text-slate-600">{block} {pick?.reasons?.join(" · ")}</p></div>}
     </div>
   );
 }
@@ -251,10 +253,18 @@ function MarketPanel({ symbol, now }: { symbol: AiBest2000Symbol; now: number })
 }
 
 function HistoryLine({ symbol, entry }: { symbol: AiBest2000Symbol; entry: TradeLogEntry }) {
+  const lotSize = symbol === "CRUDEOIL" ? 100 : 1250;
+  const exitPrice = typeof entry.exitPrice === "number" ? entry.exitPrice : null;
+  const pnlPoints = exitPrice === null ? null : exitPrice - entry.entry;
+  const grossPnl = pnlPoints === null ? null : pnlPoints * lotSize;
+  const pnlLabel = grossPnl === null ? "" : (grossPnl >= 0 ? "+₹" : "−₹") + Math.abs(grossPnl).toLocaleString("en-IN");
   return <div className="rounded-xl border border-slate-100 bg-white px-3 py-2">
     <div className="flex items-center justify-between gap-2"><p className="text-xs font-black text-slate-700">{entry.strike} {entry.optSide} · Entry ₹{entry.entry.toFixed(2)}</p><span className={"shrink-0 text-[9px] font-black " + (entry.status === "sl_hit" ? "text-rose-600" : entry.closed ? "text-emerald-600" : "text-sky-600")}>{STATUS_LABEL[entry.status]}</span></div>
     <p className="mt-1 text-[9px] text-slate-400">{MARKET_NAME[symbol]} · {entry.meta?.label ?? "AI-BEST 2000"} · Called {formatTime(entry.openedAt)}{entry.closedAt ? " · Closed " + formatTime(entry.closedAt) : ""}</p>
+    {entry.closed && exitPrice !== null && <p className={"mt-1 text-[10px] font-bold " + (grossPnl !== null && grossPnl < 0 ? "text-rose-600" : "text-emerald-600")}>Exit ₹{exitPrice.toFixed(2)} · {pnlPoints !== null && pnlPoints >= 0 ? "+" : ""}{pnlPoints?.toFixed(2)} premium points · Approx gross P&amp;L {pnlLabel}</p>}
+    {entry.closed && exitPrice === null && <p className="mt-1 text-[9px] text-slate-500">Closed · exit premium was not recorded.</p>}
     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-500"><span className={entry.targetsHit[0] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[0] ?? (entry.targetsHit[0] ? 1 : 0))} T1 ₹{entry.targets[0].toFixed(2)}</span><span className={entry.targetsHit[1] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[1] ?? (entry.targetsHit[1] ? 1 : 0))} T2 ₹{entry.targets[1].toFixed(2)}</span><span className={entry.targetsHit[2] ? "font-bold text-emerald-600" : ""}>{tickMarks(entry.targetTouches?.[2] ?? (entry.targetsHit[2] ? 1 : 0))} T3 ₹{entry.targets[2].toFixed(2)}</span><span>SL ₹{effectiveStopFor(entry).toFixed(2)}</span></div>
+    <p className="mt-1 text-[8px] text-slate-400">Approximate gross P&amp;L before brokerage, taxes and slippage.</p>
   </div>;
 }
 interface HistoryRow { symbol: AiBest2000Symbol; entry: TradeLogEntry; key: string; }
@@ -266,6 +276,14 @@ export function AiBest2000() {
   const tradeLogs = useAppStore((s) => s.tradeLogs);
   const ledger = useLedger(24);
   const [historyOpen, setHistoryOpen] = useState(false);
+  useEffect(() => {
+    if (!historyOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHistoryOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [historyOpen]);
   const localRows = useMemo(() => {
     const rows: HistoryRow[] = [];
     for (const [key, entries] of Object.entries(tradeLogs)) {
@@ -318,12 +336,44 @@ export function AiBest2000() {
     <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3"><p className="flex items-center gap-1.5 text-[11px] font-black text-amber-900"><ShieldCheck size={14}/> Separate paper engine</p><p className="mt-1 text-[10px] leading-relaxed text-amber-800">AI-BEST V1 is unchanged. This page uses its own AIBEST2000 history keys, records each issued option call, and never submits broker orders. New rules are not yet validated; historical probabilities remain blank until this engine builds resolved paper history.</p></section>
     <div className="space-y-4"><MarketPanel symbol="CRUDEOIL" now={now}/><MarketPanel symbol="NATURALGAS" now={now}/></div>
     <section className="rounded-3xl bg-white p-4 shadow-md"><p className="mb-3 flex items-center gap-1.5 text-xs font-black uppercase text-slate-600"><Target size={14} className="text-orange-500"/> AI-BEST 2000 · Track Record</p><div className="grid grid-cols-4 gap-2"><StatTile label="Calls issued" value={String(allRows.length)}/><StatTile label="Resolved" value={String(resolved.length)}/><StatTile label="Target exits" value={String(targetCount)} tone="text-emerald-600"/><StatTile label="SL exits" value={String(stopCount)} tone="text-rose-600"/></div><p className="mt-2 text-[9px] text-slate-400">Target exits mean calls that locked T2/T3 profit. Breakevens are separate. This is a paper record, not broker execution.</p></section>
-    <section className="rounded-3xl bg-white p-4 shadow-md"><p className="mb-1 flex items-center gap-1.5 text-xs font-black uppercase text-slate-600"><Target size={14} className="text-orange-500"/> Call History — Both Symbols</p><p className="mb-3 text-[10px] text-slate-400">Every paper option call, newest first, including exact contract, expiry, targets, stop and final result. Server ledger archive is included when available.</p>
-      {allRows.length === 0 ? <p className="py-4 text-center text-xs text-slate-400">No paper calls issued yet. This history records a call as soon as its complete option plan passes.</p> : <div className="space-y-2">{(historyOpen ? allRows : allRows.slice(0, 6)).map(({ symbol, entry }) => <HistoryLine key={entry.id} symbol={symbol} entry={entry}/>)}{allRows.length > 6 && <button onClick={() => setHistoryOpen((value) => !value)} className="flex w-full items-center justify-center gap-1 py-2 text-[11px] font-black text-orange-600">{historyOpen ? "Show less" : "Show all " + allRows.length} <ChevronDown size={13} className={historyOpen ? "rotate-180" : ""}/></button>}</div>}
+    <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div><p className="text-xs font-black uppercase text-slate-700">Call Log History</p><p className="mt-1 text-[10px] text-slate-500">Saved automatically. Open only when you want to review what happened.</p></div>
+        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-black text-indigo-700">{allRows.length} calls</span>
+      </div>
+      <button type="button" onClick={() => setHistoryOpen(true)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-black text-white shadow-sm active:scale-[0.99]">
+        <CalendarDays size={16}/> Open Call Log History
+      </button>
     </section>
-    <section className="overflow-x-auto rounded-3xl bg-white p-4 shadow-md"><p className="mb-1 flex items-center gap-1.5 text-xs font-black uppercase text-slate-600"><CalendarDays size={14} className="text-violet-500"/> Day-wise Trade Log — Both Symbols</p><p className="mb-3 text-[10px] text-slate-400">One MCX session per date · Asia/Kolkata. Unknown/manual closures are not treated as wins or losses.</p>
-      {days.length === 0 ? <p className="py-3 text-center text-xs text-slate-400">Daily summary fills as paper calls close.</p> : <table className="min-w-[460px] w-full text-[10px]"><thead><tr className="text-left text-slate-400"><th className="pb-2">Date</th><th className="pb-2">Target</th><th className="pb-2">Breakeven</th><th className="pb-2">SL Hit</th><th className="pb-2">Other</th><th className="pb-2">Total</th></tr></thead><tbody>{days.map((day) => <tr key={day.dateKey} className="border-t border-slate-100"><td className="py-2 font-bold text-slate-700">{day.label}</td><td className="py-2 font-black text-emerald-600">{day.target}</td><td className="py-2 font-black text-lime-600">{day.breakeven}</td><td className="py-2 font-black text-rose-600">{day.sl}</td><td className="py-2 text-slate-500">{day.other}</td><td className="py-2 text-slate-500">{day.total}</td></tr>)}</tbody></table>}
-    </section>
+    {historyOpen && <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/55 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="ai-best-2000-history-title">
+      <button type="button" aria-label="Close call history" onClick={() => setHistoryOpen(false)} className="absolute inset-0 h-full w-full cursor-default"/>
+      <div className="relative z-[1] flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[#F4F7FB] shadow-2xl sm:rounded-3xl">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+          <div><p id="ai-best-2000-history-title" className="text-sm font-black text-slate-900">Call Log History</p><p className="text-[10px] text-slate-500">Both Crude Oil and Natural Gas · newest first</p></div>
+          <button type="button" aria-label="Close call history" onClick={() => setHistoryOpen(false)} className="rounded-full bg-slate-100 p-2 text-slate-600"><X size={18}/></button>
+        </div>
+        <div className="space-y-4 overflow-y-auto p-3">
+          <section className="rounded-2xl bg-white p-3 shadow-sm">
+            <p className="mb-2 text-[11px] font-black uppercase text-slate-600">Call outcomes</p>
+            <div className="grid grid-cols-4 gap-2">
+              <StatTile label="Calls" value={String(allRows.length)}/>
+              <StatTile label="Resolved" value={String(resolved.length)}/>
+              <StatTile label="Target" value={String(targetCount)} tone="text-emerald-600"/>
+              <StatTile label="SL Hit" value={String(stopCount)} tone="text-rose-600"/>
+            </div>
+          </section>
+          <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
+            <p className="text-[11px] font-black uppercase text-slate-600">Every call · Entry, targets, stop and result</p>
+            {allRows.length === 0 ? <p className="py-4 text-center text-xs text-slate-400">No paper calls recorded yet.</p> : allRows.map(({ symbol, entry, key }) => <HistoryLine key={key + "|" + entry.id} symbol={symbol} entry={entry}/>)}
+          </section>
+          <section className="overflow-x-auto rounded-2xl bg-white p-3 shadow-sm">
+            <p className="mb-1 text-[11px] font-black uppercase text-slate-600">Day-wise Trade Log</p>
+            <p className="mb-3 text-[10px] text-slate-400">MCX session date · India time. Unknown/manual closures are not counted as wins or losses.</p>
+            {days.length === 0 ? <p className="py-3 text-center text-xs text-slate-400">Daily summary fills as paper calls close.</p> : <table className="min-w-[460px] w-full text-[10px]"><thead><tr className="text-left text-slate-400"><th className="pb-2">Date</th><th className="pb-2">Target</th><th className="pb-2">Breakeven</th><th className="pb-2">SL Hit</th><th className="pb-2">Other</th><th className="pb-2">Total</th></tr></thead><tbody>{days.map((day) => <tr key={day.dateKey} className="border-t border-slate-100"><td className="py-2 font-bold text-slate-700">{day.label}</td><td className="py-2 font-black text-emerald-600">{day.target}</td><td className="py-2 font-black text-lime-600">{day.breakeven}</td><td className="py-2 font-black text-rose-600">{day.sl}</td><td className="py-2 text-slate-500">{day.other}</td><td className="py-2 text-slate-500">{day.total}</td></tr>)}</tbody></table>}
+          </section>
+        </div>
+      </div>
+    </div>}
     <p className="px-3 pb-2 text-center text-[9px] leading-relaxed text-slate-400">Educational paper simulation only, not financial advice. Futures are reference-only. Every call is an MCX CE/PE option contract. Actual fills, spread, IV, theta and slippage can differ from the model.</p>
   </div>;
 }
