@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, Crosshair, ShieldCheck, Target, Timer, Zap } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useCandles, useHistory30m, useMarketStatus, useOptionsAnalytics } from "../api/hooks";
 import { useBestBars } from "../hooks/aiBest/useBestBars";
@@ -449,6 +449,22 @@ export function AiIndus() {
   const [openCall, setOpenCall] = useState<string | null>(null);
   const fiveCrude = useCandles("CRUDEOIL", "5", { marked: true });
   const fiveNg = useCandles("NATURALGAS", "5", { marked: true });
+  // Manual refresh + a forced refresh every 20 seconds, on top of each query's own polling.
+  const qc = useQueryClient();
+  const refreshAll = () => {
+    qc.invalidateQueries({ queryKey: ["ai-best-bars"] });
+    qc.invalidateQueries({ queryKey: ["candles"] });
+    qc.invalidateQueries({ queryKey: ["history-30m"] });
+    qc.invalidateQueries({ queryKey: ["options-analytics"] });
+    qc.invalidateQueries({ queryKey: ["ai-best-contracts"] });
+  };
+  useEffect(() => {
+    const t = window.setInterval(refreshAll, 20_000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qc]);
+  const lastDataAt = Math.max(fiveCrude.dataUpdatedAt || 0, fiveNg.dataUpdatedAt || 0);
+  const dataLive = lastDataAt > 0 && now - lastDataAt < 60_000;
   const candlesOf = (s: AiIndusSymbol) => {
     const d = s === "CRUDEOIL" ? fiveCrude.data : fiveNg.data;
     return d && "candles" in d ? d.candles ?? [] : [];
@@ -506,6 +522,15 @@ export function AiIndus() {
             <p className="mt-1 text-[10px] font-bold text-slate-500 tabular-nums">{istClock(now)} IST</p>
           </div>
         </header>
+
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/90 px-3 py-2 shadow-sm">
+          <span className={"inline-flex items-center gap-1.5 text-[10px] font-black " + (dataLive ? "text-emerald-600" : "text-rose-600")}>
+            <span className={"h-2 w-2 rounded-full " + (dataLive ? "animate-pulse bg-emerald-500" : "bg-rose-500")} />
+            {dataLive ? "DATA LIVE · " + hhmm(lastDataAt) : "NO DATA — feed not answering"}
+          </span>
+          <button onClick={refreshAll} className="rounded-lg bg-indigo-600 px-3 py-1 text-[10px] font-black text-white active:scale-95">↻ Refresh</button>
+        </div>
+        <p className="mt-1 text-[8px] text-slate-400">Auto-refresh every 20 s · tap Refresh any time</p>
 
         <section className="relative mt-3 overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-4 text-white shadow-lg">
           <div className="absolute -right-10 -top-16 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
