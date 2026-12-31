@@ -17,7 +17,7 @@ export interface AiBest2000Opportunity {
   timeframe: AiBest2000Timeframe;
   side: AiBest2000Side;
   stage: "WATCH" | "CONFIRMED";
-  method: "DIRECT BREAK" | "RETEST BREAK";
+  method: "DIRECT BREAK" | "RETEST BREAK" | "TREND CONTINUATION";
   level: number;
   triggerPrice: number;
   invalidation: number;
@@ -82,6 +82,19 @@ function relativeVolume(candles: Candle[], index: number): number | null {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** Detect a close beyond the prior 20-bar high/low or a retest of a break from the prior three bars. */
+function emaSeries(values: number[], period: number): number[] {
+  if (!values.length) return [];
+  const alpha = 2 / (period + 1);
+  const out = [values[0]];
+  for (let i = 1; i < values.length; i++) out.push(values[i] * alpha + out[i - 1] * (1 - alpha));
+  return out;
+}
+
+/**
+ * Scan completed candles for the original 20-bar breakout/retest and two
+ * additional continuation entries: EMA pullback resumption and strong
+ * three-bar range expansion in an aligned 9/21/50 EMA trend.
+ */
 export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: AiBest2000Timeframe, candles: Candle[]): AiBest2000Opportunity | null {
   const index = candles.length - 1;
   if (index < 22) return null;
@@ -93,7 +106,13 @@ export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: Ai
   const range = current.high - current.low;
   if (!(range > 0)) return null;
   const relVol = relativeVolume(candles, index);
-  const candidates: { side: AiBest2000Side; level: number; method: "DIRECT BREAK" | "RETEST BREAK" }[] = [];
+  const closes = candles.map((c) => c.close);
+  const e9 = emaSeries(closes, 9);
+  const e21 = emaSeries(closes, 21);
+  const e50 = emaSeries(closes, 50);
+  type Method = "DIRECT BREAK" | "RETEST BREAK" | "TREND CONTINUATION";
+  type Candidate = { side: AiBest2000Side; level: number; method: Method; invalidation?: number; detail?: string; minRelVol?: number };
+  const candidates: Candidate[] = [];
 
   for (const side of ["CE", "PE"] as const) {
     const direction = side === "CE" ? 1 : -1;
@@ -106,16 +125,68 @@ export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: Ai
     const directLevel = levelAt(index);
     if (directLevel !== null && direction * (current.close - directLevel) > buffer && direction * (previous.close - directLevel) <= buffer) {
       candidates.push({ side, level: directLevel, method: "DIRECT BREAK" });
+      continue;
     }
-    if (candidates.some((candidate) => candidate.side === side)) continue;
-    // The retest must use the level as it stood when the original break occurred.
+
+    let retestAdded = false;
     for (let j = index - 1; j >= Math.max(20, index - 3); j--) {
       const oldLevel = levelAt(j);
       if (oldLevel === null || candles[j].rowCheck || direction * (candles[j].close - oldLevel) <= buffer * 0.5) continue;
       const touched = side === "CE"
         ? current.low <= oldLevel + atr * 0.15 && current.close > oldLevel + buffer * 0.5
         : current.high >= oldLevel - atr * 0.15 && current.close < oldLevel - buffer * 0.5;
-      if (touched) { candidates.push({ side, level: oldLevel, method: "RETEST BREAK" }); break; }
+      if (touched) {
+        candidates.push({ side, level: oldLevel, method: "RETEST BREAK" });
+        retestAdded = true;
+        break;
+      }
+    }
+    if (retestAdded) continue;
+
+    if (index < 52) continue;
+    const aligned = side === "CE"
+      ? e9[index] > e21[index] && e21[index] > e50[index] && current.close > e21[index]
+      : e9[index] < e21[index] && e21[index] < e50[index] && current.close < e21[index];
+    if (!aligned) continue;
+
+    const pullbackSeen = candles.slice(Math.max(50, index - 5), index).some((bar, offset) => {
+      const j = Math.max(50, index - 5) + offset;
+      return side === "CE"
+        ? bar.low <= e9[j] + atr * 0.30 && bar.close >= e21[j] - atr * 0.20
+        : bar.high >= e9[j] - atr * 0.30 && bar.close <= e21[j] + atr * 0.20;
+    });
+    const pullbackResume = pullbackSeen && (side === "CE"
+      ? current.close > previous.high + atr * 0.02 && current.close > current.open && current.close >= e9[index] - atr * 0.25
+      : current.close < previous.low - atr * 0.02 && current.close < current.open && current.close <= e9[index] + atr * 0.25);
+
+    const prev3 = candles.slice(index - 3, index);
+    const prev3High = Math.max(...prev3.map((bar) => bar.high));
+    const prev3Low = Math.min(...prev3.map((bar) => bar.low));
+    const directionalBody = direction * (current.close - current.open) / range;
+    const closeLocation = side === "CE" ? (current.close - current.low) / range : (current.high - current.close) / range;
+    const extensionAtr = Math.abs(current.close - e9[index]) / atr;
+    const impulseResume = (side === "CE"
+      ? current.close > prev3High + atr * 0.03
+      : current.close < prev3Low - atr * 0.03) &&
+      directionalBody >= 0.50 && closeLocation >= 0.72 && extensionAtr <= 1.8;
+
+    const isPullback = pullbackResume && directionalBody >= 0.30 && closeLocation >= 0.60;
+    const isImpulse = impulseResume;
+    if (isPullback || isImpulse) {
+      const swing = candles.slice(Math.max(50, index - 5), index);
+      const invalidation = side === "CE"
+        ? Math.min(...swing.map((bar) => bar.low)) - atr * 0.15
+        : Math.max(...swing.map((bar) => bar.high)) + atr * 0.15;
+      candidates.push({
+        side,
+        level: e21[index],
+        method: "TREND CONTINUATION",
+        invalidation,
+        detail: isPullback
+          ? "9/21/50 EMA trend aligned; pullback resumed above/below the fast EMA zone."
+          : "9/21/50 EMA trend aligned; strong impulse cleared the previous three-bar range.",
+        minRelVol: isPullback ? 0.85 : 1.05,
+      });
     }
   }
 
@@ -123,15 +194,19 @@ export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: Ai
     const direction = candidate.side === "CE" ? 1 : -1;
     const directionalBody = direction * (current.close - current.open) / range;
     const closeLocation = candidate.side === "CE" ? (current.close - current.low) / range : (current.high - current.close) / range;
-    const confirmed = directionalBody >= 0.45 && closeLocation >= 0.65 && relVol !== null && relVol >= 1.2;
-    const volumePoints = relVol === null ? 0 : relVol >= 1.5 ? 25 : relVol >= 1.2 ? 18 : relVol >= 1 ? 9 : 0;
-    const bodyPoints = Math.min(25, Math.round(directionalBody / 0.7 * 25));
-    const closePoints = Math.min(25, Math.round(closeLocation / 0.85 * 25));
+    const isTrend = candidate.method === "TREND CONTINUATION";
+    const minBody = isTrend && candidate.minRelVol === 0.85 ? 0.30 : isTrend ? 0.50 : 0.45;
+    const minClose = isTrend && candidate.minRelVol === 0.85 ? 0.60 : isTrend ? 0.72 : 0.65;
+    const minVolume = isTrend ? (candidate.minRelVol ?? 1) : 1.2;
+    const confirmed = directionalBody >= minBody && closeLocation >= minClose && relVol !== null && relVol >= minVolume;
+    const volumePoints = relVol === null ? 0 : relVol >= 1.5 ? 25 : relVol >= 1.2 ? 18 : relVol >= 1 ? 12 : relVol >= 0.85 ? 8 : 0;
+    const bodyPoints = Math.max(0, Math.min(25, Math.round(directionalBody / 0.7 * 25)));
+    const closePoints = Math.max(0, Math.min(25, Math.round(closeLocation / 0.85 * 25)));
     const breakPoints = Math.min(25, Math.round(Math.abs(current.close - candidate.level) / atr / 0.5 * 25));
     const strength = Math.max(0, Math.min(100, volumePoints + bodyPoints + closePoints + breakPoints));
-    const invalidation = candidate.side === "CE"
+    const invalidation = candidate.invalidation ?? (candidate.side === "CE"
       ? Math.min(candidate.level - atr * 0.25, current.low - atr * 0.15)
-      : Math.max(candidate.level + atr * 0.25, current.high + atr * 0.15);
+      : Math.max(candidate.level + atr * 0.25, current.high + atr * 0.15));
     const triggerAt = Date.parse(current.date) + timeframe * MINUTE;
     const eventKey = ["AI-BEST 2000", String(timeframe) + "m", candidate.side, candidate.method, String(round2(candidate.level)), new Date(triggerAt).toISOString()].join(" · ");
     return {
@@ -140,7 +215,7 @@ export function detectAiBest2000Breakout(symbol: AiBest2000Symbol, timeframe: Ai
       invalidation: round2(invalidation), atr: round2(atr), relativeVolume: relVol === null ? null : round2(relVol),
       strength, triggerAt, eventKey,
       reasons: [
-        candidate.method + ": prior 20-bar " + (candidate.side === "CE" ? "resistance" : "support") + " at " + round2(candidate.level),
+        candidate.method + ": " + (candidate.detail ?? ("prior 20-bar " + (candidate.side === "CE" ? "resistance" : "support") + " at " + round2(candidate.level))),
         "Completed candle close " + round2(current.close) + "; breakout buffer " + round2(Math.max(0.01, atr * 0.1)),
         "Body " + Math.round(directionalBody * 100) + "%; close location " + Math.round(closeLocation * 100) + "%",
         relVol === null ? "Relative volume unavailable" : "Relative volume " + round2(relVol) + "x",

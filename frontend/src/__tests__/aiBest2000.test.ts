@@ -82,3 +82,45 @@ describe("AI-BEST 2000 closed-call visibility", () => {
     expect(isOpenAiBest2000Call(running)).toBe(true);
   });
 });
+
+
+describe("AI-BEST 2000 trend-continuation entries", () => {
+  function trendBars(direction: "up" | "down", count = 80): Candle[] {
+    const bars = flatBars(count, 5);
+    for (let i = 0; i < count; i++) {
+      const base = direction === "up" ? 100 + i * 0.03 : 120 - i * 0.03;
+      bars[i].open = base - (direction === "up" ? 0.04 : -0.04);
+      bars[i].close = base;
+      bars[i].high = base + 0.12;
+      bars[i].low = base - 0.12;
+      bars[i].volume = 100;
+    }
+    const i = count - 1;
+    const base = direction === "up" ? 100 + i * 0.03 : 120 - i * 0.03;
+    bars[i].open = direction === "up" ? base - 0.04 : base + 0.04;
+    bars[i].close = direction === "up" ? base + 0.25 : base - 0.25;
+    bars[i].high = direction === "up" ? base + 0.28 : base + 0.05;
+    bars[i].low = direction === "up" ? base - 0.08 : base - 0.28;
+    bars[i].volume = 180;
+    // Keep the current trigger inside the wider 20-bar range: this specifically
+    // exercises the new continuation detector rather than the old 20-bar break.
+    const priorSwing = count - 12;
+    if (direction === "up") bars[priorSwing].high = bars[priorSwing].close + 0.85;
+    else bars[priorSwing].low = bars[priorSwing].close - 0.85;
+    return bars;
+  }
+
+  it("detects a confirmed CE impulse continuation in an aligned uptrend", () => {
+    const found = detectAiBest2000Breakout("CRUDEOIL", 5, trendBars("up"));
+    expect(found?.side).toBe("CE");
+    expect(found?.method).toBe("TREND CONTINUATION");
+    expect(found?.stage).toBe("CONFIRMED");
+  });
+
+  it("detects a confirmed PE impulse continuation in an aligned downtrend", () => {
+    const found = detectAiBest2000Breakout("NATURALGAS", 5, trendBars("down"));
+    expect(found?.side).toBe("PE");
+    expect(found?.method).toBe("TREND CONTINUATION");
+    expect(found?.stage).toBe("CONFIRMED");
+  });
+});
