@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Candle } from "../types";
 import type { TradeLogEntry } from "../utils/tradeLogCore";
-import { atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, detectAiBest2000Breakout } from "../utils/aiBest2000";
+import { atrBefore, buildAiBest2000Frames, calculateAiBest2000TargetRates, detectAiBest2000Breakout, isOpenAiBest2000Call } from "../utils/aiBest2000";
 import { futuresForStop, netRs, stopAtRiskCap } from "../utils/aiBest/target";
 import { b76 } from "../utils/strategy/black76";
 import { DEFAULT_COSTS } from "../utils/strategy/costs";
@@ -68,5 +68,17 @@ describe("AI-BEST 2000 stop futures mapping", () => {
     const mapped = futuresForStop(premium, "PE", 100, 0.05, 0.30, 0, 100);
     expect(mapped).not.toBeNull();
     expect(mapped!).toBeCloseTo(expectedFuture, 5);
+  });
+});
+
+describe("AI-BEST 2000 closed-call visibility", () => {
+  it("hides a stop-loss-closed call from the live card area", () => {
+    const slClosed = { closed: true } as Pick<TradeLogEntry, "closed">;
+    expect(isOpenAiBest2000Call(slClosed)).toBe(false);
+  });
+
+  it("keeps a running call visible", () => {
+    const running = { closed: false } as Pick<TradeLogEntry, "closed">;
+    expect(isOpenAiBest2000Call(running)).toBe(true);
   });
 });
