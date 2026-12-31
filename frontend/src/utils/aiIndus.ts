@@ -26,7 +26,7 @@ export const AI_INDUS_TIMEFRAMES = [1, 3, 5, 10, 15, 30, 60] as const;
 export type AiIndusTimeframe = (typeof AI_INDUS_TIMEFRAMES)[number];
 export type AiIndusSymbol = "CRUDEOIL" | "NATURALGAS";
 export type AiIndusSide = "CE" | "PE";
-export type AiIndusMethod = "IGNITION" | "IGNITION-2" | "ORB";
+export type AiIndusMethod = "IGNITION" | "IGNITION-2" | "TREND" | "ORB";
 
 export const AI_INDUS = {
   /** The underlying move the Rs 2,000 target needs, as a multiple of the 15-minute ATR. */
@@ -57,6 +57,15 @@ export const AI_INDUS = {
   ignitionExpand: 1.3,
   /** Relative volume that confirms when the feed carries volume (never a veto when it does not). */
   ignitionRelVol: 1.3,
+  /** TREND: a 10-bar breakout in the direction of the EMA stack — fires many times in a stair-step rally. */
+  trendLook: 10,
+  trendEmaFast: 20,
+  trendEmaSlow: 50,
+  trendBufferAtr: 0.05,
+  /** Do not chase: a close more than this many ATR beyond the EMA20 is already late. */
+  trendMaxExtendAtr: 3,
+  /** Invalidation sits this many ATR beyond the breakout level's opposite side. */
+  trendStopAtr: 0.3,
   /** IGNITION-2: the softer version of the same shape — looser numbers for quiet sessions. */
   ignition2RangeAtr: 1.2,
   ignition2Body: 0.45,
@@ -268,6 +277,73 @@ function orbAt(symbol: AiIndusSymbol, tf: AiIndusTimeframe, candles: Candle[], i
   };
 }
 
+
+/** EMA of the last `period` closes of an array (null until there are enough). */
+function emaOf(closes: number[], period: number): number | null {
+  if (closes.length < period) return null;
+  const k = 2 / (period + 1);
+  let e = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < closes.length; i++) e = closes[i] * k + e * (1 - k);
+  return e;
+}
+
+/**
+ * TREND: the base that a rally day needs. A close above the prior 10-bar high while EMA20 > EMA50
+ * (CE), or below the prior 10-bar low while EMA20 < EMA50 (PE). Unlike IGNITION this does not need
+ * one explosive candle — it fires on each new leg of a stair-step trend, which is how a +5% day
+ * is actually built. Not chased: a close more than 3 ATR above EMA20 is already late.
+ */
+function trendAt(symbol: AiIndusSymbol, tf: AiIndusTimeframe, candles: Candle[], index: number, ageBars: number): AiIndusOpportunity | null {
+  if (index < 60) return null;
+  const current = candles[index];
+  if (current.rowCheck || candles[index - 1].rowCheck) return null;
+  const atr = atrBefore(candles, index, 14);
+  if (atr === null || !(atr > 0)) return null;
+  const closes = candles.slice(0, index + 1).map((c) => c.close);
+  const fast = emaOf(closes, AI_INDUS.trendEmaFast);
+  const slow = emaOf(closes, AI_INDUS.trendEmaSlow);
+  if (fast === null || slow === null) return null;
+  const up = fast > slow;
+  const down = fast < slow;
+  if (!up && !down) return null;
+  const look = AI_INDUS.trendLook;
+  const window = candles.slice(index - look, index);
+  if (window.length !== look) return null;
+  const hi = Math.max(...window.map((c) => c.high));
+  const lo = Math.min(...window.map((c) => c.low));
+  const buffer = Math.max(0.01, atr * AI_INDUS.trendBufferAtr);
+  const side: AiIndusSide = up ? "CE" : "PE";
+  const level = up ? hi : lo;
+  if (up) {
+    if (!(current.close > hi + buffer)) return null;
+    if (current.close > fast + atr * AI_INDUS.trendMaxExtendAtr) return null;
+  } else {
+    if (!(current.close < lo - buffer)) return null;
+    if (current.close < fast - atr * AI_INDUS.trendMaxExtendAtr) return null;
+  }
+  const invalidation = up ? lo - atr * AI_INDUS.trendStopAtr : hi + atr * AI_INDUS.trendStopAtr;
+  const triggerAt = Date.parse(current.date) + tf * MINUTE;
+  const gap = fast - slow;
+  const strength = Math.max(0, Math.min(100, Math.round(
+    40 +
+    Math.min(30, Math.abs(current.close - level) / atr / 0.5 * 30) +
+    Math.min(30, Math.abs(gap) / atr / 1.5 * 30),
+  )));
+  return {
+    symbol, timeframe: tf, side, method: "TREND", stage: "CONFIRMED",
+    level: round2(level), triggerPrice: round2(current.close), invalidation: round2(invalidation),
+    atr: round2(atr), relativeVolume: relativeVolume(candles, index), volumeKnown: relativeVolume(candles, index) !== null,
+    strength, triggerAt, ageBars, eventKey: key(tf, side, "TREND", level, triggerAt),
+    reasons: [
+      "TREND: close " + round2(current.close) + " " + (up ? "above" : "below") + " the prior " + look + "-bar " + (up ? "high " : "low ") + round2(level),
+      "EMA" + AI_INDUS.trendEmaFast + " " + round2(fast) + (up ? " > " : " < ") + "EMA" + AI_INDUS.trendEmaSlow + " " + round2(slow) + " → " + (up ? "up" : "down") + " trend",
+      "Not chased: close is " + round2(Math.abs(current.close - fast) / atr) + " ATR from EMA20 (limit " + AI_INDUS.trendMaxExtendAtr + ")",
+      "Invalidation " + round2(invalidation) + " — beyond the opposite " + look + "-bar side",
+      ageBars === 0 ? "Trigger candle: the newest completed bar" : "Trigger candle: " + ageBars + " bars ago",
+    ],
+  };
+}
+
 /** The newest qualifying signal among the last AI_INDUS.scanBars completed candles. */
 export function detectAiIndusSignal(symbol: AiIndusSymbol, timeframe: AiIndusTimeframe, candles: Candle[]): AiIndusOpportunity | null {
   for (let ageBars = 0; ageBars < AI_INDUS.scanBars; ageBars++) {
@@ -277,6 +353,8 @@ export function detectAiIndusSignal(symbol: AiIndusSymbol, timeframe: AiIndusTim
       const ignition = ignitionAt(symbol, timeframe, candles, index, ageBars, rule);
       if (ignition) return ignition;
     }
+    const trend = trendAt(symbol, timeframe, candles, index, ageBars);
+    if (trend) return trend;
     const orb = orbAt(symbol, timeframe, candles, index, ageBars);
     if (orb) return orb;
   }

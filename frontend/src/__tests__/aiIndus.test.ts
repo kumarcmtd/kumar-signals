@@ -100,6 +100,37 @@ describe("AI-INDUS ignition detector", () => {
   });
 });
 
+/** A stair-step uptrend: EMA20 > EMA50, every bar makes a small new high; the last bar breaks out. */
+function trendBars(): Candle[] {
+  const out: Candle[] = [];
+  for (let i = 0; i < 70; i++) {
+    const c = 100 + i * 0.5;
+    out.push({ date: istStamp(IST_OPEN + i * 60_000), open: c - 0.2, high: c + 1.5, low: c - 1.5, close: c, volume: 100, oi: 0 });
+  }
+  const last = out[69];
+  last.open = 134.5; last.high = 136.5; last.low = 134.4; last.close = 136;
+  return out;
+}
+
+describe("AI-INDUS TREND detector (the rally base)", () => {
+  it("fires on a 10-bar breakout in an EMA20 > EMA50 uptrend", () => {
+    const found = detectAiIndusSignal("CRUDEOIL", 1, trendBars());
+    expect(found?.method).toBe("TREND");
+    expect(found?.side).toBe("CE");
+    expect(found?.reasons[0].startsWith("TREND:")).toBe(true);
+  });
+
+  it("does not fire when the EMA stack disagrees with the break", () => {
+    const bars = trendBars();
+    for (let i = 0; i < 69; i++) { const c = 200 - i * 0.5; bars[i] = { ...bars[i], open: c + 0.2, high: c + 1.5, low: c - 1.5, close: c }; }
+    expect(detectAiIndusSignal("CRUDEOIL", 1, bars)?.method ?? null).not.toBe("TREND");
+  });
+
+  it("does not fire on a flat market", () => {
+    expect(detectAiIndusSignal("CRUDEOIL", 1, bars(80, 0.25, IST_OPEN))?.method ?? null).not.toBe("TREND");
+  });
+});
+
 describe("AI-INDUS opening range detector", () => {
   it("finds the first close beyond the 09:00–09:15 IST opening range", () => {
     const found = detectAiIndusSignal("CRUDEOIL", 1, orbBars());
