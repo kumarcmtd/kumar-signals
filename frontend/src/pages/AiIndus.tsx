@@ -84,12 +84,37 @@ function Cell({ k, v, c = "text-slate-900" }: { k: string; v: string; c?: string
   return <div className="rounded-xl bg-slate-50 px-2.5 py-2"><p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{k}</p><p className={"mt-0.5 text-[13px] font-black tabular-nums " + c}>{v}</p></div>;
 }
 
-function GatePill({ ok, label, note }: { ok: boolean; label: string; note?: string }) {
+function GatePill({ ok, label, note, waiting }: { ok: boolean; label: string; note?: string; waiting?: boolean }) {
+  const cls = ok ? "border-emerald-200 bg-emerald-50" : waiting ? "border-slate-200 bg-slate-50" : "border-rose-200 bg-rose-50";
+  const dot = ok ? "bg-emerald-500" : waiting ? "bg-slate-300" : "bg-rose-500";
+  const txt = ok ? "text-emerald-800" : waiting ? "text-slate-400" : "text-rose-700";
   return (
-    <div className={"flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 " + (ok ? "border-emerald-200 bg-emerald-50" : "border-rose-200 bg-rose-50")} title={note}>
-      <span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (ok ? "bg-emerald-500" : "bg-rose-500")} />
-      <span className={"truncate text-[10px] font-bold " + (ok ? "text-emerald-800" : "text-rose-700")}>{label}</span>
+    <div className={"flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 " + cls} title={note}>
+      <span className={"h-1.5 w-1.5 shrink-0 rounded-full " + dot} />
+      <span className={"truncate text-[10px] font-bold " + txt}>{label}{waiting ? " · waiting" : ""}</span>
     </div>
+  );
+}
+
+/** Animated "data is arriving" indicator: five bars that dance while the feed is live, frozen when it is not. */
+function LivePulse({ live, at }: { live: boolean; at: number }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="flex h-4 items-end gap-[2px]">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className={"w-[3px] rounded-sm " + (live ? "bg-emerald-500" : "bg-rose-400")}
+            style={live
+              ? { height: "100%", transformOrigin: "bottom", animation: "indusPulse 1s ease-in-out infinite", animationDelay: (i * 0.12) + "s" }
+              : { height: "4px" }}
+          />
+        ))}
+      </span>
+      <span className={"text-[10px] font-black " + (live ? "text-emerald-600" : "text-rose-600")}>
+        {live ? "RECEIVING DATA · " + hhmm(at) : "NO DATA — feed not answering"}
+      </span>
+    </span>
   );
 }
 
@@ -167,7 +192,7 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
 
   const repeated = !!primary && symbolHistory.some((e) => e.meta?.label === primary.eventKey);
 
-  const gates: { ok: boolean; label: string; note?: string }[] = [
+  const gates: { ok: boolean; label: string; note?: string; waiting?: boolean }[] = [
     { ok: session.isOpen, label: "Session", note: session.isOpen ? "MCX open, closes " + session.closeLabel : "MCX closed" },
     { ok: feedFresh, label: "1m feed", note: (feed?.source ?? "unknown") + " · " + hhmm(feedAt) },
     { ok: feed5Fresh, label: "5m feed", note: name5 ?? "contract unknown" },
@@ -176,14 +201,14 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
     { ok: chainFresh, label: "Option chain", note: "≤ 2 min" },
     { ok: lotOk, label: "Lot size", note: lotOk ? String(lot) : "unknown" },
     { ok: !!primary, label: "Signal", note: primary ? primary.method + " " + TF[primary.timeframe] + " " + primary.side : "no TREND / IGNITION / ORB yet" },
-    { ok: !!pick?.chosen, label: "Liquid strike", note: pick?.chosen ? pick.chosen.label : (pick?.reasons?.[0] ?? "no chain") },
-    { ok: !!plan, label: "₹2,000 plan", note: plan ? "RR " + (planRr ?? "—") + ":1 at stop ₹" + (planStop ?? 0).toFixed(2) : "cannot model" },
-    { ok: !!moveGate && moveGate.ok, label: "Move gate", note: moveGate?.ratio === null || moveGate?.ratio === undefined ? "no ATR" : moveGate.ratio + " × ATR15 (max " + AI_INDUS.moveAtr15Max + ")" },
+    { ok: !!pick?.chosen, waiting: !primary, label: "Liquid strike", note: pick?.chosen ? pick.chosen.label : (pick?.reasons?.[0] ?? "no chain") },
+    { ok: !!plan, waiting: !primary, label: "₹2,000 plan", note: plan ? "RR " + (planRr ?? "—") + ":1 at stop ₹" + (planStop ?? 0).toFixed(2) : "cannot model" },
+    { ok: !!moveGate && moveGate.ok, waiting: !primary || !plan, label: "Move gate", note: moveGate?.ratio === null || moveGate?.ratio === undefined ? "no ATR" : moveGate.ratio + " × ATR15 (max " + AI_INDUS.moveAtr15Max + ")" },
     { ok: !repeated, label: "Not repeated", note: repeated ? "duplicate event" : "new event" },
   ];
   const allOk = gates.every((g) => g.ok);
   const canIssue = allOk && !!primary && !!plan && !!pick?.chosen;
-  const firstFail = gates.find((g) => !g.ok);
+  const firstFail = gates.find((g) => !g.ok && !g.waiting);
 
   const meta = useMemo(() => {
     if (!primary || !plan || !pick?.chosen) return undefined;
@@ -303,9 +328,9 @@ function MarketConsole({ symbol, now }: { symbol: AiIndusSymbol; now: number }) 
       <div className="mt-3">
         <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wide text-slate-400">
           <Crosshair size={12} /> Gate board
-          <span className={"ml-auto normal-case " + (firstFail ? "text-amber-600" : "text-emerald-600")}>{firstFail ? "blocked · " + firstFail.label : "all clear"}</span>
+          <span className={"ml-auto normal-case " + (firstFail ? "text-amber-600" : "text-emerald-600")}>{firstFail ? (firstFail.label === "Signal" ? "data OK · waiting for a signal" : "blocked · " + firstFail.label) : "all clear"}</span>
         </p>
-        <div className="grid grid-cols-2 gap-1.5">{gates.map((g) => <GatePill key={g.label} ok={g.ok} label={g.label} note={g.note} />)}</div>
+        <div className="grid grid-cols-2 gap-1.5">{gates.map((g) => <GatePill key={g.label} ok={g.ok} label={g.label} note={g.note} waiting={g.waiting} />)}</div>
         {firstFail?.note && <p className="mt-1.5 text-[10px] text-slate-500">why: {firstFail.note}</p>}
       </div>
 
@@ -507,6 +532,7 @@ export function AiIndus() {
 
   return (
     <div className="-mx-4 -mt-4 min-h-screen bg-[#F6F7FE] px-3 pb-12 pt-4 text-slate-800">
+      <style>{"@keyframes indusPulse{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}"}</style>
       <div className="pointer-events-none fixed inset-0" style={{ backgroundImage: "radial-gradient(55% 35% at 85% 0%, rgba(129,140,248,0.22), transparent 62%), radial-gradient(50% 30% at 0% 20%, rgba(251,191,36,0.16), transparent 60%), radial-gradient(45% 30% at 50% 100%, rgba(52,211,153,0.14), transparent 60%)" }} />
 
       <div className="relative">
@@ -524,10 +550,7 @@ export function AiIndus() {
         </header>
 
         <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/90 px-3 py-2 shadow-sm">
-          <span className={"inline-flex items-center gap-1.5 text-[10px] font-black " + (dataLive ? "text-emerald-600" : "text-rose-600")}>
-            <span className={"h-2 w-2 rounded-full " + (dataLive ? "animate-pulse bg-emerald-500" : "bg-rose-500")} />
-            {dataLive ? "DATA LIVE · " + hhmm(lastDataAt) : "NO DATA — feed not answering"}
-          </span>
+          <LivePulse live={dataLive} at={lastDataAt} />
           <button onClick={refreshAll} className="rounded-lg bg-indigo-600 px-3 py-1 text-[10px] font-black text-white active:scale-95">↻ Refresh</button>
         </div>
         <p className="mt-1 text-[8px] text-slate-400">Auto-refresh every 20 s · tap Refresh any time</p>
